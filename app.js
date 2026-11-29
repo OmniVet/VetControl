@@ -1263,6 +1263,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button></div>
     <div id="boxAdd" class="hidden">
     <label id="lblBusca">Buscar na lista (ex.: <i>albumina</i>, <i>colesterol veter</i>)<input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
+    <div id="multiArea"><label>✍ Ou digite <b>vários exames de uma vez</b>, separados por vírgula<textarea id="multi" rows="2" placeholder="creatinina, albumina, fosfatase alcalina, triglicerídeos"></textarea></label>
+    <div class="barra"><button type="button" class="btn" id="multiBtn">🔎 Procurar esses exames</button></div><div id="multiBox"></div></div>
     <div id="resCat" class="res-cat" style="max-height:300px"></div></div>
     <div id="pendBox" class="card hidden" style="padding:10px;border:2px solid #2f6fd0"></div>
     <div id="itensEx"></div><div id="rodapeEx"></div>
@@ -1288,7 +1290,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     cfg.aposSalvar?.();
   });
   $("#dtColeta").onchange = (ev) => { lerItens(); itens.forEach((e) => (e.realizadoEm = ev.target.value)); desenhar(); };
-  const setModo = (m) => { modoAdd = m; pend = null; $("#pendBox").classList.add("hidden"); $("#boxAdd").classList.remove("hidden"); $("#mLab").classList.toggle("primary", m === "Laboratorial"); $("#mImg").classList.toggle("primary", m === "Imagem"); $("#addCat").value = ""; buscar(); $("#addCat").focus(); };
+  const setModo = (m) => { modoAdd = m; pend = null; $("#pendBox").classList.add("hidden"); $("#boxAdd").classList.remove("hidden"); $("#mLab").classList.toggle("primary", m === "Laboratorial"); $("#mImg").classList.toggle("primary", m === "Imagem"); $("#addCat").value = ""; $("#multiArea").classList.toggle("hidden", m !== "Laboratorial"); $("#multiBox").innerHTML = ""; buscar(); $("#addCat").focus(); };
   $("#mLab").onclick = () => setModo("Laboratorial"); $("#mImg").onclick = () => setModo("Imagem");
   function lerItens() {
     $("#itensEx").querySelectorAll("[data-k]").forEach((r) => { const e = itens[r.dataset.k]; if (!e) return;
@@ -1327,8 +1329,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     $("#resCat").innerHTML = r.map((c) => `<button type="button" class="res-item" data-id="${esc(c.id)}"><b>${esc(c.nome)}</b> ${c.variantes ? c.variantes.map((v) => `<span class="tag neutro">${esc(v.laboratorio)}</span>`).join(" ") : `<span class="tag neutro">${esc(isPrest(c) ? "Imagem" : c.laboratorio)}</span>`} <span class="muted small">${c.profs?.length ? esc(c.profs.map((p) => p.p).join(", ")) + " · " : ""}${esc(c.tipo && c.tipo !== "individual" ? c.tipo + " · " : "")}${c.profs?.length ? "" : "⏱ " + esc(prazoDe(c, isPrest(c)))}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}${!c.variantes && (c.composicao || []).length ? `<div class="small" style="margin-top:3px"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div>` : ""}</button>`).join("") || `<p class="muted small">Nada encontrado na lista.</p>`;
   }
   $("#addCat").oninput = buscar;
-  $("#resCat").onclick = (e) => {
-    const b = e.target.closest("[data-id]"); if (!b) return; const c = lista.find((c) => c.id === b.dataset.id); if (!c) return;
+  $("#resCat").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; const c = lista.find((c) => c.id === b.dataset.id); if (c) abrirPend(c); };
+  function abrirPend(c, labFixo) {
     pend = c; const bx = $("#pendBox"); bx.classList.remove("hidden");
     const ehPerfil = !isPrest(c) && ["perfil", "painel"].includes(c.tipo) && (c.composicao || []).length;
     bx.innerHTML = `<b>${esc(c.nome)}</b> <span class="tag neutro">${esc(isPrest(c) ? "Imagem" : c.variantes ? "avulso" : c.laboratorio)}</span>
@@ -1342,7 +1344,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     const profSel = () => { if (!isPrest(c)) return; const pl = $("#pgTipo").value === "Plano", cur = $("#pgProf").value;
       $("#pgProf").innerHTML = `<option value="">— escolha —</option>` + (c.profs?.length ? c.profs : nomesProf.map((p) => ({ p }))).map((x) => `<option value="${esc(x.p)}" ${x.p === cur ? "selected" : ""}>${esc(x.p)}${x.valor && !pl ? " — " + brl(x.valor) : ""}</option>`).join(""); };
     const mudou = () => { const pl = $("#pgTipo").value === "Plano"; $("#pgPlanoBox").classList.toggle("hidden", !pl); $("#pgAviso").classList.toggle("hidden", !(pl && ehPerfil)); profSel(); };
-    $("#pgTipo").onchange = mudou; mudou();
+    $("#pgTipo").onchange = mudou; mudou(); bx.scrollIntoView({ block: "nearest" });
     $("#pgNao").onclick = () => { pend = null; bx.classList.add("hidden"); };
     $("#pgOk").onclick = () => { const pl = $("#pgTipo").value === "Plano", pg = { pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#pgPlano").value : "" }, quando = $("#dtColeta").value || agoraLocal();
       const k0 = c.variantes ? (c.variantes.find((v) => v.laboratorio === $("#pgLab").value) || c.variantes[0]) : c, prof = isPrest(c) ? $("#pgProf").value : ""; if (isPrest(c) && !prof) return toast("Escolha o profissional que realiza o exame.");
@@ -1356,7 +1358,33 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       if (pl && LABS_PLANO?.length) itens.forEach((e) => { if (e.pagamento === "Convênio" && !isPrest(e) && !LABS_PLANO.includes(e.laboratorio)) e.laboratorio = LABS_PLANO[0]; });
       pend = null; bx.classList.add("hidden"); $("#addCat").value = ""; buscar(); desenhar();
       toast(faltou.length ? `Incluído. Sem exame avulso para: ${faltou.join(", ")} — inclua à mão.` : "Exame incluído. Pode escolher o próximo."); };
-  };
+  }
+  // ---- digitar vários exames separados por vírgula ----
+  const achaGrupo = (termo) => { const t = norm(termo).trim(); if (!t) return null; const ws = t.split(/\s+/);
+    const ex = listaAvulsos.filter((g) => norm(g.nome) === t || chave(g.nome) === chave(termo)); if (ex.length) return ex[0];
+    const ini = listaAvulsos.filter((g) => norm(g.nome).startsWith(t)); const inc = listaAvulsos.filter((g) => ws.every((w) => norm(g.nome).includes(w)));
+    return [...(ini.length ? ini : inc)].sort((p, q) => p.nome.length - q.nome.length)[0] || null; };
+  $("#multiBtn").onclick = () => { const termos = $("#multi").value.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean); if (!termos.length) return toast("Digite os exames separados por vírgula.");
+    const ach = termos.map((t) => ({ t, g: achaGrupo(t) })), ok = ach.filter((a) => a.g).filter((a, i, arr) => arr.findIndex((z) => z.g.id === a.g.id) === i), nao = ach.filter((a) => !a.g);
+    if (!ok.length) { $("#multiBox").innerHTML = `<p class="small" style="color:#a11">Não encontrei: ${nao.map((a) => esc(a.t)).join(", ")}. Confira a escrita ou use a busca acima.</p>`; return; }
+    const labCont = {}; ok.forEach((a) => a.g.variantes.forEach((v) => { labCont[v.laboratorio] = (labCont[v.laboratorio] || 0) + 1; }));
+    const labs = Object.entries(labCont).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]));
+    const chs = ok.map((a) => chave(a.g.nome)), cobre = (c) => { const comp = (c.composicao || []); return chs.filter((ch, i) => comp.some((n) => chave(n) === ch || norm(n).includes(norm(ok[i].g.nome)))).length; };
+    const perfis = cat.filter((c) => !isPrest(c) && c.tipo !== "individual" && (c.composicao || []).length).map((c) => ({ c, n: cobre(c) })).filter((p) => p.n >= (ok.length === 1 ? 1 : 2)).sort((p, q) => q.n - p.n || p.c.composicao.length - q.c.composicao.length).slice(0, 8);
+    $("#multiBox").innerHTML = `<div class="card" style="padding:10px;border:2px solid #2f6fd0"><b>Encontrei ${ok.length} exame(s):</b> ${ok.map((a) => `<span class="tag ok">${esc(a.g.nome)}</span>`).join(" ")}
+      ${nao.length ? `<div class="small" style="color:#a11">Não encontrei: ${nao.map((a) => esc(a.t)).join(", ")}</div>` : ""}
+      <div class="duas"><label>Laboratório (vale para todos)<select id="mLabSel">${labs.map(([l, n]) => `<option value="${esc(l)}">${esc(l)} — faz ${n} de ${ok.length}</option>`).join("")}</select></label>
+      <label>Este exame é<select id="mTipo"><option>Particular</option><option value="Plano">Plano de saúde</option></select></label></div>
+      <label id="mPlanoBox" class="hidden">Qual plano<select id="mPlano">${opts(CONVENIOS, "")}</select></label>
+      <div class="barra"><button type="button" class="btn primary" id="mOk">Adicionar os ${ok.length} exames à requisição</button></div>
+      ${perfis.length ? `<h4 style="margin:10px 0 4px">💡 Perfis que cobrem estes exames (toque para usar — o laboratório já vem do perfil)</h4>${perfis.map(({ c, n }) => `<button type="button" class="res-item" data-pf="${esc(c.id)}"><b>${esc(c.nome)}</b> <span class="tag neutro">${esc(c.laboratorio)}</span> <span class="tag ok">cobre ${n} de ${ok.length}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}<div class="small"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div></button>`).join("")}` : ""}</div>`;
+    $("#mTipo").onchange = () => $("#mPlanoBox").classList.toggle("hidden", $("#mTipo").value !== "Plano");
+    $("#multiBox").querySelectorAll("[data-pf]").forEach((b) => (b.onclick = () => { const c = lista.find((z) => z.id === b.dataset.pf); if (c) abrirPend(c); }));
+    $("#mOk").onclick = () => { const pl = $("#mTipo").value === "Plano", pg = { pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#mPlano").value : "" }, lab = $("#mLabSel").value, quando = $("#dtColeta").value || agoraLocal(); lerItens(); const outro = [];
+      ok.forEach((a) => { let k = a.g.variantes.find((v) => v.laboratorio === lab); if (!k) { k = a.g.variantes[0]; outro.push(`${a.g.nome} (${k.laboratorio})`); }
+        itens.push({ realizadoEm: quando, catId: k.catId || k.id, nome: k.nome, grupo: k.grupo, realizadoPor: "", laboratorio: k.laboratorio, pontos: Number(k.pontos || 1), ...pg, valor: k.valor || 0, tubos: k.tubos || null, analitos: k.analitos || 0, prazo: k.prazo || "", composicao: [], coleta: { status: "Aguardando" } }); });
+      if (pl && LABS_PLANO?.length) itens.forEach((e) => { if (e.pagamento === "Convênio" && !isPrest(e) && !LABS_PLANO.includes(e.laboratorio)) e.laboratorio = LABS_PLANO[0]; });
+      $("#multi").value = ""; $("#multiBox").innerHTML = ""; desenhar(); toast(outro.length ? `Incluídos. Neste laboratório não existe: ${outro.join("; ")} — usei outro laboratório, confira na tabela.` : `${ok.length} exames incluídos.`); }; };
   desenhar();
 }
 
