@@ -1,7 +1,7 @@
 // "Nosso time": agenda de atividades, relatórios/avaliações (só master) e presença (ponto).
 // Recebe do app.js as ferramentas prontas (banco, janelas, impressão…) para não repetir código.
 import { ROTINAS } from "./rotinas.js";
-import { CARGOS, EMAIL_ATENDIMENTO } from "./firebase-config.js";
+import { CARGOS, EMAIL_DOCUMENTOS } from "./firebase-config.js";
 import { formDadosDescricao, lerDadosDescricao, htmlDescricao, CSS_DESCRICAO, NOTAS, LEGENDA, FAIXAS, faixaDe, pctDe, fichaDoCargo, NOME_FICHA, PERGUNTAS_AVALIADO, DESCRICOES } from "./cargos-rh.js";
 export function iniciarTime(c) {
   const { db, fb, $, esc, toast, abrirModal, opts, hoje, eu, isMaster, docImpressao, sha256, entrarComSenha, CRITERIOS, CLINICA_NOME, cltDe } = c;
@@ -456,7 +456,7 @@ export function iniciarTime(c) {
       if (b.dataset.e) return form(n); if (confirm("Excluir este apontamento?")) { await deleteDoc(doc(db, "timeApontamentos", n.id)); recarrega(); } };
     $("#ntPrint").onclick = () => { const p = pes.find((x) => x.id === sel), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(a.data).localeCompare(String(b.data)));
       docImpressao(`<h2>Apontamentos — ${esc(p.nome)}</h2><p>${verTodos ? "Todo o histórico" : "Mês " + mes.split("-").reverse().join("/")} · Uso interno (gestão)</p>${lst.map((n) => `<div style="border-left:4px solid #2f6fd0;padding:4px 8px;margin:8px 0"><b>${br(n.data)}${n.hora ? " " + esc(n.hora) : ""}</b> · ${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, ""])[1])}${n.tema ? " · " + esc(n.tema) : ""} · ${esc(n.status || "")}<br>${esc(n.texto)}${n.plano ? `<br><i>Como trabalhar:</i> ${esc(n.plano)}` : ""}</div>`).join("") || "<p>Sem apontamentos.</p>"}`, "a4", "Apontamentos " + p.nome); };
-    $("#ntMail").onclick = () => { let em = EMAIL_ATENDIMENTO; try { em = localStorage.getItem("vc_email_notas") || em; } catch (e) {}
+    $("#ntMail").onclick = () => { let em = EMAIL_DOCUMENTOS; try { em = localStorage.getItem("vc_email_notas") || em; } catch (e) {}
       abrirModal("Enviar apontamentos por e-mail", `<label>E-mail de destino<input name="para" type="email" required value="${esc(em)}"></label>
         <label>Quem<select name="quem"><option value="uma">Só ${esc(pes.find((x) => x.id === sel)?.nome || "")}</option><option value="todos">Todos os colaboradores</option></select></label>
         <label>Período<select name="per"><option value="mes">Mês ${mes.split("-").reverse().join("/")}</option><option value="tudo">Todo o histórico</option></select></label>
