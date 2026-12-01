@@ -193,6 +193,7 @@ const SETORES = [
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro"]] },
   { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["servicos", "8.3 Banco de serviços"], ["pacotes", "Pacotes"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
+  { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
   { id: "time-relatorios", mod: "time", n: "", titulo: "Relatórios e histórico do time", icone: "📑", abas: [["time-relatorios", "Relatórios, avaliações e assinaturas"]] },
   { id: "time-docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", entrevista: true, abas: [["time-docs", "Documentos assinados por colaborador"], ["time-check", "Checklist do funcionário"], ["time-clinica", "Documentos da clínica"]] },
   { id: "time-treino", mod: "time", n: "", titulo: "Treinamentos", icone: "🎓", entrevista: true, abas: [["time-treino", "Check-in de treinamentos"]] },

@@ -1,6 +1,7 @@
 // "Nosso time": agenda de atividades, relatórios/avaliações (só master) e presença (ponto).
 // Recebe do app.js as ferramentas prontas (banco, janelas, impressão…) para não repetir código.
 import { ROTINAS } from "./rotinas.js";
+import { CARGOS } from "./firebase-config.js";
 import { formDadosDescricao, lerDadosDescricao, htmlDescricao, CSS_DESCRICAO, NOTAS, LEGENDA, FAIXAS, faixaDe, pctDe, fichaDoCargo, NOME_FICHA, PERGUNTAS_AVALIADO, DESCRICOES } from "./cargos-rh.js";
 export function iniciarTime(c) {
   const { db, fb, $, esc, toast, abrirModal, opts, hoje, eu, isMaster, docImpressao, sha256, entrarComSenha, CRITERIOS, CLINICA_NOME, cltDe } = c;
@@ -134,7 +135,9 @@ export function iniciarTime(c) {
       <p class="small muted">O sistema monta o plano com o percentual de atividades cumpridas e as não cumpridas no período, e os critérios de avaliação.</p>`, async (f) => {
       const p = pes.find((x) => x.id === f.pessoaId), plano = stats(ats, await concluidas(f.periodo + "-01", fimDoMes(f.periodo)), p.id, f.periodo + "-01", fimDoMes(f.periodo));
       await addDoc(collection(db, "timeAvaliacoes"), { pessoaId: p.id, pessoaNome: p.nome, periodo: f.periodo, dataHora: f.dataHora, status: "Agendada", plano: { pct: plano.pct, feito: plano.feito, plan: plano.plan, falt: plano.falt }, ficha: p.cargo || "auxiliar", criterios: fichaDoCargo(p.cargo || "auxiliar").map((k) => ({ nome: k.nome, grupo: k.grupo, nota: "" })), pontos: "", combinados: "", feedback: "", criadoPor: me.nome, criadoEm: serverTimestamp() }); });
-    const abrirAv = (a) => abrirModal(`Avaliação – ${a.pessoaNome} (${a.periodo})${a.ficha ? " · ficha " + (NOME_FICHA[a.ficha] || "") : ""}`, `<p class="small">Conversa marcada para <b>${esc(br(a.dataHora))} ${esc(String(a.dataHora).slice(11, 16))}</b>. Atividades cumpridas no período: <b>${a.plano?.pct ?? 0}%</b> (${a.plano?.feito ?? 0} de ${a.plano?.plan ?? 0}).</p>
+    const abrirAv = (a) => { abrirAv0(a); carregarNotasAv(a); };
+    const abrirAv0 = (a) => abrirModal(`Avaliação – ${a.pessoaNome} (${a.periodo})${a.ficha ? " · ficha " + (NOME_FICHA[a.ficha] || "") : ""}`, `<p class="small">Conversa marcada para <b>${esc(br(a.dataHora))} ${esc(String(a.dataHora).slice(11, 16))}</b>. Atividades cumpridas no período: <b>${a.plano?.pct ?? 0}%</b> (${a.plano?.feito ?? 0} de ${a.plano?.plan ?? 0}).</p>
+      <div id="avNotas"></div>
       ${(a.plano?.falt || []).length ? `<p class="small"><b>Não cumpridas:</b> ${a.plano.falt.map((f) => `${esc(f.titulo)} (${f.vezes}x)`).join("; ")}</p>` : ""}
       ${a.ficha ? `<p class="muted small">${LEGENDA.map(([l, n, d]) => `<b>${l}</b> ${n}`).join(" · ")}</p>${[...new Set(a.criterios.map((k) => k.grupo))].map((g) => `<h4 style="margin:10px 0 2px">${esc(g)}</h4><div class="duas">${a.criterios.map((k, i) => [k, i]).filter(([k]) => k.grupo === g).map(([k, i]) => `<label>${esc(k.nome)}<select name="n${i}"><option value="">—</option>${["A", "B", "C", "D"].map((n) => `<option ${k.nota === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`).join("")}</div>`).join("")}`
       : `<div class="duas">${a.criterios.map((k, i) => `<label>${esc(k.nome)} (1 a 5)<select name="n${i}"><option value="0">—</option>${[1, 2, 3, 4, 5].map((n) => `<option ${k.nota === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`).join("")}</div>`}
@@ -411,6 +414,50 @@ export function iniciarTime(c) {
     des();
   }
 
+  /* ===== APONTAMENTOS DO TIME (só Master e Gerente) ===== */
+  const TIPOS_NOTA = [["obs", "Observação"], ["dev", "Ponto a desenvolver"], ["elogio", "Elogio / destaque"], ["orient", "Orientação dada"]];
+  const STATUS_NOTA = ["Em acompanhamento", "Conversado com a pessoa", "Resolvido"];
+  const notasDe = async (pessoaId, de, ate) => (await lista("timeApontamentos", where("pessoaId", "==", pessoaId))).filter((n) => (!de || n.data >= de) && (!ate || n.data <= ate)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  async function carregarNotasAv(a) { const box = $("#avNotas"); if (!box) return; try { const ns = await notasDe(a.pessoaId, a.periodo + "-01", fimDoMes(a.periodo));
+    box.innerHTML = `<div class="card" style="padding:8px"><b>📝 Apontamentos do mês (${ns.length})</b>${ns.map((n) => `<div class="small" style="margin-top:4px">• <b>${br(n.data)}</b> [${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, ""])[1])}] ${n.tema ? "<i>" + esc(n.tema) + "</i> — " : ""}${esc(n.texto)}${n.plano ? `<div class="muted">↳ Como trabalhar: ${esc(n.plano)}</div>` : ""}</div>`).join("") || `<div class="muted small">Nenhum apontamento neste mês.</div>`}</div>`; } catch (e) { box.innerHTML = ""; } }
+  async function telaNotas(v) {
+    const me = eu(); if (!(isMaster() || me.cargo === "gerente")) { v.innerHTML = `<p>Apontamentos: somente Master e Gerente.</p>`; return; }
+    const pes = (await pessoas()).sort((a, b) => a.nome.localeCompare(b.nome, "pt")); let sel = pes[0]?.id || "", mes = mesAtual(), todas = [];
+    const recarrega = async () => { todas = sel ? await lista("timeApontamentos", where("pessoaId", "==", sel)) : []; des(); };
+    const nt = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    v.innerHTML = `<div class="barra"><h2>Apontamentos do time</h2><select id="ntP">${pes.map((p) => `<option value="${p.id}">${esc(p.nome)}${p.cargo ? " · " + esc((CARGOS.find((c) => c.id === p.cargo) || {}).nome || "") : ""}</option>`).join("")}</select>
+      <label class="inline">Mês <input type="month" id="ntMes" value="${mes}"></label><button class="btn small" id="ntTodos">Ver todo o histórico</button><button class="btn primary" id="ntNovo">+ Novo apontamento</button><button class="btn small" id="ntPrint">🖨 Resumo para o feedback</button></div>
+      <p class="muted small">🔒 Só Master e Gerente veem. O objetivo não é repreender: é registrar o que aconteceu para <b>trabalhar com a pessoa</b>, perceber se se repete e usar na avaliação mensal.</p><div id="ntCorpo"></div>`;
+    let verTodos = false;
+    const des = () => { const p = pes.find((x) => x.id === sel), cut = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+      const rec = {}; todas.filter((n) => n.data >= cut && n.tema).forEach((n) => { const k = nt(n.tema); (rec[k] ??= { tema: n.tema, n: 0 }).n++; });
+      const conta = (tp) => lst.filter((n) => n.tipo === tp).length;
+      $("#ntCorpo").innerHTML = `<div class="card"><h3 style="margin-top:0">${esc(p?.nome || "")} — ${verTodos ? "todo o histórico" : mes.split("-").reverse().join("/")}</h3>
+        <div>${TIPOS_NOTA.map(([k, n]) => `<span class="tag neutro">${n}: ${conta(k)}</span>`).join(" ")}</div>
+        ${Object.values(rec).filter((r) => r.n >= 2).length ? `<p class="small" style="margin:6px 0"><b>🔁 Temas que se repetiram (últimos 90 dias):</b> ${Object.values(rec).filter((r) => r.n >= 2).map((r) => `<span class="tag alerta">${esc(r.tema)} · ${r.n}x</span>`).join(" ")}</p>` : ""}</div>
+        ${lst.map((n) => { const r = n.tema ? rec[nt(n.tema)] : null; return `<div class="card" style="margin:8px 0;border-left:5px solid ${n.tipo === "elogio" ? "#1b9e4b" : n.tipo === "dev" ? "#d98a00" : "#2f6fd0"}">
+          <div><b>${esc(br(n.data))}</b> <span class="tag neutro">${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, "Observação"])[1])}</span>${n.tema ? ` <span class="tag ok">${esc(n.tema)}</span>` : ""}${r && r.n >= 2 && n.data >= cut ? ` <span class="tag alerta">repetido ${r.n}x em 90 dias</span>` : ""} <span class="tag ${n.status === "Resolvido" ? "ok" : "alerta"}">${esc(n.status || "")}</span></div>
+          <p style="margin:6px 0;white-space:pre-wrap">${esc(n.texto)}</p>${n.plano ? `<p class="small" style="margin:4px 0;white-space:pre-wrap"><b>↳ Como vou trabalhar:</b> ${esc(n.plano)}</p>` : ""}
+          <div class="muted small">Registrado por ${esc(n.criadoPor || "")}</div><div class="acoes-linha"><button class="btn small" data-e="${n.id}">Editar</button><button class="btn small danger" data-x="${n.id}">Excluir</button></div></div>`; }).join("") || `<p class="muted">Nenhum apontamento neste período.</p>`}`; };
+    const form = (n) => abrirModal(n ? "Editar apontamento" : "Novo apontamento", `<label>Colaborador(a)<select name="pessoaId">${pes.map((p) => `<option value="${p.id}" ${p.id === (n?.pessoaId || sel) ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
+      <div class="duas"><label>Data<input type="date" name="data" required value="${n?.data || hoje()}"></label><label>Tipo<select name="tipo">${TIPOS_NOTA.map(([k, nm]) => `<option value="${k}" ${k === (n?.tipo || "obs") ? "selected" : ""}>${nm}</option>`).join("")}</select></label></div>
+      <label>Tema (ajuda a ver se repete)<input name="tema" list="ntTemas" value="${esc(n?.tema || "")}" placeholder="ex.: postura com tutor, pontualidade, organização"></label><datalist id="ntTemas">${[...new Set(todas.map((x) => x.tema).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+      <label>O que aconteceu / o que observei<textarea name="texto" rows="4" required>${esc(n?.texto || "")}</textarea></label>
+      <label>Como vou trabalhar isso com a pessoa<textarea name="plano" rows="3">${esc(n?.plano || "")}</textarea></label>
+      <label>Situação<select name="status">${opts(STATUS_NOTA, n?.status || "Em acompanhamento")}</select></label>`,
+      async (f) => { const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: p.id, pessoaNome: p.nome, data: f.data, tipo: f.tipo, tema: f.tema.trim(), texto: f.texto.trim(), plano: f.plano.trim(), status: f.status };
+        if (n) await updateDoc(doc(db, "timeApontamentos", n.id), { ...d, editadoPor: me.nome, editadoEm: serverTimestamp() }); else await addDoc(collection(db, "timeApontamentos"), { ...d, criadoPor: me.nome, criadoUid: me.uid, criadoEm: serverTimestamp() });
+        sel = p.id; $("#ntP").value = sel; await recarrega(); toast("Apontamento salvo."); });
+    $("#ntP").onchange = (e) => { sel = e.target.value; recarrega(); }; $("#ntMes").onchange = (e) => { mes = e.target.value || mes; verTodos = false; des(); };
+    $("#ntTodos").onclick = () => { verTodos = !verTodos; $("#ntTodos").textContent = verTodos ? "Ver só o mês" : "Ver todo o histórico"; des(); };
+    $("#ntNovo").onclick = () => form(null);
+    $("#ntCorpo").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; const n = todas.find((x) => x.id === (b.dataset.e || b.dataset.x)); if (!n) return;
+      if (b.dataset.e) return form(n); if (confirm("Excluir este apontamento?")) { await deleteDoc(doc(db, "timeApontamentos", n.id)); recarrega(); } };
+    $("#ntPrint").onclick = () => { const p = pes.find((x) => x.id === sel), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+      docImpressao(`<h2>Apontamentos — ${esc(p.nome)}</h2><p>${verTodos ? "Todo o histórico" : "Mês " + mes.split("-").reverse().join("/")} · Uso interno (gestão)</p>${lst.map((n) => `<div style="border-left:4px solid #2f6fd0;padding:4px 8px;margin:8px 0"><b>${br(n.data)}</b> · ${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, ""])[1])}${n.tema ? " · " + esc(n.tema) : ""} · ${esc(n.status || "")}<br>${esc(n.texto)}${n.plano ? `<br><i>Como trabalhar:</i> ${esc(n.plano)}` : ""}</div>`).join("") || "<p>Sem apontamentos.</p>"}`, "a4", "Apontamentos " + p.nome); };
+    await recarrega();
+  }
+
   function telaCargos(v) {
     let cur = "auxiliar";
     const html = (d, nome) => htmlDescricao(d, CLINICA_NOME, nome);
@@ -420,5 +467,5 @@ export function iniciarTime(c) {
     $("#cgSel").onchange = (e) => { cur = e.target.value; des(); }; $("#cgNome").oninput = des; $("#cgPrint").onclick = () => abrirModal("Dados para imprimir a descrição de cargo", formDadosDescricao($("#cgNome").value.trim()), (f) => { const dd = lerDadosDescricao(f); docImpressao(htmlDescricao(DESCRICOES[cur], CLINICA_NOME, dd.nome, dd), "a4", "Descrição de cargo " + DESCRICOES[cur].nome + " - " + dd.nome, CSS_DESCRICAO); }, "Imprimir");
     des();
   }
-  return { "time-clinica": telaClinica, "time-check": telaCheck, "time-docs": telaDocs, "time-treino": telaTreinos, "time-cargos": telaCargos, "time-agenda": telaAgenda, "time-relatorios": telaRelatorios, "time-presenca": telaPresenca };
+  return { "time-notas": telaNotas, "time-clinica": telaClinica, "time-check": telaCheck, "time-docs": telaDocs, "time-treino": telaTreinos, "time-cargos": telaCargos, "time-agenda": telaAgenda, "time-relatorios": telaRelatorios, "time-presenca": telaPresenca };
 }
