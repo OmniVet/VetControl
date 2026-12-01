@@ -143,6 +143,7 @@ export const EXAMES_IMAGEM = ["Raio-X", "Ultrassom", "Eletrocardiograma", "Ecoca
 
 // E-mail do atendimento VetPlus: o botão "Enviar por e-mail" do laudo abre o e-mail já endereçado para ele. Preencha aqui.
 export const EMAIL_ATENDIMENTO = "atendimentovetplus@gmail.com";
+export const EMAIL_DOCUMENTOS = "vetplusespecialidades@gmail.com"; // documentos e apontamentos do time
 
 // Laboratórios aceitos para exames de PLANO DE SAÚDE (lançados um por um). Vazio = qualquer laboratório. Ex.: ["VETEX", "VETER"]
 export const LABS_PLANO = [];

@@ -193,6 +193,7 @@ const SETORES = [
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro"]] },
   { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["servicos", "8.3 Banco de serviços"], ["pacotes", "Pacotes"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
+  { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
   { id: "time-relatorios", mod: "time", n: "", titulo: "Relatórios e histórico do time", icone: "📑", abas: [["time-relatorios", "Relatórios, avaliações e assinaturas"]] },
   { id: "time-docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", entrevista: true, abas: [["time-docs", "Documentos assinados por colaborador"], ["time-check", "Checklist do funcionário"], ["time-clinica", "Documentos da clínica"]] },
   { id: "time-treino", mod: "time", n: "", titulo: "Treinamentos", icone: "🎓", entrevista: true, abas: [["time-treino", "Check-in de treinamentos"]] },
@@ -950,6 +951,8 @@ async function telaInventario(v) {
   };
   $("#iTb").onclick = async (e) => {
     const b = e.target.closest("button"); if (!b) return; const id = Object.values(b.dataset)[0]; const x = todos.find((y) => y.id === id);
+    if (b.dataset.env) { const ex = x.exames[Number(b.dataset.k)], f = b.dataset.f, on = !ex[f]; ex[f] = on; ex[f + "Por"] = on ? usuario.nome : ""; ex[f + "Em"] = on ? new Date().toISOString() : "";
+      try { await updateDoc(doc(db, "exames", id), { exames: JSON.parse(JSON.stringify(x.exames)) }); } catch (er) { ex[f] = !on; return toast("Não consegui salvar: " + er.message); } desenhar(); return; }
     if (b.dataset.ie) modalInventario(x);
     if (b.dataset.ib) abrirModal(`Dar baixa — ${x.nome}`, `<label>Motivo<select name="motivo">${opts(["Quebrado / sem conserto", "Vendido", "Doado", "Furtado / extraviado", "Descartado", "Outro"])}</select></label><label>Observação<input name="obs"></label>`,
       async (f) => { await updateDoc(doc(db, "inventario", id), { status: "Baixado", baixa: { motivo: f.motivo, obs: f.obs, por: usuario.nome, em: hoje() } }); toast("Item baixado do patrimônio."); }, "Dar baixa");
@@ -1185,7 +1188,7 @@ async function telaExames(v) {
   const todos = (await getDocs(query(collection(db, "exames"), orderBy("criadoEm", "desc")))).docs.map((d) => ({ id: d.id, ...d.data() }));
   v.innerHTML = `<div class="barra"><h2>Requisições realizadas</h2><a class="btn" href="#nova-solicitacao">+ Nova requisição</a>
     <input id="bEx" placeholder="Buscar paciente, tutor, profissional, laboratório…" value="${esc(filtroEx.busca)}">
-    <select id="fEx"><option value="abertos">Em aberto</option><option value="todos">Todos</option>${opts(STATUS_EXAME)}</select>
+    <select id="fEx"><option value="abertos">Em aberto</option><option value="semenvio">⚠ Falta enviar (sistema / tutor)</option><option value="todos">Todos</option>${opts(STATUS_EXAME)}</select>
     <select id="pEx"><option value="">Particular + convênios</option><option>Particular</option>${opts(CONVENIOS)}</select>
     <select id="dEx"><option value="">Todos os laboratórios e profissionais</option>${[...new Set(todos.flatMap((x) => (x.exames || []).map(normEx).map(destinoEx)))].sort().map((d) => `<option>${esc(d)}</option>`).join("")}</select>
     <button class="btn primary" id="novoEx">+ Nova requisição</button></div>
@@ -1194,14 +1197,14 @@ async function telaExames(v) {
   const desenhar = () => {
     const b = filtroEx.busca.toLowerCase(), st = filtroEx.status;
     const lista = todos.filter((x) => (!b || `${x.paciente} ${x.tutor} ${x.exames.map(descEx).join(" ")}`.toLowerCase().includes(b)) &&
-      (st === "todos" || (st === "abertos" ? !["Entregue ao tutor", "Cancelado"].includes(x.status) : x.status === st)) &&
+      (st === "todos" || (st === "semenvio" ? x.status !== "Cancelado" && (x.exames || []).some((e) => !e.enviadoSistema || !e.enviadoTutor) : st === "abertos" ? !["Entregue ao tutor", "Cancelado"].includes(x.status) : x.status === st)) &&
       (!filtroEx.dest || (x.exames || []).map(normEx).some((e) => destinoEx(e) === filtroEx.dest)) &&
       (!filtroEx.pag || (filtroEx.pag === "Particular" ? x.pagamento !== "Convênio" : x.convenio === filtroEx.pag)));
     $("#tbEx").innerHTML = lista.map((x) => `<tr>
       <td class="small">${fmtTs(x.criadoEm)}</td>
       <td><b>${esc(x.paciente)}</b><div class="muted small">${esc([x.especie, x.raca, x.idade, x.peso && x.peso + " kg"].filter(Boolean).join(" · "))}</div></td>
       <td>${esc(x.tutor)}<div class="muted small">${esc(x.telefone || "")}</div></td>
-      <td class="small">${x.exames.map((e) => `<div>${esc(descEx(e))}</div>`).join("")}<div class="muted">${[...new Set(x.exames.map(normEx).map(destinoEx))].map(esc).join(" | ")}</div></td>
+      <td class="small">${x.exames.map((e, k) => `<div>${esc(descEx(e))} <span class="envs">${[["enviadoSistema", "Sistema"], ["enviadoTutor", "Tutor"]].map(([f, n]) => `<button class="btn small env ${e[f] ? "ok" : ""}" data-env="${x.id}" data-k="${k}" data-f="${f}" title="${e[f] ? "Marcado por " + esc(e[f + "Por"] || "") + " em " + esc((e[f + "Em"] || "").slice(0, 16).replace("T", " ")) : "Ainda não enviado"}">${e[f] ? "✔" : "○"} ${n}</button>`).join(" ")}</span></div>`).join("")}<div class="muted">${[...new Set(x.exames.map(normEx).map(destinoEx))].map(esc).join(" | ")}</div></td>
       <td>${x.pagamento === "Convênio" ? `<span class="tag alerta">${esc(x.convenio)}</span>` : `<span class="tag neutro">Particular</span>`}${x.prioridade === "Urgente" ? ` <span class="tag critico">Urgente</span>` : ""}</td>
       <td>${esc(x.veterinario)}</td>
       <td><span class="tag ${corStatus(x.status)}">${x.status}</span>${x.edicoes?.length ? `<div class="small" style="color:#8a5a00" title="${esc(x.edicoes.map((ed) => ed.por + " em " + new Date(ed.em).toLocaleString("pt-BR")).join("\n"))}">✏️ editado por ${esc(x.edicoes.at(-1).por)}<br>${new Date(x.edicoes.at(-1).em).toLocaleString("pt-BR").slice(0, 17)}</div>` : ""}</td>
@@ -1242,6 +1245,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   // Exames avulsos aparecem UMA vez (ex.: ALT); o laboratório é escolhido na hora. Perfis/painéis continuam por laboratório, com a composição completa.
   const avulsos = [...cat.filter((c) => !isPrest(c) && c.tipo === "individual"), ...listaVP], gmap = new Map();
   avulsos.forEach((c) => { const k = chave(c.nome); if (!gmap.has(k)) gmap.set(k, { id: "g|" + k, catId: "g|" + k, nome: c.nome, grupo: "Laboratorial", tipo: "individual", categoria: c.categoria, variantes: [], composicao: [] }); gmap.get(k).variantes.push(c); });
+  // Todo exame de laboratório pode ser feito no LAB VETPLUS (a própria clínica): se não há linha própria na tabela, cria uma com os mesmos dados.
+  gmap.forEach((g) => { if (!g.variantes.some((v) => /vet ?plus/i.test(v.laboratorio || ""))) { const b0 = g.variantes[0]; g.variantes.push({ ...b0, id: "vpx|" + g.id, catId: b0.catId || b0.id, laboratorio: "VETPLUS", prazo: "feito na clínica" }); } });
   const listaAvulsos = [...gmap.values()].map((g) => ({ ...g, variantes: g.variantes.sort((p, q) => String(p.laboratorio).localeCompare(q.laboratorio)) })).sort((p, q) => p.nome.localeCompare(q.nome, "pt"));
   const lista = [...listaAvulsos, ...cat.filter((c) => !isPrest(c) && c.tipo !== "individual").sort((p, q) => p.nome.localeCompare(q.nome, "pt")), ...listaImg];
   let modoAdd = null, pend = null, tipoReq = "Laboratorial";
@@ -1263,6 +1268,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button></div>
     <div id="boxAdd" class="hidden">
     <label id="lblBusca">Buscar na lista (ex.: <i>albumina</i>, <i>colesterol veter</i>)<input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
+    <div id="multiArea"><label>✍ Ou digite <b>vários exames de uma vez</b>, separados por vírgula<textarea id="multi" rows="2" placeholder="creatinina, albumina, fosfatase alcalina, triglicerídeos"></textarea></label>
+    <div class="barra"><button type="button" class="btn" id="multiBtn">🔎 Procurar esses exames</button></div><div id="multiBox"></div></div>
     <div id="resCat" class="res-cat" style="max-height:300px"></div></div>
     <div id="pendBox" class="card hidden" style="padding:10px;border:2px solid #2f6fd0"></div>
     <div id="itensEx"></div><div id="rodapeEx"></div>
@@ -1273,6 +1280,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     if (itens.some((e) => !e.realizadoEm)) throw new Error("Informe a data e hora de realização de cada exame.");
     if (itens.some((e) => isPrest(e) && !e.realizadoPor)) throw new Error("Escolha o profissional que vai realizar cada exame de imagem.");
     itens.forEach((e) => { e.origem = e.pagamento === "Convênio" ? String(e.convenio).toUpperCase() : "PARTICULAR";
+      if (isPrest(e) && /vet ?plus/i.test(e.realizadoPor || "")) e.laboratorio = "VETPLUS"; // imagem feita na clínica entra como LAB VETPLUS
+      if (/vet ?plus/i.test(e.laboratorio || "")) e.laboratorio = "VETPLUS";
       if (/vetplus/i.test(e.laboratorio || "") && e.laudo !== "SIM") e.laudoPendente = true; }); // VETPLUS = laudo feito aqui: vai para "Liberar laudos"
     const tipoDe = (g) => (g.every(isPrest) ? "Imagem" : g.some(isPrest) ? "Mista" : "Laboratorial"), grupos = [itens]; // uma REQUISIÇÃO DE EXAMES leva vários exames, de vários laboratórios/profissionais, cada um com seu pagamento
     const base = { paciente: f.paciente.trim(), especie: f.especie, raca: f.raca, idade: f.idade, peso: f.peso, sexo: f.sexo, tutor: f.tutor.trim(), telefone: f.telefone,
@@ -1288,16 +1297,16 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     cfg.aposSalvar?.();
   });
   $("#dtColeta").onchange = (ev) => { lerItens(); itens.forEach((e) => (e.realizadoEm = ev.target.value)); desenhar(); };
-  const setModo = (m) => { modoAdd = m; pend = null; $("#pendBox").classList.add("hidden"); $("#boxAdd").classList.remove("hidden"); $("#mLab").classList.toggle("primary", m === "Laboratorial"); $("#mImg").classList.toggle("primary", m === "Imagem"); $("#addCat").value = ""; buscar(); $("#addCat").focus(); };
+  const setModo = (m) => { modoAdd = m; pend = null; $("#pendBox").classList.add("hidden"); $("#boxAdd").classList.remove("hidden"); $("#mLab").classList.toggle("primary", m === "Laboratorial"); $("#mImg").classList.toggle("primary", m === "Imagem"); $("#addCat").value = ""; $("#multiArea").classList.toggle("hidden", m !== "Laboratorial"); $("#multiBox").innerHTML = ""; buscar(); $("#addCat").focus(); };
   $("#mLab").onclick = () => setModo("Laboratorial"); $("#mImg").onclick = () => setModo("Imagem");
   function lerItens() {
     $("#itensEx").querySelectorAll("[data-k]").forEach((r) => { const e = itens[r.dataset.k]; if (!e) return;
       e.realizadoEm = r.querySelector(".ih").value; e.pagamento = r.querySelector(".ip").value; e.convenio = e.pagamento === "Convênio" ? r.querySelector(".ic").value : "";
-      if (isPrest(e)) { e.realizadoPor = r.querySelector(".ir").value; e.laudoPor = r.querySelector(".il").value; e.regiao = r.querySelector(".id").value; } else { const sl = r.querySelector(".ilab"); if (sl) e.laboratorio = sl.value; } });
+      if (isPrest(e)) { e.realizadoPor = r.querySelector(".ir").value; e.laudoPor = r.querySelector(".il").value; e.regiao = r.querySelector(".id").value; } else { const sl = r.querySelector(".ilab"); if (sl) e.laboratorio = /vet ?plus/i.test(sl.value) ? "VETPLUS" : sl.value; } });
     $("#itensEx").querySelectorAll("[data-pa]").forEach((r) => { const e = itens[r.dataset.pa]; if (e) e.pa = [...r.querySelectorAll("input")].map((i) => i.value); });
   }
   function desenhar() {
-    const labsSel = [...new Set([...LABORATORIOS, ...cat.map((c) => c.laboratorio).filter(Boolean)])].sort();
+    const labsSel = [...new Set([...LABORATORIOS, ...cat.map((c) => c.laboratorio).filter(Boolean), "VETPLUS"].map((l) => (/vet ?plus/i.test(l) ? "VETPLUS" : l)))].sort();
     const dest = (e) => isPrest(e) ? `Descrição <input class="id" value="${esc(e.regiao || "")}" placeholder="ex.: crânio e tórax (como o médico pediu)"><br>Realizado por <select class="ir"><option value="">— escolha —</option>${[...new Set([...nomesProf, e.realizadoPor].filter(Boolean))].map((n) => `<option ${n === e.realizadoPor ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><br>Laudo <select class="il">${`<option value="">—</option>` + profs.map((p) => `<option ${p.nome === e.laudoPor ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>` : `<select class="ilab">${labsSel.map((l) => `<option ${l === e.laboratorio ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     $("#itensEx").innerHTML = itens.length ? `<datalist id="dlProf">${nomesProf.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><table><thead><tr><th>Exame</th><th>Laboratório / realizado por</th><th>Pagamento</th><th>Valor</th><th>Realização</th><th></th></tr></thead><tbody>${itens.map((e, k) => `<tr data-k="${k}">
       <td><b>${esc(e.nome)}</b>${e.composicao?.length ? `<div class="muted small">Inclui: ${e.composicao.map(esc).join(", ")}</div>` : ""}<div class="small muted">⏱ Liberação: ${esc(prazoDe(e, isPrest(e)))}</div></td>
@@ -1310,7 +1319,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     $("#itensEx").querySelectorAll(".ip").forEach((s) => (s.onchange = () => { lerItens(); desenhar(); }));
     $("#itensEx").querySelectorAll(".ilab").forEach((s) => (s.onchange = () => { lerItens();
       itens.forEach((e) => { if (isPrest(e) || (e.composicao || []).length) return; const k = avulsos.find((z) => chave(z.nome) === chave(e.nome) && z.laboratorio === e.laboratorio);
-        if (k && (e.catId || "") !== (k.catId || k.id)) Object.assign(e, { catId: k.catId || k.id, valor: k.valor || 0, tubos: k.tubos || null, analitos: k.analitos || 0, prazo: k.prazo || "" }); });
+        if (k && (e.catId || "") !== (k.catId || k.id)) Object.assign(e, { catId: k.catId || k.id, valor: k.valor || 0, tubos: k.tubos || null, analitos: k.analitos || 0, prazo: k.prazo || "" });
+        if (e.laboratorio === "VETPLUS") e.prazo = "feito na clínica"; });
       desenhar(); }));
     $("#itensEx").querySelectorAll("[data-rmk]").forEach((b) => (b.onclick = () => { lerItens(); itens.splice(b.dataset.rmk, 1); desenhar(); }));
     rodape();
@@ -1327,8 +1337,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     $("#resCat").innerHTML = r.map((c) => `<button type="button" class="res-item" data-id="${esc(c.id)}"><b>${esc(c.nome)}</b> ${c.variantes ? c.variantes.map((v) => `<span class="tag neutro">${esc(v.laboratorio)}</span>`).join(" ") : `<span class="tag neutro">${esc(isPrest(c) ? "Imagem" : c.laboratorio)}</span>`} <span class="muted small">${c.profs?.length ? esc(c.profs.map((p) => p.p).join(", ")) + " · " : ""}${esc(c.tipo && c.tipo !== "individual" ? c.tipo + " · " : "")}${c.profs?.length ? "" : "⏱ " + esc(prazoDe(c, isPrest(c)))}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}${!c.variantes && (c.composicao || []).length ? `<div class="small" style="margin-top:3px"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div>` : ""}</button>`).join("") || `<p class="muted small">Nada encontrado na lista.</p>`;
   }
   $("#addCat").oninput = buscar;
-  $("#resCat").onclick = (e) => {
-    const b = e.target.closest("[data-id]"); if (!b) return; const c = lista.find((c) => c.id === b.dataset.id); if (!c) return;
+  $("#resCat").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; const c = lista.find((c) => c.id === b.dataset.id); if (c) abrirPend(c); };
+  function abrirPend(c, labFixo) {
     pend = c; const bx = $("#pendBox"); bx.classList.remove("hidden");
     const ehPerfil = !isPrest(c) && ["perfil", "painel"].includes(c.tipo) && (c.composicao || []).length;
     bx.innerHTML = `<b>${esc(c.nome)}</b> <span class="tag neutro">${esc(isPrest(c) ? "Imagem" : c.variantes ? "avulso" : c.laboratorio)}</span>
@@ -1342,7 +1352,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     const profSel = () => { if (!isPrest(c)) return; const pl = $("#pgTipo").value === "Plano", cur = $("#pgProf").value;
       $("#pgProf").innerHTML = `<option value="">— escolha —</option>` + (c.profs?.length ? c.profs : nomesProf.map((p) => ({ p }))).map((x) => `<option value="${esc(x.p)}" ${x.p === cur ? "selected" : ""}>${esc(x.p)}${x.valor && !pl ? " — " + brl(x.valor) : ""}</option>`).join(""); };
     const mudou = () => { const pl = $("#pgTipo").value === "Plano"; $("#pgPlanoBox").classList.toggle("hidden", !pl); $("#pgAviso").classList.toggle("hidden", !(pl && ehPerfil)); profSel(); };
-    $("#pgTipo").onchange = mudou; mudou();
+    $("#pgTipo").onchange = mudou; mudou(); bx.scrollIntoView({ block: "nearest" });
     $("#pgNao").onclick = () => { pend = null; bx.classList.add("hidden"); };
     $("#pgOk").onclick = () => { const pl = $("#pgTipo").value === "Plano", pg = { pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#pgPlano").value : "" }, quando = $("#dtColeta").value || agoraLocal();
       const k0 = c.variantes ? (c.variantes.find((v) => v.laboratorio === $("#pgLab").value) || c.variantes[0]) : c, prof = isPrest(c) ? $("#pgProf").value : ""; if (isPrest(c) && !prof) return toast("Escolha o profissional que realiza o exame.");
@@ -1356,7 +1366,33 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       if (pl && LABS_PLANO?.length) itens.forEach((e) => { if (e.pagamento === "Convênio" && !isPrest(e) && !LABS_PLANO.includes(e.laboratorio)) e.laboratorio = LABS_PLANO[0]; });
       pend = null; bx.classList.add("hidden"); $("#addCat").value = ""; buscar(); desenhar();
       toast(faltou.length ? `Incluído. Sem exame avulso para: ${faltou.join(", ")} — inclua à mão.` : "Exame incluído. Pode escolher o próximo."); };
-  };
+  }
+  // ---- digitar vários exames separados por vírgula ----
+  const achaGrupo = (termo) => { const t = norm(termo).trim(); if (!t) return null; const ws = t.split(/\s+/);
+    const ex = listaAvulsos.filter((g) => norm(g.nome) === t || chave(g.nome) === chave(termo)); if (ex.length) return ex[0];
+    const ini = listaAvulsos.filter((g) => norm(g.nome).startsWith(t)); const inc = listaAvulsos.filter((g) => ws.every((w) => norm(g.nome).includes(w)));
+    return [...(ini.length ? ini : inc)].sort((p, q) => p.nome.length - q.nome.length)[0] || null; };
+  $("#multiBtn").onclick = () => { const termos = $("#multi").value.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean); if (!termos.length) return toast("Digite os exames separados por vírgula.");
+    const ach = termos.map((t) => ({ t, g: achaGrupo(t) })), ok = ach.filter((a) => a.g).filter((a, i, arr) => arr.findIndex((z) => z.g.id === a.g.id) === i), nao = ach.filter((a) => !a.g);
+    if (!ok.length) { $("#multiBox").innerHTML = `<p class="small" style="color:#a11">Não encontrei: ${nao.map((a) => esc(a.t)).join(", ")}. Confira a escrita ou use a busca acima.</p>`; return; }
+    const labCont = {}; ok.forEach((a) => a.g.variantes.forEach((v) => { labCont[v.laboratorio] = (labCont[v.laboratorio] || 0) + 1; }));
+    const labs = Object.entries(labCont).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]));
+    const chs = ok.map((a) => chave(a.g.nome)), cobre = (c) => { const comp = (c.composicao || []); return chs.filter((ch, i) => comp.some((n) => chave(n) === ch || norm(n).includes(norm(ok[i].g.nome)))).length; };
+    const perfis = cat.filter((c) => !isPrest(c) && c.tipo !== "individual" && (c.composicao || []).length).map((c) => ({ c, n: cobre(c) })).filter((p) => p.n >= (ok.length === 1 ? 1 : 2)).sort((p, q) => q.n - p.n || p.c.composicao.length - q.c.composicao.length).slice(0, 8);
+    $("#multiBox").innerHTML = `<div class="card" style="padding:10px;border:2px solid #2f6fd0"><b>Encontrei ${ok.length} exame(s):</b> ${ok.map((a) => `<span class="tag ok">${esc(a.g.nome)}</span>`).join(" ")}
+      ${nao.length ? `<div class="small" style="color:#a11">Não encontrei: ${nao.map((a) => esc(a.t)).join(", ")}</div>` : ""}
+      <div class="duas"><label>Laboratório (vale para todos)<select id="mLabSel">${labs.map(([l, n]) => `<option value="${esc(l)}">${esc(l)} — faz ${n} de ${ok.length}</option>`).join("")}</select></label>
+      <label>Este exame é<select id="mTipo"><option>Particular</option><option value="Plano">Plano de saúde</option></select></label></div>
+      <label id="mPlanoBox" class="hidden">Qual plano<select id="mPlano">${opts(CONVENIOS, "")}</select></label>
+      <div class="barra"><button type="button" class="btn primary" id="mOk">Adicionar os ${ok.length} exames à requisição</button></div>
+      ${perfis.length ? `<h4 style="margin:10px 0 4px">💡 Perfis que cobrem estes exames (toque para usar — o laboratório já vem do perfil)</h4>${perfis.map(({ c, n }) => `<button type="button" class="res-item" data-pf="${esc(c.id)}"><b>${esc(c.nome)}</b> <span class="tag neutro">${esc(c.laboratorio)}</span> <span class="tag ok">cobre ${n} de ${ok.length}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}<div class="small"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div></button>`).join("")}` : ""}</div>`;
+    $("#mTipo").onchange = () => $("#mPlanoBox").classList.toggle("hidden", $("#mTipo").value !== "Plano");
+    $("#multiBox").querySelectorAll("[data-pf]").forEach((b) => (b.onclick = () => { const c = lista.find((z) => z.id === b.dataset.pf); if (c) abrirPend(c); }));
+    $("#mOk").onclick = () => { const pl = $("#mTipo").value === "Plano", pg = { pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#mPlano").value : "" }, lab = $("#mLabSel").value, quando = $("#dtColeta").value || agoraLocal(); lerItens(); const outro = [];
+      ok.forEach((a) => { let k = a.g.variantes.find((v) => v.laboratorio === lab); if (!k) { k = a.g.variantes[0]; outro.push(`${a.g.nome} (${k.laboratorio})`); }
+        itens.push({ realizadoEm: quando, catId: k.catId || k.id, nome: k.nome, grupo: k.grupo, realizadoPor: "", laboratorio: k.laboratorio, pontos: Number(k.pontos || 1), ...pg, valor: k.valor || 0, tubos: k.tubos || null, analitos: k.analitos || 0, prazo: k.prazo || "", composicao: [], coleta: { status: "Aguardando" } }); });
+      if (pl && LABS_PLANO?.length) itens.forEach((e) => { if (e.pagamento === "Convênio" && !isPrest(e) && !LABS_PLANO.includes(e.laboratorio)) e.laboratorio = LABS_PLANO[0]; });
+      $("#multi").value = ""; $("#multiBox").innerHTML = ""; desenhar(); toast(outro.length ? `Incluídos. Neste laboratório não existe: ${outro.join("; ")} — usei outro laboratório, confira na tabela.` : `${ok.length} exames incluídos.`); }; };
   desenhar();
 }
 
