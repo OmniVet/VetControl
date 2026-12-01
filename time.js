@@ -1,7 +1,7 @@
 // "Nosso time": agenda de atividades, relatórios/avaliações (só master) e presença (ponto).
 // Recebe do app.js as ferramentas prontas (banco, janelas, impressão…) para não repetir código.
 import { ROTINAS } from "./rotinas.js";
-import { CARGOS } from "./firebase-config.js";
+import { CARGOS, EMAIL_ATENDIMENTO } from "./firebase-config.js";
 import { formDadosDescricao, lerDadosDescricao, htmlDescricao, CSS_DESCRICAO, NOTAS, LEGENDA, FAIXAS, faixaDe, pctDe, fichaDoCargo, NOME_FICHA, PERGUNTAS_AVALIADO, DESCRICOES } from "./cargos-rh.js";
 export function iniciarTime(c) {
   const { db, fb, $, esc, toast, abrirModal, opts, hoje, eu, isMaster, docImpressao, sha256, entrarComSenha, CRITERIOS, CLINICA_NOME, cltDe } = c;
@@ -426,7 +426,7 @@ export function iniciarTime(c) {
     const recarrega = async () => { todas = sel ? await lista("timeApontamentos", where("pessoaId", "==", sel)) : []; des(); };
     const nt = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
     v.innerHTML = `<div class="barra"><h2>Apontamentos do time</h2><select id="ntP">${pes.map((p) => `<option value="${p.id}">${esc(p.nome)}${p.cargo ? " · " + esc((CARGOS.find((c) => c.id === p.cargo) || {}).nome || "") : ""}</option>`).join("")}</select>
-      <label class="inline">Mês <input type="month" id="ntMes" value="${mes}"></label><button class="btn small" id="ntTodos">Ver todo o histórico</button><button class="btn primary" id="ntNovo">+ Novo apontamento</button><button class="btn small" id="ntPrint">🖨 Resumo para o feedback</button></div>
+      <label class="inline">Mês <input type="month" id="ntMes" value="${mes}"></label><button class="btn small" id="ntTodos">Ver todo o histórico</button><button class="btn primary" id="ntNovo">+ Novo apontamento</button><button class="btn small" id="ntPrint">🖨 Resumo para o feedback</button><button class="btn small" id="ntMail">✉ Enviar por e-mail / exportar</button></div>
       <p class="muted small">🔒 Só Master e Gerente veem. O objetivo não é repreender: é registrar o que aconteceu para <b>trabalhar com a pessoa</b>, perceber se se repete e usar na avaliação mensal.</p><div id="ntCorpo"></div>`;
     let verTodos = false;
     const des = () => { const p = pes.find((x) => x.id === sel), cut = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
@@ -436,16 +436,17 @@ export function iniciarTime(c) {
         <div>${TIPOS_NOTA.map(([k, n]) => `<span class="tag neutro">${n}: ${conta(k)}</span>`).join(" ")}</div>
         ${Object.values(rec).filter((r) => r.n >= 2).length ? `<p class="small" style="margin:6px 0"><b>🔁 Temas que se repetiram (últimos 90 dias):</b> ${Object.values(rec).filter((r) => r.n >= 2).map((r) => `<span class="tag alerta">${esc(r.tema)} · ${r.n}x</span>`).join(" ")}</p>` : ""}</div>
         ${lst.map((n) => { const r = n.tema ? rec[nt(n.tema)] : null; return `<div class="card" style="margin:8px 0;border-left:5px solid ${n.tipo === "elogio" ? "#1b9e4b" : n.tipo === "dev" ? "#d98a00" : "#2f6fd0"}">
-          <div><b>${esc(br(n.data))}</b> <span class="tag neutro">${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, "Observação"])[1])}</span>${n.tema ? ` <span class="tag ok">${esc(n.tema)}</span>` : ""}${r && r.n >= 2 && n.data >= cut ? ` <span class="tag alerta">repetido ${r.n}x em 90 dias</span>` : ""} <span class="tag ${n.status === "Resolvido" ? "ok" : "alerta"}">${esc(n.status || "")}</span></div>
+          <div><b>${esc(br(n.data))}${n.hora ? " às " + esc(n.hora) : ""}</b> <span class="tag neutro">${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, "Observação"])[1])}</span>${n.tema ? ` <span class="tag ok">${esc(n.tema)}</span>` : ""}${r && r.n >= 2 && n.data >= cut ? ` <span class="tag alerta">repetido ${r.n}x em 90 dias</span>` : ""} <span class="tag ${n.status === "Resolvido" ? "ok" : "alerta"}">${esc(n.status || "")}</span></div>
           <p style="margin:6px 0;white-space:pre-wrap">${esc(n.texto)}</p>${n.plano ? `<p class="small" style="margin:4px 0;white-space:pre-wrap"><b>↳ Como vou trabalhar:</b> ${esc(n.plano)}</p>` : ""}
           <div class="muted small">Registrado por ${esc(n.criadoPor || "")}</div><div class="acoes-linha"><button class="btn small" data-e="${n.id}">Editar</button><button class="btn small danger" data-x="${n.id}">Excluir</button></div></div>`; }).join("") || `<p class="muted">Nenhum apontamento neste período.</p>`}`; };
     const form = (n) => abrirModal(n ? "Editar apontamento" : "Novo apontamento", `<label>Colaborador(a)<select name="pessoaId">${pes.map((p) => `<option value="${p.id}" ${p.id === (n?.pessoaId || sel) ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
-      <div class="duas"><label>Data<input type="date" name="data" required value="${n?.data || hoje()}"></label><label>Tipo<select name="tipo">${TIPOS_NOTA.map(([k, nm]) => `<option value="${k}" ${k === (n?.tipo || "obs") ? "selected" : ""}>${nm}</option>`).join("")}</select></label></div>
+      <div class="duas"><label>Data<input type="date" name="data" required value="${n?.data || hoje()}"></label><label>Hora<input type="time" name="hora" required value="${n?.hora || new Date().toTimeString().slice(0, 5)}"></label></div>
+      <label>Tipo<select name="tipo">${TIPOS_NOTA.map(([k, nm]) => `<option value="${k}" ${k === (n?.tipo || "obs") ? "selected" : ""}>${nm}</option>`).join("")}</select></label>
       <label>Tema (ajuda a ver se repete)<input name="tema" list="ntTemas" value="${esc(n?.tema || "")}" placeholder="ex.: postura com tutor, pontualidade, organização"></label><datalist id="ntTemas">${[...new Set(todas.map((x) => x.tema).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
       <label>O que aconteceu / o que observei<textarea name="texto" rows="4" required>${esc(n?.texto || "")}</textarea></label>
       <label>Como vou trabalhar isso com a pessoa<textarea name="plano" rows="3">${esc(n?.plano || "")}</textarea></label>
       <label>Situação<select name="status">${opts(STATUS_NOTA, n?.status || "Em acompanhamento")}</select></label>`,
-      async (f) => { const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: p.id, pessoaNome: p.nome, data: f.data, tipo: f.tipo, tema: f.tema.trim(), texto: f.texto.trim(), plano: f.plano.trim(), status: f.status };
+      async (f) => { const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: p.id, pessoaNome: p.nome, data: f.data, hora: f.hora, tipo: f.tipo, tema: f.tema.trim(), texto: f.texto.trim(), plano: f.plano.trim(), status: f.status };
         if (n) await updateDoc(doc(db, "timeApontamentos", n.id), { ...d, editadoPor: me.nome, editadoEm: serverTimestamp() }); else await addDoc(collection(db, "timeApontamentos"), { ...d, criadoPor: me.nome, criadoUid: me.uid, criadoEm: serverTimestamp() });
         sel = p.id; $("#ntP").value = sel; await recarrega(); toast("Apontamento salvo."); });
     $("#ntP").onchange = (e) => { sel = e.target.value; recarrega(); }; $("#ntMes").onchange = (e) => { mes = e.target.value || mes; verTodos = false; des(); };
@@ -454,7 +455,22 @@ export function iniciarTime(c) {
     $("#ntCorpo").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; const n = todas.find((x) => x.id === (b.dataset.e || b.dataset.x)); if (!n) return;
       if (b.dataset.e) return form(n); if (confirm("Excluir este apontamento?")) { await deleteDoc(doc(db, "timeApontamentos", n.id)); recarrega(); } };
     $("#ntPrint").onclick = () => { const p = pes.find((x) => x.id === sel), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(a.data).localeCompare(String(b.data)));
-      docImpressao(`<h2>Apontamentos — ${esc(p.nome)}</h2><p>${verTodos ? "Todo o histórico" : "Mês " + mes.split("-").reverse().join("/")} · Uso interno (gestão)</p>${lst.map((n) => `<div style="border-left:4px solid #2f6fd0;padding:4px 8px;margin:8px 0"><b>${br(n.data)}</b> · ${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, ""])[1])}${n.tema ? " · " + esc(n.tema) : ""} · ${esc(n.status || "")}<br>${esc(n.texto)}${n.plano ? `<br><i>Como trabalhar:</i> ${esc(n.plano)}` : ""}</div>`).join("") || "<p>Sem apontamentos.</p>"}`, "a4", "Apontamentos " + p.nome); };
+      docImpressao(`<h2>Apontamentos — ${esc(p.nome)}</h2><p>${verTodos ? "Todo o histórico" : "Mês " + mes.split("-").reverse().join("/")} · Uso interno (gestão)</p>${lst.map((n) => `<div style="border-left:4px solid #2f6fd0;padding:4px 8px;margin:8px 0"><b>${br(n.data)}${n.hora ? " " + esc(n.hora) : ""}</b> · ${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, ""])[1])}${n.tema ? " · " + esc(n.tema) : ""} · ${esc(n.status || "")}<br>${esc(n.texto)}${n.plano ? `<br><i>Como trabalhar:</i> ${esc(n.plano)}` : ""}</div>`).join("") || "<p>Sem apontamentos.</p>"}`, "a4", "Apontamentos " + p.nome); };
+    $("#ntMail").onclick = () => { let em = EMAIL_ATENDIMENTO; try { em = localStorage.getItem("vc_email_notas") || em; } catch (e) {}
+      abrirModal("Enviar apontamentos por e-mail", `<label>E-mail de destino<input name="para" type="email" required value="${esc(em)}"></label>
+        <label>Quem<select name="quem"><option value="uma">Só ${esc(pes.find((x) => x.id === sel)?.nome || "")}</option><option value="todos">Todos os colaboradores</option></select></label>
+        <label>Período<select name="per"><option value="mes">Mês ${mes.split("-").reverse().join("/")}</option><option value="tudo">Todo o histórico</option></select></label>
+        <p class="small muted">Vai baixar um arquivo (abre no Excel) com data, hora, o que foi conversado e os apontamentos, e abrir o seu e-mail com o resumo. <b>Anexe o arquivo baixado</b> à mensagem antes de enviar (o navegador não consegue anexar sozinho).</p>`,
+        async (f) => { try { localStorage.setItem("vc_email_notas", f.para); } catch (e) {}
+          const todasN = await lista("timeApontamentos"), ids = f.quem === "todos" ? null : sel, ok = todasN.filter((n) => (!ids || n.pessoaId === ids) && (f.per === "tudo" || String(n.data).startsWith(mes)))
+            .sort((a, b) => (a.pessoaNome || "").localeCompare(b.pessoaNome || "", "pt") || String(a.data + (a.hora || "")).localeCompare(b.data + (b.hora || "")));
+          if (!ok.length) throw new Error("Não há apontamentos nesse período.");
+          const tp = (k) => (TIPOS_NOTA.find((x) => x[0] === k) || [0, "Observação"])[1], q = (s) => '"' + String(s ?? "").replace(/"/g, '""') + '"';
+          const csv = "\ufeff" + [["Data", "Hora", "Colaborador", "Tipo", "Tema", "O que aconteceu", "Como vou trabalhar", "Situação", "Registrado por"], ...ok.map((n) => [br(n.data), n.hora || "", n.pessoaNome, tp(n.tipo), n.tema, n.texto, n.plano, n.status, n.criadoPor])].map((r) => r.map(q).join(";")).join("\r\n");
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `apontamentos-${f.quem === "todos" ? "equipe" : (pes.find((x) => x.id === sel)?.nome || "").split(" ")[0]}-${f.per === "tudo" ? "historico" : mes}.csv`; a.click();
+          const corpo = `Apontamentos do time — ${f.per === "tudo" ? "todo o histórico" : mes.split("-").reverse().join("/")} (uso interno da gestão)\n\n` + ok.map((n) => `${br(n.data)} ${n.hora || ""} · ${n.pessoaNome} · ${tp(n.tipo)}${n.tema ? " · " + n.tema : ""}\n${n.texto}${n.plano ? "\nComo trabalhar: " + n.plano : ""}\n`).join("\n");
+          const lim = corpo.length > 1500 ? corpo.slice(0, 1500) + "\n… (lista completa no arquivo anexo)" : corpo;
+          location.href = `mailto:${encodeURIComponent(f.para)}?subject=${encodeURIComponent("Apontamentos do time — " + (f.per === "tudo" ? "histórico" : mes))}&body=${encodeURIComponent(lim + "\n(anexe o arquivo .csv baixado)")}`; toast("Arquivo baixado. Anexe-o no e-mail que abriu."); }, "Baixar e abrir e-mail"); };
     await recarrega();
   }
 
