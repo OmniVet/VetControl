@@ -183,8 +183,12 @@ export function iniciarTime(c) {
   const hm = (min) => `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
   const calcHash = (m, ant) => sha256([ant, m.uid, m.tipo, m.seq, m.relogioLocal].join("|"));
 
+  const tmin = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return h * 60 + (m || 0); };
   async function telaPresenca(v) {
     const me = eu(); let cfg = (await lista("timeConfig")).find((x) => x.id === "geral") || {}; const pes = await pessoas();
+    // Jornada padrão de todos: 8h às 18h, intervalo de almoço 12h às 14h (editável em Configurar)
+    const jor = () => ({ ent: cfg.ent || "08:00", ii: cfg.ii || "12:00", fi: cfg.fi || "14:00", sai: cfg.sai || "18:00" }), previsto = () => { const j = jor(); return tmin(j.sai) - tmin(j.ent) - (tmin(j.fi) - tmin(j.ii)); };
+    const saldoTxt = (min) => (min >= 0 ? "+" : "−") + hm(Math.abs(min));
     let pid = me.uid, mes = mesAtual(); const semPonto = () => !cltDe(pes.find((p) => p.id === pid) || {});
     v.innerHTML = `<div class="barra"><h2>Presença do time</h2>${isMaster() ? `<select id="tpP">${opts(pes.filter(cltDe).concat(pes.filter((p) => p.id === me.uid && !cltDe(p))).map((p) => ({ id: p.id, nome: p.nome + (p.id === me.uid ? " (eu)" : "") })), pid)}</select><button class="btn" id="tpCfg">Configurar</button>` : ""}</div>
       <div class="aviso-ctrl small">Controle interno de presença (não é o ponto oficial homologado). O horário é gravado pelo servidor, os registros não podem ser alterados nem apagados por ninguém (nem pelo master); erros são corrigidos por pedido com justificativa. ${cfg.inicioTeste ? `Período de teste iniciado em <b>${esc(br(cfg.inicioTeste))}</b>.` : ""}</div><div id="tpCorpo"></div>`;
@@ -194,14 +198,15 @@ export function iniciarTime(c) {
       const doMes = marcas.filter((m) => iso(m.t).slice(0, 7) === mes), dias = {}; doMes.forEach((m) => (dias[iso(m.t)] ||= []).push(m));
       const corsPessoa = cors.filter((x) => x.uid === pid);
       const hojeM = marcas.filter((m) => iso(m.t) === hoje()), prox = !hojeM.length ? "entrada" : { entrada: "intervalo-ini", "intervalo-ini": "intervalo-fim", "intervalo-fim": "saida", saida: "entrada" }[hojeM[hojeM.length - 1].tipo];
-      let total = 0;
-      const linhas = Object.keys(dias).sort().map((d) => { const r = minutosDoDia(dias[d]); total += r.min; const cs = corsPessoa.filter((x) => x.data === d && x.status === "Aprovada");
-        return `<tr><td>${br(d)} ${DIAS[dt(d).getDay()]}</td><td>${dias[d].map((m) => `${TIPOS[m.tipo].split(" ")[0]} ${hhmm(m.em)}`).join(" · ")}${cs.map((x) => `<div class="small" style="color:#8a5a00">Correção aprovada: ${esc(TIPOS[x.tipo])} ${esc(x.hora)} — ${esc(x.justificativa)}</div>`).join("")}</td><td>${hm(r.min)}${r.aberto ? ` <span class="tag alerta">incompleto</span>` : ""}</td></tr>`; });
+      let total = 0, saldo = 0, diasFech = 0;
+      const linhas = Object.keys(dias).sort().map((d) => { const r = minutosDoDia(dias[d]); total += r.min; if (!r.aberto) { saldo += r.min - previsto(); diasFech++; } const cs = corsPessoa.filter((x) => x.data === d && x.status === "Aprovada");
+        return `<tr><td>${br(d)} ${DIAS[dt(d).getDay()]}</td><td>${dias[d].map((m) => `${TIPOS[m.tipo].split(" ")[0]} ${hhmm(m.em)}`).join(" · ")}${cs.map((x) => `<div class="small" style="color:#8a5a00">Correção aprovada: ${esc(TIPOS[x.tipo])} ${esc(x.hora)} — ${esc(x.justificativa)}</div>`).join("")}</td><td>${hm(r.min)}${r.aberto ? ` <span class="tag alerta">incompleto</span>` : ""}</td><td class="small">${r.aberto ? "—" : saldoTxt(r.min - previsto())}</td></tr>`; });
       const pend = cors.filter((x) => x.status === "Pendente");
       $("#tpCorpo").innerHTML = `${pid === me.uid ? (semPonto() ? `<p class="aviso-ctrl">Seu cargo (médico veterinário PJ, ou cargo ainda não definido) não registra presença. Se for engano, peça ao master para definir o cargo em Usuários.</p>` : `<div class="card"><b>Hoje, ${br(hoje())}:</b> ${hojeM.map((m) => `${TIPOS[m.tipo]} ${hhmm(m.em)}`).join(" · ") || "nenhum registro ainda"}<div style="margin-top:10px">
         <button class="btn primary grande" id="tpMarca" data-t="${prox}">⏱ Registrar: ${TIPOS[prox]}</button> <button class="btn small" id="tpOutro">Outro tipo…</button> <button class="btn small" id="tpCorrigir">Pedir correção</button></div></div>`) : ""}
+        <div class="card" style="background:#eef5ff"><b>🕗 Jornada de todos:</b> ${jor().ent.replace(":", "h")} às ${jor().sai.replace(":", "h")} · almoço ${jor().ii.replace(":", "h")} às ${jor().fi.replace(":", "h")} <span class="muted small">(${hm(previsto())} de trabalho por dia)</span></div>
         <div class="barra" style="margin-top:14px"><h3 style="margin:0;flex:1">Espelho do mês</h3><input type="month" id="tpMes" value="${mes}"><button class="btn small" id="tpImp">🖨 Imprimir</button><button class="btn small" id="tpVer">Verificar integridade</button></div>
-        <table><thead><tr><th>Dia</th><th>Registros</th><th>Horas</th></tr></thead><tbody>${linhas.join("") || `<tr><td colspan="3" class="muted">Sem registros neste mês.</td></tr>`}</tbody></table><p><b>Total do mês: ${hm(total)}</b></p>
+        <table><thead><tr><th>Dia</th><th>Registros</th><th>Horas</th><th>Saldo do dia</th></tr></thead><tbody>${linhas.join("") || `<tr><td colspan="4" class="muted">Sem registros neste mês.</td></tr>`}</tbody></table><p><b>Total do mês: ${hm(total)}</b> <span class="muted small">· previsto por dia: ${hm(previsto())} · saldo dos dias fechados: ${saldoTxt(saldo)}</span></p>
         ${pend.length || corsPessoa.length ? `<h3>Pedidos de correção</h3><table><thead><tr><th>Quem</th><th>Dia</th><th>Registro</th><th>Justificativa</th><th>Situação</th><th></th></tr></thead><tbody>${(isMaster() ? cors : corsPessoa).sort((a, b) => String(b.data).localeCompare(String(a.data))).map((x) => `<tr><td>${esc(x.nome)}</td><td>${br(x.data)}</td><td>${esc(TIPOS[x.tipo])} ${esc(x.hora)}</td><td>${esc(x.justificativa)}</td><td>${esc(x.status)}</td>
           <td class="acoes-linha">${isMaster() && x.status === "Pendente" ? `<button class="btn small primary" data-ok="${x.id}">Aprovar</button><button class="btn small" data-no="${x.id}">Recusar</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}`;
       $("#tpMes").onchange = (e) => { mes = e.target.value || mes; desenhar(); };
@@ -211,7 +216,7 @@ export function iniciarTime(c) {
         <label>Tipo<select name="tipo">${opts(Object.entries(TIPOS).map(([id, nome]) => ({ id, nome })))}</select></label><label>Justificativa<textarea name="justificativa" rows="3" required></textarea></label>
         <p class="small muted">O registro original continua guardado. Se o pedido for aprovado, a correção aparece no espelho.</p>`, async (f) => { await addDoc(collection(db, "timeCorrecoes"), { uid: me.uid, nome: me.nome, ...f, status: "Pendente", em: serverTimestamp() }); toast("Pedido enviado ao gestor."); }, "Enviar pedido"));
       $("#tpImp").onclick = () => docImpressao(`<div class="cab"><b>${esc(CLINICA_NOME)}</b><br>Espelho de presença – ${esc(pes.find((p) => p.id === pid)?.nome || me.nome)} – ${esc(mes.split("-").reverse().join("/"))}</div>
-        <table border="1" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse"><tr><th>Dia</th><th>Registros</th><th>Horas</th></tr>${linhas.join("")}</table><p><b>Total: ${hm(total)}</b></p><p class="small">Controle interno. Assinatura do colaborador: ______________________________</p>`, "a4", "Espelho de presença");
+        <table border="1" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse"><tr><th>Dia</th><th>Registros</th><th>Horas</th><th>Saldo</th></tr>${linhas.join("")}</table><p><b>Total: ${hm(total)}</b> · Jornada: ${jor().ent}–${jor().sai}, almoço ${jor().ii}–${jor().fi} · Saldo: ${saldoTxt(saldo)}</p><p class="small">Controle interno. Assinatura do colaborador: ______________________________</p>`, "a4", "Espelho de presença");
       $("#tpVer").onclick = async () => { let ant = "INICIO", ok = true; for (const m of marcas) { if (m.hashAnt !== ant || m.hash !== (await calcHash(m, ant))) { ok = false; toast(`Registro nº ${m.seq} não confere com a cadeia!`); break; } ant = m.hash; } if (ok) toast(`Integridade OK (${marcas.length} registros encadeados).`); };
       $("#tpCorpo").onclick = async (e) => { const b = e.target.closest("button"); if (!b || !(b.dataset.ok || b.dataset.no)) return;
         await updateDoc(doc(db, "timeCorrecoes", b.dataset.ok || b.dataset.no), { status: b.dataset.ok ? "Aprovada" : "Recusada", decididoPor: me.nome, decididoEm: serverTimestamp() }); desenhar(); };
@@ -223,8 +228,10 @@ export function iniciarTime(c) {
     };
     $("#tpP") && ($("#tpP").onchange = (e) => { pid = e.target.value; desenhar(); });
     $("#tpCfg") && ($("#tpCfg").onclick = () => abrirModal("Configurar presença", `<label>Data de início do período de teste<input type="date" name="inicioTeste" value="${esc(cfg.inicioTeste || "")}"></label>
+      <div class="duas"><label>Entrada<input type="time" name="ent" value="${jor().ent}"></label><label>Saída<input type="time" name="sai" value="${jor().sai}"></label></div>
+      <div class="duas"><label>Início do almoço<input type="time" name="ii" value="${jor().ii}"></label><label>Fim do almoço<input type="time" name="fi" value="${jor().fi}"></label></div>
       <p class="small muted">Quem registra presença é definido pelo cargo (Usuários): Auxiliar, Gerente, Recepção e Assistente operacional. Médicos veterinários (PJ) não registram.</p>`, async (f) => {
-      cfg = { inicioTeste: f.inicioTeste }; await setDoc(doc(db, "timeConfig", "geral"), cfg); }));
+      cfg = { inicioTeste: f.inicioTeste, ent: f.ent, sai: f.sai, ii: f.ii, fi: f.fi }; await setDoc(doc(db, "timeConfig", "geral"), cfg); }));
     desenhar();
   }
   /* ===== DOCUMENTAÇÃO (check de documentos assinados por colaborador) ===== */

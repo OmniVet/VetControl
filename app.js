@@ -4,6 +4,7 @@ import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateD
 import { cartaoHtml, CARTAO_CSS, rotulo } from "./cartao.js";
 import { MODELOS_LAUDO, CATEGORIAS_LAUDO } from "./modelos-laudo.js";
 import { iniciarTime } from "./time.js";
+import { CATALOGO_BASE } from "./catalogo-base.js";
 import { slugId, lerCatalogo, prazoDe, tubosPorLab, COR_TUBO } from "./solic-util.js";
 import { iniciarEntrevista } from "./entrevista.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
@@ -1228,7 +1229,15 @@ async function telaExames(v) {
 }
 
 let catalogoCache = null;
-async function carregarCatalogo(forcar) { if (!catalogoCache || forcar) catalogoCache = (await getDocs(query(collection(db, "catalogoExames"), orderBy("nome")))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.ativo !== false); return catalogoCache; }
+async function carregarCatalogo(forcar) {
+  if (!catalogoCache || forcar) {
+    const todos = (await getDocs(query(collection(db, "catalogoExames"), orderBy("nome")))).docs.map((d) => ({ id: d.id, ...d.data() })), ids = new Set(todos.map((c) => c.id));
+    catalogoCache = todos.filter((c) => c.ativo !== false);
+    // Rede de segurança: exames da cópia do catálogo que ainda não estão no Firestore (ex.: importação não feita) entram só para pesquisa.
+    try { lerCatalogo(JSON.stringify(CATALOGO_BASE)).forEach((n) => { const { custo, ...pub } = n, id = slugId(n.nome, n.laboratorio); if (!ids.has(id)) catalogoCache.push({ id, ...pub }); }); } catch (e) { console.error("catálogo base", e); }
+  }
+  return catalogoCache;
+}
 const ehPA = (e) => /press[aã]o arterial/i.test(e.nome || "");
 const paPelaClinica = (e, profs) => ehPA(e) && (/vet ?plus/i.test(e.realizadoPor || "") || profs.some((p) => p.nome === e.realizadoPor && p.tipo !== "Volante / prestador"));
 const valorLinha = (e) => (e.pagamento === "Convênio" || !e.valor ? null : Number(e.valor)); // plano de saúde: nunca mostra preço
