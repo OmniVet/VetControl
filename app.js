@@ -1267,10 +1267,10 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     <h3 style="margin:12px 0 4px">2. Exames da requisição</h3>
     <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button></div>
     <div id="boxAdd" class="hidden">
-    <label id="lblBusca">Buscar na lista (ex.: <i>albumina</i>, <i>colesterol veter</i>)<input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
-    <div id="multiArea"><label>✍ Ou digite <b>vários exames de uma vez</b>, separados por vírgula<textarea id="multi" rows="2" placeholder="creatinina, albumina, fosfatase alcalina, triglicerídeos"></textarea></label>
-    <div class="barra"><button type="button" class="btn" id="multiBtn">🔎 Procurar esses exames</button></div><div id="multiBox"></div></div>
-    <div id="resCat" class="res-cat" style="max-height:300px"></div></div>
+    <label id="lblBusca"><span>Buscar na lista (ex.: <i>albumina</i>, <i>colesterol veter</i>)</span><input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
+    <div id="resCat" class="res-cat" style="max-height:300px"></div>
+    <div id="multiArea"><label><span>✍ Ou digite <b>vários exames de uma vez</b>, separados por vírgula</span><textarea id="multi" rows="2" placeholder="creatinina, albumina, fosfatase alcalina, triglicerídeos"></textarea></label>
+    <div class="barra"><button type="button" class="btn" id="multiBtn">🔎 Procurar esses exames</button></div><div id="multiBox"></div></div></div>
     <div id="pendBox" class="card hidden" style="padding:10px;border:2px solid #2f6fd0"></div>
     <div id="itensEx"></div><div id="rodapeEx"></div>
     <label>Suspeita clínica / observações<textarea name="obs" rows="2">${esc(x.obs)}</textarea></label>`,
