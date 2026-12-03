@@ -124,6 +124,6 @@ export function corpoLembrete(it, pet, off) {
 // Uma mensagem só por tutor: junta todos os lembretes dos pets dele (itens = [{it, pet, off}])
 export function textoGrupo(itens, clinica) {
   const nome = (itens[0].pet.tutorNome || "").split(" ")[0];
-  return `Olá, ${nome}! Aqui é da ${clinica} 🐾\n${itens.map((x) => corpoLembrete(x.it, x.pet, x.off)).join("\n\n")}\n\nQualquer dúvida, é só responder esta mensagem.`;
+  return `Olá, ${nome}! Aqui é da ${clinica} 🐾\n${itens.map((x) => corpoLembrete(x.it, x.pet, x.real ?? x.off)).join("\n\n")}\n\nQualquer dúvida, é só responder esta mensagem.`;
 }
 export const textoLembrete = (it, pet, off, clinica) => textoGrupo([{ it, pet, off }], clinica);

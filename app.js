@@ -2427,6 +2427,7 @@ async function carregarVacinacoes() { return (await getDocs(collection(db, "vaci
 function situacaoVacinas(pets, vacs) {
   const linhas = [];
   for (const p of pets) {
+    if (p.obito) continue; // paciente falecido: sai das listas de atraso/vencimento (o histórico fica no perfil)
     const doPet = vacs.filter((v) => v.petId === p.id && (!v.tipo || v.tipo === "Vacina"));
     for (const nome of [...new Set(doPet.map((v) => v.vacina))]) {
       const ds = doPet.filter((v) => v.vacina === nome);
@@ -2548,7 +2549,7 @@ async function telaProtocolos(v) {
   <div id="pcLista"></div><div id="pcPainel"></div>`;
   const lista = () => { const b = protoBusca.toLowerCase().trim(), bd = soDig(protoBusca);
     const ach = b ? pets.filter((x) => `${x.nome} ${x.tutorNome}`.toLowerCase().includes(b) || (bd && x.tutorCpf?.includes(bd))).slice(0, 12) : [];
-    $("#pcLista").innerHTML = ach.length ? `<div class="card" style="padding:8px;display:flex;flex-wrap:wrap;gap:6px">${ach.map((x) => `<button class="btn small ${x.id === protoPet ? "primary" : ""}" data-pet="${x.id}">${esc(x.nome)} <span class="muted">· ${esc(x.tutorNome || "")}</span></button>`).join("")}</div>` : b ? `<p class="muted">Nenhum paciente encontrado. Use “+ Novo paciente”.</p>` : ""; };
+    $("#pcLista").innerHTML = ach.length ? `<div class="card" style="padding:8px;display:flex;flex-wrap:wrap;gap:6px">${ach.map((x) => `<button class="btn small ${x.id === protoPet ? "primary" : ""}" data-pet="${x.id}">${x.semAviso ? "🚫 " : ""}${esc(x.nome)} <span class="muted">· ${esc(x.tutorNome || "")}</span></button>`).join("")}</div>` : b ? `<p class="muted">Nenhum paciente encontrado. Use “+ Novo paciente”.</p>` : ""; };
   const linhaAg = (it, pet, geral) => { const atras = it.data < hoje(); const tp = it.tipo || "Vacina";
     return `<tr><td><b>${fmtData(it.data)}</b>${it.hora ? ` ${esc(it.hora)}` : ""}<div class="muted small">${atras ? `<span style="color:var(--vermelho)">atrasado</span>` : it.data === hoje() ? "hoje" : ""}</div></td>
       ${geral ? `<td><b>${esc(pet?.nome || it.petNome || "")}</b><div class="muted small">${esc(pet?.tutorNome || "")}</div></td>` : ""}
@@ -2563,14 +2564,15 @@ async function telaProtocolos(v) {
       const feitos = hist.filter((x) => ["Aplicada", "Realizada"].includes(x.status)).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 15);
       $("#pcPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
         <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")} · WhatsApp ${esc(p.whatsapp || p.telefone || "—")}</div>
-        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcNot">🔔 Notificação avulsa (quimioterapia, teste…)</button><button class="btn" id="pcEd">Editar paciente</button></div></div>
+        ${p.semAviso ? `<div class="tag critico" style="margin-top:6px">🚫 Notificações canceladas — ${esc(p.motivoSemAviso || "")}${p.semAvisoEm ? " (desde " + fmtData(p.semAvisoEm) + ")" : ""}</div>` : ""}
+        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcNot">🔔 Notificação avulsa (quimioterapia, teste…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
         <h3>Agenda do paciente</h3>${tabAg(ag, false)}
         <h3>Já realizado (últimos 15)</h3><div class="tabela-wrap"><table><tbody>${feitos.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${ICONE_TIPO[x.tipo || "Vacina"]} ${esc(x.vacina)}${x.categoria ? ` <span class="tag neutro">${esc(x.categoria)}</span>` : ""}</td><td class="muted small">${esc([x.dose, x.produto, x.lote && "lote " + x.lote].filter(Boolean).join(" · "))}</td></tr>`).join("") || `<tr><td class="muted">Nada ainda.</td></tr>`}</tbody></table></div>`;
       $("#pcProto").onclick = () => modalProtocolo(p, hist);
       $("#pcVac").onclick = () => modalVacina(p, { hist });
       $("#pcMed").onclick = () => modalAcompanhamento(p, "Medicação"); $("#pcEx").onclick = () => modalAcompanhamento(p, "Exame");
       $("#pcNot").onclick = () => modalNotificacao(p);
-      $("#pcEd").onclick = () => modalPet(p);
+      $("#pcEd").onclick = () => modalPet(p); $("#pcBloq").onclick = () => modalSemAviso(p, hist);
     } else {
       const lim = addDias(30), ag = vacs.filter((x) => x.status === "Agendada" && x.data <= lim).sort((a, b) => a.data.localeCompare(b.data));
       $("#pcPainel").innerHTML = `<h3>Agenda geral — atrasados e próximos 30 dias <span class="muted small">(${ag.length})</span></h3>${tabAg(ag, true)}`;
@@ -2588,6 +2590,22 @@ async function telaProtocolos(v) {
     if (d.canc && confirm(`Cancelar “${it.vacina}” de ${fmtData(it.data)}?`)) { await updateDoc(doc(db, "vacinacoes", it.id), { status: "Cancelada", atualizadoPor: usuario.nome }); render(); }
     if (d.mudar) abrirModal("Mudar data", `<p><b>${esc(it.vacina)}</b></p><div class="duas"><label>Nova data<input type="date" name="data" required value="${esc(it.data)}"></label><label>Hora<input type="time" name="hora" value="${esc(it.hora || "")}"></label></div>`,
       async (f) => { await updateDoc(doc(db, "vacinacoes", it.id), { data: f.data, hora: f.hora, atualizadoPor: usuario.nome }); toast("Data alterada."); }, "Salvar"); };
+}
+
+
+// Cancelar (ou reativar) o envio de notificações do paciente. Óbito também tira da agenda o que estava pendente; o histórico fica.
+function modalSemAviso(p, hist) {
+  if (p.semAviso) return abrirModal(`Reativar notificações — ${p.nome}`, `<p>Voltar a incluir <b>${esc(p.nome)}</b> nas listas de mensagens?${p.obito ? "<br><b>Atenção:</b> está marcado como óbito." : ""}</p>`,
+    async () => { await updateDoc(doc(db, "pets", p.id), { semAviso: false, obito: false, motivoSemAviso: "" }); toast("Notificações reativadas."); }, "Reativar");
+  const pend = hist.filter((x) => x.status === "Agendada").length;
+  abrirModal(`Cancelar notificações — ${p.nome}`, `<label>Motivo<select name="motivo">${opts(["Óbito", "Tutor pediu para não receber", "Mudou de cidade / não é mais paciente", "Outro"])}</select></label>
+    <label>Observação<input name="obs"></label>
+    <p class="muted small">O paciente fica como <b>bloqueado</b> nas Mensagens do dia e sai das listas de vacinas atrasadas. O histórico (vacinas, medicações, quimioterapia) continua no perfil.${pend ? `<br>Em caso de <b>óbito</b>, os ${pend} item(ns) pendentes da agenda serão cancelados.` : ""}</p>`,
+  async (f) => {
+    await updateDoc(doc(db, "pets", p.id), { semAviso: true, motivoSemAviso: f.motivo + (f.obs ? " — " + f.obs : ""), semAvisoEm: hoje(), obito: f.motivo === "Óbito" });
+    if (f.motivo === "Óbito") for (const x of hist.filter((h) => h.status === "Agendada")) await updateDoc(doc(db, "vacinacoes", x.id), { status: "Cancelada", motivoCancelamento: "Óbito", atualizadoPor: usuario.nome });
+    toast("Notificações canceladas.");
+  }, "Cancelar notificações");
 }
 
 const baseDoc = (p) => ({ petId: p.id, petNome: p.nome, tutorUid: p.tutorUid || "", tutorCpf: p.tutorCpf || "", criadoPor: usuario.nome, criadoEm: serverTimestamp() });
@@ -2711,32 +2729,36 @@ function modalConcluir(it) {
 
 /* ---------- Mensagens do dia (lembretes para os tutores) ---------- */
 // Não envia sozinho (o site não tem servidor): lista quem deve receber hoje; um clique abre o WhatsApp com o texto pronto e marca como enviado.
-let msgF = "todos";
+let msgF = "todos", msgDias = 1;
 async function telaMensagens(v) {
   const [pets, vacs, av] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(query(collection(db, "avisosVacina"), where("em", ">=", addDias(-200))))]);
   const enviados = new Set(av.docs.map((d) => d.data().chave));
   const tipoDe = (it) => (it.categoria === "Quimioterapia" || it.categoria === "Exame pré-quimio" ? "quimio" : (it.tipo || "Vacina") === "Vacina" ? "vacina" : "outros");
-  const itens = vacs.map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const off = lembreteDevido(it, hoje(), enviados); return off === null ? null : { it, pet, off }; }).filter(Boolean);
+  const ref = addDias(msgDias - 1); // 1 = só o que vence hoje; 3 = tudo que cai nos próximos 3 dias
+  const todos = vacs.map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const off = lembreteDevido(it, ref, enviados); return off === null ? null : { it, pet, off, real: difDias(it.data, hoje()) }; }).filter(Boolean);
+  const bloqueado = (x) => x.pet.semAviso || x.pet.obito;
+  const bloq = todos.filter(bloqueado), itens = todos.filter((x) => !bloqueado(x));
   // uma mensagem por tutor (mesmo WhatsApp / CPF), com todos os pets e itens juntos
   const grupos = {}; itens.filter((x) => msgF === "todos" || tipoDe(x.it) === msgF).forEach((x) => (grupos[soDig(zapDe(x.pet)) || x.pet.tutorCpf || x.pet.id] ??= []).push(x));
   const lista = Object.values(grupos).map((g) => { g.sort((a, b) => a.it.data.localeCompare(b.it.data)); return { g, pet: g[0].pet, zap: zapDe(g[0].pet), texto: textoGrupo(g, CLINICA.nome) }; }).sort((a, b) => (a.pet.tutorNome || "").localeCompare(b.pet.tutorNome || ""));
-  const lbl = (o) => (o < 0 ? `${-o} dia(s) antes` : o === 0 ? "no dia" : `${o}d de atraso`);
+  const lbl = (o) => (o < 0 ? `em ${-o} dia(s)` : o === 0 ? "hoje" : `${o}d de atraso`);
   const comNum = lista.filter((l) => l.zap);
-  v.innerHTML = `<div class="barra"><h2>Mensagens do dia <span class="muted small">(${lista.length} tutor(es) · ${itens.length} lembrete(s))</span></h2>
-    <select id="msF"><option value="todos">Todos</option><option value="vacina">Vacinas</option><option value="outros">Medicação e exames</option><option value="quimio">Quimioterapia</option></select>
+  v.innerHTML = `<div class="barra"><h2>Mensagens a enviar <span class="muted small">(${lista.length} tutor(es) · ${itens.length} lembrete(s))</span></h2>
+    <select id="msD"><option value="1">Só hoje</option><option value="3">Hoje + próximos 3 dias</option><option value="7">Hoje + próximos 7 dias</option></select><select id="msF"><option value="todos">Todos</option><option value="vacina">Vacinas</option><option value="outros">Medicação e exames</option><option value="quimio">Quimioterapia</option></select>
     <button class="btn primary" id="msModo" ${comNum.length ? "" : "disabled"}>▶ Enviar um por um</button><button class="btn" id="msCopia">📋 Copiar lista</button><button class="btn" id="msImp">🖨 Imprimir</button></div>
   <p class="muted small">Todo dia, abra esta tela: aqui estão só os tutores que precisam receber lembrete <b>hoje</b>, com uma mensagem por tutor (os pets dele juntos). Use <b>▶ Enviar um por um</b>: abre o WhatsApp com o texto pronto, marca como enviado e já passa para o próximo.</p>
   <div class="tabela-wrap"><table><thead><tr><th>Tutor / WhatsApp</th><th>Lembretes</th><th>Mensagem</th><th></th></tr></thead><tbody>${lista.map((l, i) =>
     `<tr><td><b>${esc(l.pet.tutorNome || "")}</b><div class="muted small">${esc(l.zap || "sem WhatsApp")}</div></td>
-      <td class="small">${l.g.map((x) => `<div>${ICONE_TIPO[x.it.tipo || "Vacina"] || ""} <b>${esc(x.pet.nome)}</b> — ${esc(x.it.vacina)}<div class="muted">${fmtData(x.it.data)} · ${lbl(x.off)}</div></div>`).join("")}</td>
+      <td class="small">${l.g.map((x) => `<div>${ICONE_TIPO[x.it.tipo || "Vacina"] || ""} <b>${esc(x.pet.nome)}</b> — ${esc(x.it.vacina)}<div class="muted">${fmtData(x.it.data)} · ${lbl(x.real)}</div></div>`).join("")}</td>
       <td class="small" style="white-space:pre-line;max-width:380px">${esc(l.texto)}</td>
-      <td class="acoes-linha">${l.zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(l.zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nenhuma mensagem pendente hoje. 👍</td></tr>`}</tbody></table></div>`;
-  $("#msF").value = msgF; $("#msF").onchange = (e) => { msgF = e.target.value; render(); };
+      <td class="acoes-linha">${l.zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(l.zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nenhuma mensagem pendente. 👍</td></tr>`}</tbody></table></div>
+  ${bloq.length ? `<h3>🚫 Bloqueados (não enviar)</h3><div class="tabela-wrap"><table><tbody>${bloq.map((x) => `<tr style="opacity:.7"><td><b>${esc(x.pet.nome)}</b> <span class="muted small">${esc(x.pet.tutorNome || "")}</span></td><td>${esc(x.it.vacina)} · ${fmtData(x.it.data)}</td><td><span class="tag critico">${esc(x.pet.motivoSemAviso || "Sem avisos")}</span></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  $("#msD").value = String(msgDias); $("#msD").onchange = (e) => { msgDias = Number(e.target.value); render(); }; $("#msF").value = msgF; $("#msF").onchange = (e) => { msgF = e.target.value; render(); };
   const marcar = async (l, extra = {}) => { for (const x of l.g) { enviados.add(`${x.it.id}|${x.off}`); await addDoc(collection(db, "avisosVacina"), { chave: `${x.it.id}|${x.off}`, petId: x.pet.id, vacina: x.it.vacina, prox: x.it.data, offset: x.off, por: usuario.nome, em: hoje(), ...extra }); } };
   v.onclick = async (e) => { const b = e.target.closest("[data-wa],[data-ok],[data-pula]"); if (!b) return; const l = lista[b.dataset.wa ?? b.dataset.ok ?? b.dataset.pula];
     await marcar(l, b.dataset.pula !== undefined ? { pulou: true } : {}); if (b.dataset.wa === undefined) render(); else setTimeout(render, 600); };
-  $("#msCopia").onclick = async () => { const txt = lista.map((l) => `${l.pet.tutorNome} — ${l.zap || "sem número"}\n${l.g.map((x) => `  • ${x.pet.nome}: ${x.it.vacina} (${fmtData(x.it.data)}, ${lbl(x.off)})`).join("\n")}`).join("\n\n"); try { await navigator.clipboard.writeText(txt); toast("Lista copiada."); } catch { prompt("Copie a lista:", txt); } };
-  $("#msImp").onclick = () => docImpressao(`<h1>Mensagens do dia — ${fmtData(hoje())}</h1><table style="width:100%;border-collapse:collapse" border="1" cellpadding="5"><tr><th>✔</th><th>Tutor / WhatsApp</th><th>Lembretes</th></tr>${lista.map((l) => `<tr><td>☐</td><td><b>${esc(l.pet.tutorNome || "")}</b><br>${esc(l.zap || "sem número")}</td><td>${l.g.map((x) => `${esc(x.pet.nome)} — ${esc(x.it.vacina)} (${fmtData(x.it.data)}, ${lbl(x.off)})`).join("<br>")}</td></tr>`).join("")}</table>`, "a4", "Mensagens do dia");
+  $("#msCopia").onclick = async () => { const txt = lista.map((l) => `${l.pet.tutorNome} — ${l.zap || "sem número"}\n${l.g.map((x) => `  • ${x.pet.nome}: ${x.it.vacina} (${fmtData(x.it.data)}, ${lbl(x.real)})`).join("\n")}`).join("\n\n"); try { await navigator.clipboard.writeText(txt); toast("Lista copiada."); } catch { prompt("Copie a lista:", txt); } };
+  $("#msImp").onclick = () => docImpressao(`<h1>Mensagens do dia — ${fmtData(hoje())}</h1><table style="width:100%;border-collapse:collapse" border="1" cellpadding="5"><tr><th>✔</th><th>Tutor / WhatsApp</th><th>Lembretes</th></tr>${lista.map((l) => `<tr><td>☐</td><td><b>${esc(l.pet.tutorNome || "")}</b><br>${esc(l.zap || "sem número")}</td><td>${l.g.map((x) => `${esc(x.pet.nome)} — ${esc(x.it.vacina)} (${fmtData(x.it.data)}, ${lbl(x.real)})`).join("<br>")}</td></tr>`).join("")}</table>`, "a4", "Mensagens do dia");
   // modo um por um: cada clique abre o WhatsApp do tutor e passa para o próximo
   $("#msModo").onclick = () => { const fila = [...comNum]; if (!fila.length) return; let k = 0;
     const tela = () => { const l = fila[k]; $("#modalTitulo").textContent = `Enviar ${k + 1} de ${fila.length} — ${l.pet.tutorNome}`; $("#modalOk").textContent = k + 1 < fila.length ? "Abrir WhatsApp e ir para o próximo" : "Abrir WhatsApp (último)";
