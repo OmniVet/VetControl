@@ -30,7 +30,7 @@ export const PROTOCOLOS = [
   { id: "giardia", nome: "Giárdia", especie: "Canina", partes: [
     { vacina: "Giárdia", doses: { pad: 2, ops: [2] }, intervalo: { pad: 21, ops: [21], un: "dias" }, anual: true } ] },
   { id: "proheart", nome: "ProHeart (prevenção de dirofilariose)", especie: "Canina", partes: [
-    { nome: "Fazer teste de dirofilariose (4DX) antes do ProHeart", tipo: "Notificação", antes: true },
+    { nome: "Fazer teste 4DX antes do ProHeart", variantes: ["Fazer teste 4DX antes do ProHeart", "Fazer teste de dirofilariose antes do ProHeart"], tipo: "Notificação", antes: true },
     { vacina: "ProHeart", doses: { pad: 2, ops: [2] }, intervalo: { pad: 7, ops: [7], un: "meses" }, anual: false } ] },
   { id: "gato-virose", nome: "Virose de gatos", especie: "Felina", partes: [
     { vacina: V4, variantes: VIROSE_GATO, doses: { pad: 3, ops: [2, 3] }, intervalo: { pad: 21, ops: [21], un: "dias" }, anual: true } ] },
@@ -49,7 +49,7 @@ const passo = (iso, n, un) => (un === "meses" ? somaMeses(iso, n) : somaDias(iso
 export const protocolosDaEspecie = (esp) => PROTOCOLOS.filter((p) => p.especie === "Ambas" || !esp || p.especie === esp);
 
 // Escolhas padrão de um protocolo: uma entrada por parte
-export const escolhasPadrao = (proto) => proto.partes.map((pt) => ({ doses: pt.doses?.pad || 1, intervalo: pt.intervalo?.pad || 0, variante: pt.vacina || "", anual: !!pt.anual }));
+export const escolhasPadrao = (proto) => proto.partes.map((pt) => ({ doses: pt.doses?.pad || 1, intervalo: pt.intervalo?.pad || 0, variante: pt.vacina || pt.variantes?.[0] || "", anual: !!pt.anual }));
 
 // Monta a lista de itens com data. escolhas[i] = { doses, intervalo, variante, anual }.
 // Itens: { parte, vacina, tipo, dose, data, anual?:true, aviso?:true }
@@ -57,7 +57,7 @@ export function montarCronograma(proto, escolhas, inicio) {
   const itens = [], ultima = [];
   proto.partes.forEach((pt, i) => {
     const e = escolhas[i] || {};
-    if (pt.tipo === "Notificação") { itens.push({ parte: i, vacina: pt.nome, tipo: "Notificação", dose: "Aviso", data: inicio }); ultima[i] = inicio; return; }
+    if (pt.tipo === "Notificação") { itens.push({ parte: i, vacina: e.variante || pt.nome, tipo: "Notificação", dose: "Aviso", data: inicio }); ultima[i] = inicio; return; }
     const vacina = e.variante || pt.vacina, n = Number(e.doses || pt.doses.pad), iv = Number(e.intervalo || pt.intervalo?.pad || 0), un = pt.intervalo?.un || "dias";
     let data = pt.junto != null && ultima[pt.junto] ? ultima[pt.junto] : inicio;
     for (let k = 1; k <= n; k++) {

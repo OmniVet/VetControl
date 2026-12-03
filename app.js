@@ -2536,7 +2536,7 @@ function modalAgendarVacina(p, vacina = "", data = "") {
 // Tudo fica na coleção `vacinacoes` (sem regra nova). Campo `tipo`: Vacina (padrão) | Medicação | Notificação.
 // Doses futuras dos protocolos entram como Agendada + previsto:true (planejadas, ainda sem horário marcado).
 let protoPet = "", protoBusca = "";
-const ICONE_TIPO = { Vacina: "💉", Medicação: "💊", Notificação: "🔔" };
+const ICONE_TIPO = { Vacina: "💉", Medicação: "💊", Exame: "🧪", Notificação: "🔔" };
 const zapDe = (p) => p?.whatsapp || p?.telefone || "";
 
 async function telaProtocolos(v) {
@@ -2563,12 +2563,12 @@ async function telaProtocolos(v) {
       const feitos = hist.filter((x) => ["Aplicada", "Realizada"].includes(x.status)).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 15);
       $("#pcPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
         <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")} · WhatsApp ${esc(p.whatsapp || p.telefone || "—")}</div>
-        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação avulsa</button><button class="btn" id="pcNot">🔔 Notificação avulsa (quimioterapia, teste…)</button><button class="btn" id="pcEd">Editar paciente</button></div></div>
+        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcNot">🔔 Notificação avulsa (quimioterapia, teste…)</button><button class="btn" id="pcEd">Editar paciente</button></div></div>
         <h3>Agenda do paciente</h3>${tabAg(ag, false)}
         <h3>Já realizado (últimos 15)</h3><div class="tabela-wrap"><table><tbody>${feitos.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${ICONE_TIPO[x.tipo || "Vacina"]} ${esc(x.vacina)}${x.categoria ? ` <span class="tag neutro">${esc(x.categoria)}</span>` : ""}</td><td class="muted small">${esc([x.dose, x.produto, x.lote && "lote " + x.lote].filter(Boolean).join(" · "))}</td></tr>`).join("") || `<tr><td class="muted">Nada ainda.</td></tr>`}</tbody></table></div>`;
       $("#pcProto").onclick = () => modalProtocolo(p, hist);
       $("#pcVac").onclick = () => modalVacina(p, { hist });
-      $("#pcMed").onclick = () => modalMedicacao(p);
+      $("#pcMed").onclick = () => modalAcompanhamento(p, "Medicação"); $("#pcEx").onclick = () => modalAcompanhamento(p, "Exame");
       $("#pcNot").onclick = () => modalNotificacao(p);
       $("#pcEd").onclick = () => modalPet(p);
     } else {
@@ -2616,7 +2616,7 @@ function modalProtocolo(p, hist) {
     $("#prPrev").innerHTML = ids.length ? ids.map((id) => `<div style="margin-bottom:8px"><b>${esc(sel[id].pr.nome)}</b><table style="width:100%"><thead><tr><th>Data</th><th>O quê</th><th>Dose</th><th title="Marque se já foi feito">Já feito</th></tr></thead><tbody>${sel[id].itens.map((it, k) =>
       `<tr><td><input type="date" data-it="${id}|${k}" value="${esc(it.data)}"></td><td>${ICONE_TIPO[it.tipo]} ${esc(it.vacina)}</td><td>${esc(it.dose)}</td><td style="text-align:center"><input type="checkbox" data-ft="${id}|${k}" ${it.feito ? "checked" : ""}></td></tr>`).join("")}</tbody></table></div>`).join("") : "Marque um protocolo acima."; };
   const opcoes = (id) => { const { pr, esc: es } = sel[id];
-    $(`[data-op="${id}"]`).innerHTML = pr.partes.map((pt, i) => pt.tipo === "Notificação" ? `<div class="muted small">🔔 ${esc(pt.nome)} (entra na agenda)</div>` :
+    $(`[data-op="${id}"]`).innerHTML = pr.partes.map((pt, i) => pt.tipo === "Notificação" ? (pt.variantes ? `<label>🔔 Teste antes (entra na agenda)<select data-o="${id}|${i}|variante">${opts(pt.variantes, es[i].variante)}</select></label>` : `<div class="muted small">🔔 ${esc(pt.nome)} (entra na agenda)</div>`) :
       `<div class="duas" style="align-items:end"><b style="grid-column:1/-1">${esc(pt.vacina)}</b>
       ${pt.variantes ? `<label>Qual vacina<select data-o="${id}|${i}|variante">${opts(pt.variantes, es[i].variante)}</select></label>` : ""}
       ${pt.doses.ops.length > 1 ? `<label>Doses<select data-o="${id}|${i}|doses">${opts(pt.doses.ops.map(String), String(es[i].doses))}</select></label>` : ""}
@@ -2633,17 +2633,37 @@ function modalProtocolo(p, hist) {
     if (t.dataset.ft) { const [id, k] = t.dataset.ft.split("|"); sel[id].itens[k].feito = t.checked; } };
 }
 
-function modalMedicacao(p) {
-  abrirModal(`Medicação avulsa — ${p.nome}`, `
-    <label>Medicamento<input name="nome" required placeholder="Ex.: Dexametasona, Simparic…"></label>
-    <div class="duas"><label>Dose<input name="dose" placeholder="Ex.: 0,5 mL"></label><label>Via<select name="via">${opts(["", "Oral", "Subcutânea", "Intramuscular", "Intravenosa", "Tópica", "Outra"])}</select></label></div>
-    <div class="duas"><label>Data da aplicação<input type="date" name="data" required value="${hoje()}"></label><label>Próxima aplicação (opcional)<input type="date" name="proxima"></label></div>
+// Medicação ou exame de acompanhamento: uma vez, dias seguidos, a cada X dias ou dias específicos
+function modalAcompanhamento(p, tipoIni = "Medicação") {
+  let datas = [], modo = "uma";
+  abrirModal(`${tipoIni === "Exame" ? "Exame / acompanhamento" : "Medicação"} — ${p.nome}`, `
+    <div class="duas"><label>O que é<select name="tipo" id="acTipo">${opts(["Medicação", "Exame"], tipoIni)}</select></label><label>Nome<input name="nome" required placeholder="Ex.: Dexametasona, Hemograma, Ultrassom…"></label></div>
+    <div class="duas"><label>Dose / observação<input name="dose" placeholder="Ex.: 0,5 mL SC"></label><label>Hora<input type="time" name="hora"></label></div>
+    <label>Como repetir<select id="acModo"><option value="uma">Só uma vez</option><option value="seguidos">Dias seguidos (1, 2, 3… dias)</option><option value="cada">A cada X dias (7, 14, 21, 30…)</option><option value="datas">Dias específicos (escolho as datas)</option></select></label>
+    <div class="duas" id="acRegra"><label>Primeira data<input type="date" id="acIni" value="${hoje()}"></label>
+      <label id="acNL">Quantos dias seguidos<input type="number" min="1" id="acN" value="1"></label>
+      <label id="acCL">A cada (dias)<input type="number" min="1" id="acCada" value="7" list="dlAc"><datalist id="dlAc"><option value="7"><option value="14"><option value="21"><option value="30"></datalist></label></div>
+    <div id="acEsp" style="display:none" class="duas"><label>Adicionar data<input type="date" id="acAdd"></label><button type="button" class="btn" id="acAddBtn" style="align-self:end">+ Adicionar</button></div>
+    <div id="acPrev" class="small" style="margin:6px 0"></div>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="feitoHoje" checked> O de hoje já foi feito (marcar como concluído)</label>
     <label>Observação<input name="obs"></label>`,
   async (f) => {
-    await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: f.nome.trim(), tipo: "Medicação", data: f.data, dose: [f.dose, f.via].filter(Boolean).join(" · "), obs: f.obs, status: "Realizada", veterinario: usuario.nome });
-    if (f.proxima) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: f.nome.trim(), tipo: "Medicação", data: f.proxima, dose: f.dose, obs: f.obs, status: "Agendada", previsto: true });
-    toast("Medicação registrada.");
-  }, "Registrar");
+    if (!datas.length) throw new Error("Escolha pelo menos uma data.");
+    const grupo = "ac-" + Date.now();
+    for (const data of [...datas].sort()) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: f.nome.trim(), tipo: f.tipo, data, hora: f.hora, dose: f.dose, obs: f.obs, protocoloGrupo: grupo,
+      status: f.feitoHoje && data === hoje() ? "Realizada" : "Agendada", ...(f.feitoHoje && data === hoje() ? { realizadoEm: hoje(), veterinario: usuario.nome } : {}) });
+    toast(`${datas.length} registro(s) na agenda do paciente.`);
+  }, "Salvar na agenda");
+  const prev = () => { $("#acPrev").innerHTML = datas.length ? `<b>${datas.length} data(s):</b> ` + [...datas].sort().map((d) => `<span class="tag neutro" style="margin:2px">${fmtData(d)} <a href="#" data-rm="${d}">✕</a></span>`).join("") : `<span class="muted">Nenhuma data ainda.</span>`; };
+  const gerar = () => { modo = $("#acModo").value; const ini = $("#acIni").value, n = Math.max(1, Number($("#acN").value || 1)), cada = Math.max(1, Number($("#acCada").value || 1));
+    $("#acNL").style.display = modo === "seguidos" || modo === "cada" ? "" : "none"; $("#acCL").style.display = modo === "cada" ? "" : "none"; $("#acRegra").style.display = modo === "datas" ? "none" : ""; $("#acEsp").style.display = modo === "datas" ? "" : "none";
+    $("#acNL").firstChild.textContent = modo === "cada" ? "Quantas vezes" : "Quantos dias seguidos";
+    if (modo === "uma") datas = ini ? [ini] : []; else if (modo === "seguidos") datas = ini ? sessoes(ini, n, 1) : []; else if (modo === "cada") datas = ini ? sessoes(ini, n, cada) : []; prev(); };
+  const c = $("#modalCorpo");
+  c.oninput = c.onchange = (e) => { if (["acModo", "acIni", "acN", "acCada"].includes(e.target.id)) gerar(); };
+  c.onclick = (e) => { const rm = e.target.closest("[data-rm]"); if (rm) { e.preventDefault(); datas = datas.filter((d) => d !== rm.dataset.rm); prev(); }
+    if (e.target.id === "acAddBtn") { const d = $("#acAdd").value; if (d && !datas.includes(d)) datas.push(d); $("#acAdd").value = ""; prev(); } };
+  gerar();
 }
 
 // Aviso na agenda: quimioterapia (várias sessões), teste, retorno…
