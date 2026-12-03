@@ -95,8 +95,8 @@ export function lembreteDevido(it, hojeIso, enviados) {
   return cand;
 }
 
-export function textoLembrete(it, pet, off, clinica) {
-  const nome = (pet.tutorNome || "").split(" ")[0], pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
+export function corpoLembrete(it, pet, off) {
+  const pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
   const quando = off === -1 ? "amanhã" : `em ${-off} dias`;
   let c;
   if (it.categoria === "Exame pré-quimio") {
@@ -118,5 +118,12 @@ export function textoLembrete(it, pet, off, clinica) {
       : off === 0 ? `🔔 Hoje: ${o} *${v}* do(a) *${pn}*.`
       : `🔔 ${o[0].toUpperCase() + o.slice(1)} *${v}* do(a) *${pn}* estava previst${o === "a medicação" ? "a" : "o"} para ${d} e ainda não foi registrad${o === "a medicação" ? "a" : "o"} (${atraso} dia(s)). Precisa de ajuda?`;
   }
-  return `Olá, ${nome}! Aqui é da ${clinica} 🐾\n${c}\nQualquer dúvida, é só responder esta mensagem.`;
+  return c;
 }
+
+// Uma mensagem só por tutor: junta todos os lembretes dos pets dele (itens = [{it, pet, off}])
+export function textoGrupo(itens, clinica) {
+  const nome = (itens[0].pet.tutorNome || "").split(" ")[0];
+  return `Olá, ${nome}! Aqui é da ${clinica} 🐾\n${itens.map((x) => corpoLembrete(x.it, x.pet, x.off)).join("\n\n")}\n\nQualquer dúvida, é só responder esta mensagem.`;
+}
+export const textoLembrete = (it, pet, off, clinica) => textoGrupo([{ it, pet, off }], clinica);

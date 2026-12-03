@@ -2,7 +2,7 @@ import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, getDocs, limit, setDoc, addDoc, updateDoc, deleteDoc, query, where, orderBy, runTransaction, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { cartaoHtml, CARTAO_CSS, rotulo } from "./cartao.js";
-import { protocolosDaEspecie, escolhasPadrao, montarCronograma, TIPOS_NOTIFICACAO, sessoes, somaDias, lembreteDevido, textoLembrete } from "./vacinas-protocolos.js";
+import { protocolosDaEspecie, escolhasPadrao, montarCronograma, TIPOS_NOTIFICACAO, sessoes, somaDias, lembreteDevido, textoGrupo } from "./vacinas-protocolos.js";
 import { MODELOS_LAUDO, CATEGORIAS_LAUDO } from "./modelos-laudo.js";
 import { iniciarTime } from "./time.js";
 import { CATALOGO_BASE } from "./catalogo-base.js";
@@ -2711,20 +2711,38 @@ function modalConcluir(it) {
 
 /* ---------- Mensagens do dia (lembretes para os tutores) ---------- */
 // Não envia sozinho (o site não tem servidor): lista quem deve receber hoje; um clique abre o WhatsApp com o texto pronto e marca como enviado.
+let msgF = "todos";
 async function telaMensagens(v) {
   const [pets, vacs, av] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(query(collection(db, "avisosVacina"), where("em", ">=", addDias(-200))))]);
   const enviados = new Set(av.docs.map((d) => d.data().chave));
-  const lista = vacs.map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const off = lembreteDevido(it, hoje(), enviados); return off === null ? null : { it, pet, off, texto: textoLembrete(it, pet, off, CLINICA.nome) }; })
-    .filter(Boolean).sort((a, b) => a.it.data.localeCompare(b.it.data));
-  const lbl = (o) => (o < 0 ? `${-o} dia(s) antes` : o === 0 ? "no dia" : `${o} dia(s) depois (atraso)`);
-  v.innerHTML = `<div class="barra"><h2>Mensagens do dia <span class="muted small">(${lista.length} para enviar hoje)</span></h2></div>
-  <p class="muted small">Lembretes automáticos por regra: <b>vacinas</b> 15, 7 e 3 dias antes, no dia e 7, 15, 30 e 90 dias depois do atraso · <b>medicação e exames</b> 2 dias antes e 1, 2 e 3 dias depois · <b>quimioterapia</b> véspera, dia e atraso, com aviso do hemograma + bioquímica 72 e 48 h antes. O envio é com um clique em “WhatsApp” (o sistema abre a conversa com o texto pronto e marca como enviado).</p>
-  <div class="tabela-wrap"><table><thead><tr><th>Quando</th><th>Paciente / tutor</th><th>Mensagem</th><th></th></tr></thead><tbody>${lista.map((l, i) => { const zap = zapDe(l.pet);
-    return `<tr><td><b>${fmtData(l.it.data)}</b><div class="muted small">${lbl(l.off)}</div></td><td><b>${esc(l.pet.nome)}</b><div class="muted small">${esc(l.pet.tutorNome || "")} · ${esc(zap || "sem WhatsApp")}</div></td>
-      <td class="small" style="white-space:pre-line;max-width:420px">${esc(l.texto)}</td><td class="acoes-linha">${zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></td></tr>`; }).join("") || `<tr><td colspan="4" class="muted">Nenhuma mensagem pendente hoje. 👍</td></tr>`}</tbody></table></div>`;
-  const marca = async (l, extra = {}) => { enviados.add(`${l.it.id}|${l.off}`); await addDoc(collection(db, "avisosVacina"), { chave: `${l.it.id}|${l.off}`, petId: l.pet.id, vacina: l.it.vacina, prox: l.it.data, offset: l.off, por: usuario.nome, em: hoje(), ...extra }); };
+  const tipoDe = (it) => (it.categoria === "Quimioterapia" || it.categoria === "Exame pré-quimio" ? "quimio" : (it.tipo || "Vacina") === "Vacina" ? "vacina" : "outros");
+  const itens = vacs.map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const off = lembreteDevido(it, hoje(), enviados); return off === null ? null : { it, pet, off }; }).filter(Boolean);
+  // uma mensagem por tutor (mesmo WhatsApp / CPF), com todos os pets e itens juntos
+  const grupos = {}; itens.filter((x) => msgF === "todos" || tipoDe(x.it) === msgF).forEach((x) => (grupos[soDig(zapDe(x.pet)) || x.pet.tutorCpf || x.pet.id] ??= []).push(x));
+  const lista = Object.values(grupos).map((g) => { g.sort((a, b) => a.it.data.localeCompare(b.it.data)); return { g, pet: g[0].pet, zap: zapDe(g[0].pet), texto: textoGrupo(g, CLINICA.nome) }; }).sort((a, b) => (a.pet.tutorNome || "").localeCompare(b.pet.tutorNome || ""));
+  const lbl = (o) => (o < 0 ? `${-o} dia(s) antes` : o === 0 ? "no dia" : `${o}d de atraso`);
+  const comNum = lista.filter((l) => l.zap);
+  v.innerHTML = `<div class="barra"><h2>Mensagens do dia <span class="muted small">(${lista.length} tutor(es) · ${itens.length} lembrete(s))</span></h2>
+    <select id="msF"><option value="todos">Todos</option><option value="vacina">Vacinas</option><option value="outros">Medicação e exames</option><option value="quimio">Quimioterapia</option></select>
+    <button class="btn primary" id="msModo" ${comNum.length ? "" : "disabled"}>▶ Enviar um por um</button><button class="btn" id="msCopia">📋 Copiar lista</button><button class="btn" id="msImp">🖨 Imprimir</button></div>
+  <p class="muted small">Todo dia, abra esta tela: aqui estão só os tutores que precisam receber lembrete <b>hoje</b>, com uma mensagem por tutor (os pets dele juntos). Use <b>▶ Enviar um por um</b>: abre o WhatsApp com o texto pronto, marca como enviado e já passa para o próximo.</p>
+  <div class="tabela-wrap"><table><thead><tr><th>Tutor / WhatsApp</th><th>Lembretes</th><th>Mensagem</th><th></th></tr></thead><tbody>${lista.map((l, i) =>
+    `<tr><td><b>${esc(l.pet.tutorNome || "")}</b><div class="muted small">${esc(l.zap || "sem WhatsApp")}</div></td>
+      <td class="small">${l.g.map((x) => `<div>${ICONE_TIPO[x.it.tipo || "Vacina"] || ""} <b>${esc(x.pet.nome)}</b> — ${esc(x.it.vacina)}<div class="muted">${fmtData(x.it.data)} · ${lbl(x.off)}</div></div>`).join("")}</td>
+      <td class="small" style="white-space:pre-line;max-width:380px">${esc(l.texto)}</td>
+      <td class="acoes-linha">${l.zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(l.zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nenhuma mensagem pendente hoje. 👍</td></tr>`}</tbody></table></div>`;
+  $("#msF").value = msgF; $("#msF").onchange = (e) => { msgF = e.target.value; render(); };
+  const marcar = async (l, extra = {}) => { for (const x of l.g) { enviados.add(`${x.it.id}|${x.off}`); await addDoc(collection(db, "avisosVacina"), { chave: `${x.it.id}|${x.off}`, petId: x.pet.id, vacina: x.it.vacina, prox: x.it.data, offset: x.off, por: usuario.nome, em: hoje(), ...extra }); } };
   v.onclick = async (e) => { const b = e.target.closest("[data-wa],[data-ok],[data-pula]"); if (!b) return; const l = lista[b.dataset.wa ?? b.dataset.ok ?? b.dataset.pula];
-    await marca(l, b.dataset.pula !== undefined ? { pulou: true } : {}); if (b.dataset.wa === undefined) render(); else setTimeout(render, 600); };
+    await marcar(l, b.dataset.pula !== undefined ? { pulou: true } : {}); if (b.dataset.wa === undefined) render(); else setTimeout(render, 600); };
+  $("#msCopia").onclick = async () => { const txt = lista.map((l) => `${l.pet.tutorNome} — ${l.zap || "sem número"}\n${l.g.map((x) => `  • ${x.pet.nome}: ${x.it.vacina} (${fmtData(x.it.data)}, ${lbl(x.off)})`).join("\n")}`).join("\n\n"); try { await navigator.clipboard.writeText(txt); toast("Lista copiada."); } catch { prompt("Copie a lista:", txt); } };
+  $("#msImp").onclick = () => docImpressao(`<h1>Mensagens do dia — ${fmtData(hoje())}</h1><table style="width:100%;border-collapse:collapse" border="1" cellpadding="5"><tr><th>✔</th><th>Tutor / WhatsApp</th><th>Lembretes</th></tr>${lista.map((l) => `<tr><td>☐</td><td><b>${esc(l.pet.tutorNome || "")}</b><br>${esc(l.zap || "sem número")}</td><td>${l.g.map((x) => `${esc(x.pet.nome)} — ${esc(x.it.vacina)} (${fmtData(x.it.data)}, ${lbl(x.off)})`).join("<br>")}</td></tr>`).join("")}</table>`, "a4", "Mensagens do dia");
+  // modo um por um: cada clique abre o WhatsApp do tutor e passa para o próximo
+  $("#msModo").onclick = () => { const fila = [...comNum]; if (!fila.length) return; let k = 0;
+    const tela = () => { const l = fila[k]; $("#modalTitulo").textContent = `Enviar ${k + 1} de ${fila.length} — ${l.pet.tutorNome}`; $("#modalOk").textContent = k + 1 < fila.length ? "Abrir WhatsApp e ir para o próximo" : "Abrir WhatsApp (último)";
+      $("#modalCorpo").innerHTML = `<p class="muted">${esc(l.zap)}</p><textarea rows="9" readonly>${esc(l.texto)}</textarea><p class="muted small">Ao clicar, o WhatsApp abre numa nova aba, o aviso fica marcado como enviado e aparece o próximo tutor.</p>`; };
+    abrirModal("", "", async () => { const l = fila[k]; window.open(waLink(l.zap, l.texto), "_blank"); await marcar(l); k++; if (k < fila.length) { tela(); throw new Error(""); } toast("Fim da lista do dia. 🎉"); }, "");
+    tela(); };
 }
 
 /* ---------- Pets, tutores e cartão ---------- */
