@@ -180,7 +180,7 @@ onAuthStateChanged(auth, async (u) => {
 window.addEventListener("hashchange", render);
 // Setores do Início (quadrados grandes). abas: [rota, nome]
 const SETORES = [
-  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames", "1.2 Consultar requisições realizadas"], ["busca-exames", "1.3 Busca inteligente (menor preço)"]] },
+  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames-executar", "1.2 A executar"], ["exames-andamento", "1.3 Em andamento (aguardando resultado)"], ["exames-concluidas", "1.4 Concluídas / consultar"], ["busca-exames", "1.5 Busca inteligente (menor preço)"]] },
   { id: "laudos", mod: "exames", n: "2", titulo: "Laudos", icone: "📝", abas: [["laudos-pendentes", "2.1 Liberar laudos"], ["modelos", "2.2 Modelos de laudos"], ["laudos-liberados", "2.3 Consultar laudos liberados"]] },
   { id: "historico", mod: "exames", n: "3", titulo: "Histórico de exames", icone: "📊", abas: [["planilha", "Exames laboratoriais"], ["prestadores", "Imagem e prestadores"], ["producao", "Produção por médico (semana)"], ["comparativo", "Comparativo com laboratório"], ["exportar-exames", "Exportar relatórios de exames"]] },
   { id: "compras", mod: "estoque", n: "4", titulo: "Solicitação de compras", icone: "🛒", abas: [["solicitacoes", "Pedir algo ao estoquista"]] },
@@ -217,7 +217,7 @@ async function render() {
     <div class="setor-abas">${sec.abas.map(([r, n]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}">${n}</a>`).join("")}</div>` : "";
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
-  const telas = { "nova-solicitacao": telaNovaSolicitacao, "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
+  const telas = { "nova-solicitacao": telaNovaSolicitacao, "exames-executar": (v) => telaExames(v, "executar"), "exames-andamento": (v) => telaExames(v, "andamento"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
     ...TIME, ...ENTREVISTA, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
@@ -1188,11 +1188,13 @@ async function carregarProfissionais() { return (await getDocs(query(collection(
 
 let filtroEx = { status: "abertos", busca: "", pag: "", dest: "" };
 const destinoEx = (e) => (isPrest(e) ? "Imagem · " + (e.realizadoPor || "sem profissional") : "Lab · " + (e.laboratorio || "sem laboratório"));
-async function telaExames(v) {
+const FASE_EX = { executar: ["Solicitado"], andamento: ["Coletado", "Enviado ao laboratório", "Resultado disponível"], concluidas: ["Entregue ao tutor", "Cancelado"] };
+async function telaExames(v, modo) {
+  if (modo) filtroEx.status = modo;
   const todos = (await getDocs(query(collection(db, "exames"), orderBy("criadoEm", "desc")))).docs.map((d) => ({ id: d.id, ...d.data() }));
-  v.innerHTML = `<div class="barra"><h2>Requisições realizadas</h2><a class="btn" href="#nova-solicitacao">+ Nova requisição</a>
+  v.innerHTML = `<div class="barra"><h2>${{ executar: "Requisições a executar", andamento: "Requisições em andamento", concluidas: "Requisições concluídas" }[modo] || "Requisições realizadas"}</h2><a class="btn" href="#nova-solicitacao">+ Nova requisição</a>
     <input id="bEx" placeholder="Buscar paciente, tutor, profissional, laboratório…" value="${esc(filtroEx.busca)}">
-    <select id="fEx"><option value="abertos">Em aberto</option><option value="semenvio">⚠ Falta enviar (sistema / tutor)</option><option value="todos">Todos</option>${opts(STATUS_EXAME)}</select>
+    <select id="fEx"><option value="abertos">Em aberto (todas)</option><option value="executar">A executar</option><option value="andamento">Em andamento</option><option value="concluidas">Concluídas / canceladas</option><option value="semenvio">⚠ Falta enviar (sistema / tutor)</option><option value="todos">Todos</option>${opts(STATUS_EXAME)}</select>
     <select id="pEx"><option value="">Particular + convênios</option><option>Particular</option>${opts(CONVENIOS)}</select>
     <select id="dEx"><option value="">Todos os laboratórios e profissionais</option>${[...new Set(todos.flatMap((x) => (x.exames || []).map(normEx).map(destinoEx)))].sort().map((d) => `<option>${esc(d)}</option>`).join("")}</select>
     <button class="btn primary" id="novoEx">+ Nova requisição</button></div>
@@ -1200,19 +1202,20 @@ async function telaExames(v) {
   $("#fEx").value = filtroEx.status; $("#pEx").value = filtroEx.pag; $("#dEx").value = filtroEx.dest;
   const desenhar = () => {
     const b = filtroEx.busca.toLowerCase(), st = filtroEx.status;
-    const lista = todos.filter((x) => (!b || `${x.paciente} ${x.tutor} ${x.exames.map(descEx).join(" ")}`.toLowerCase().includes(b)) &&
-      (st === "todos" || (st === "semenvio" ? x.status !== "Cancelado" && (x.exames || []).some((e) => !e.enviadoSistema || !e.enviadoTutor) : st === "abertos" ? !["Entregue ao tutor", "Cancelado"].includes(x.status) : x.status === st)) &&
+    let lista = todos.filter((x) => (!b || `${x.paciente} ${x.tutor} ${x.exames.map(descEx).join(" ")}`.toLowerCase().includes(b)) &&
+      (st === "todos" || (st === "semenvio" ? x.status !== "Cancelado" && (x.exames || []).some((e) => !e.enviadoSistema || !e.enviadoTutor) : FASE_EX[st] ? FASE_EX[st].includes(x.status) : st === "abertos" ? !["Entregue ao tutor", "Cancelado"].includes(x.status) : x.status === st)) &&
       (!filtroEx.dest || (x.exames || []).map(normEx).some((e) => destinoEx(e) === filtroEx.dest)) &&
       (!filtroEx.pag || (filtroEx.pag === "Particular" ? x.pagamento !== "Convênio" : x.convenio === filtroEx.pag)));
+    if (st === "executar") lista = [...lista].sort((p, q) => (p.dataColeta || "9").localeCompare(q.dataColeta || "9")); // esteira: o que está programado primeiro
     $("#tbEx").innerHTML = lista.map((x) => `<tr>
-      <td class="small">${fmtTs(x.criadoEm)}</td>
+      <td class="small">${fmtTs(x.criadoEm)}${x.dataColeta ? `<div style="${x.dataColeta.slice(0, 10) > hoje() ? "color:var(--azul);font-weight:600" : ""}">📅 ${fmtData(x.dataColeta.slice(0, 10))} ${esc(x.dataColeta.slice(11, 16))}${x.dataColeta.slice(0, 10) > hoje() ? " (programada)" : ""}</div>` : ""}</td>
       <td><b>${esc(x.paciente)}</b><div class="muted small">${esc([x.especie, x.raca, x.idade, x.peso && x.peso + " kg"].filter(Boolean).join(" · "))}</div></td>
       <td>${esc(x.tutor)}<div class="muted small">${esc(x.telefone || "")}</div></td>
       <td class="small">${x.exames.map((e, k) => `<div>${esc(descEx(e))} <span class="envs">${[["enviadoSistema", "Sistema"], ["enviadoTutor", "Tutor"]].map(([f, n]) => `<button class="btn small env ${e[f] ? "ok" : ""}" data-env="${x.id}" data-k="${k}" data-f="${f}" title="${e[f] ? "Marcado por " + esc(e[f + "Por"] || "") + " em " + esc((e[f + "Em"] || "").slice(0, 16).replace("T", " ")) : "Ainda não enviado"}">${e[f] ? "✔" : "○"} ${n}</button>`).join(" ")}</span></div>`).join("")}<div class="muted">${[...new Set(x.exames.map(normEx).map(destinoEx))].map(esc).join(" | ")}</div></td>
       <td>${x.pagamento === "Convênio" ? `<span class="tag alerta">${esc(x.convenio)}</span>` : `<span class="tag neutro">Particular</span>`}${x.prioridade === "Urgente" ? ` <span class="tag critico">Urgente</span>` : ""}</td>
-      <td>${esc(x.veterinario)}</td>
+      <td>${esc(x.veterinario)}<div class="muted small">Aberta por <b>${esc(x.criadoPor || "—")}</b></div></td>
       <td><span class="tag ${corStatus(x.status)}">${x.status}</span>${x.edicoes?.length ? `<div class="small" style="color:#8a5a00" title="${esc(x.edicoes.map((ed) => ed.por + " em " + new Date(ed.em).toLocaleString("pt-BR")).join("\n"))}">✏️ editado por ${esc(x.edicoes.at(-1).por)}<br>${new Date(x.edicoes.at(-1).em).toLocaleString("pt-BR").slice(0, 17)}</div>` : ""}</td>
-      <td class="acoes-linha"><button class="btn small" data-st="${x.id}">Status</button><button class="btn small" data-pr="${x.id}">Imprimir / PDF</button>
+      <td class="acoes-linha">${STATUS_EXAME.indexOf(x.status) >= 0 && STATUS_EXAME.indexOf(x.status) < 4 ? `<button class="btn small primary" data-av="${x.id}">➡ ${STATUS_EXAME[STATUS_EXAME.indexOf(x.status) + 1]}</button>` : ""}<button class="btn small" data-st="${x.id}">Status</button><button class="btn small" data-pr="${x.id}">Imprimir / PDF</button>
         <button class="btn small" data-ed="${x.id}">Editar</button>${isMaster() ? `<button class="btn small danger" data-dx="${x.id}">Excluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhuma solicitação.</td></tr>`;
   };
   desenhar();
@@ -1224,6 +1227,7 @@ async function telaExames(v) {
   $("#novoEx").onclick = () => modalExame({}, profs);
   $("#tbEx").onclick = async (e) => {
     const b = e.target.closest("button"); if (!b) return; const id = Object.values(b.dataset)[0]; const x = todos.find((y) => y.id === id);
+    if (b.dataset.av) { const novo = STATUS_EXAME[STATUS_EXAME.indexOf(x.status) + 1]; await updateDoc(doc(db, "exames", x.id), { status: novo, historico: [...(x.historico || []), { status: novo, por: usuario.nome, em: new Date().toISOString() }] }); toast("Requisição → " + novo); return render(); }
     if (b.dataset.st) modalStatusExame(x);
     if (b.dataset.pr) imprimirExame(x);
     if (b.dataset.ed) modalExame(x, profs);
@@ -1284,7 +1288,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     <datalist id="dlSexo"><option>Macho</option><option>Fêmea</option><option>Macho castrado</option><option>Fêmea castrada</option></datalist>
     <div class="duas"><label>Idade do pet<input name="idade" value="${esc(x.idade)}"></label><label>Telefone do tutor<input name="telefone" value="${esc(x.telefone)}"></label></div>
     <div class="duas"><label>Médico(a) veterinário(a) solicitante<input name="veterinario" value="${esc(x.veterinario)}" placeholder="digite o nome"></label><label>CRMV<input name="crmv" value="${esc(x.crmv)}" placeholder="digite o CRMV"></label></div>
-    <label>📅 Data e hora da coleta<input type="datetime-local" name="dataColeta" id="dtColeta" required value="${esc(x.dataColeta || agoraLocal())}"></label>
+    <label>📅 Data e hora da coleta <span class="muted small">(pode programar para uma data futura, ex.: 30/12 às 09:00)</span><input type="datetime-local" name="dataColeta" id="dtColeta" required value="${esc(x.dataColeta || agoraLocal())}"></label>
     <h3 style="margin:12px 0 4px">2. Exames da requisição</h3>
     <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button></div>
     <div id="boxAdd" class="hidden pane-s">
@@ -3212,7 +3216,7 @@ async function telaNovaSolicitacao(v) {
     <p class="muted">Dados do pet e do tutor, quem está solicitando, data da coleta e, em cada exame, se é particular ou qual plano.<br>Exames para o <b>LAB VETPLUS</b> e de imagem vão automaticamente para <b>Laudos → Liberar laudos</b>.</p>
     <button class="btn primary grande" id="abrirForm">+ Preencher nova requisição</button> <a class="btn grande" href="#busca-exames">💡 Busca inteligente (menor preço)</a></div>`;
   const pre = preSolicitacao; preSolicitacao = null; // vindo da Busca inteligente: já traz os exames, os laboratórios e a coleta sugerida
-  const abrir = () => modalExame(pre ? { exames: pre.exames, obs: pre.obs } : {}, profs, { aposSalvar: () => (location.hash = "#exames") });
+  const abrir = () => modalExame(pre ? { exames: pre.exames, obs: pre.obs } : {}, profs, { aposSalvar: () => (location.hash = "#exames-executar") });
   $("#abrirForm").onclick = abrir; abrir();
 }
 
