@@ -93,6 +93,7 @@ export const VALIDADE_ORCAMENTO_DIAS = 7;
 // Vacinas: reforço padrão em dias (pode mudar na hora de lançar, ex.: filhote 21 dias)
 // Tipos de vacina (cor da etiqueta no cartão e reforço padrão em dias)
 export const VACINAS = [
+  { nome: "V8 (virose de cães)", especie: "Canina", reforcoDias: 365, cor: "#1976d2" },
   { nome: "V10 (virose de cães)", especie: "Canina", reforcoDias: 365, cor: "#1565c0" },
   { nome: "V3 (virose de gatos)", especie: "Felina", reforcoDias: 365, cor: "#00897b" },
   { nome: "V4 (virose de gatos)", especie: "Felina", reforcoDias: 365, cor: "#00796b" },
@@ -147,3 +148,10 @@ export const EMAIL_DOCUMENTOS = "vetplusespecialidades@gmail.com"; // documentos
 
 // Laboratórios aceitos para exames de PLANO DE SAÚDE (lançados um por um). Vazio = qualquer laboratório. Ex.: ["VETEX", "VETER"]
 export const LABS_PLANO = [];
+
+// Lista de quimioterápicos para a agenda do paciente (editável). "cada" = intervalo sugerido entre sessões, em dias.
+// São SUGESTÕES: confira com o oncologista de cada caso (dá para mudar na hora de lançar).
+export const QUIMIOTERAPICOS = [
+  { nome: "Doxorrubicina", cada: 21 }, { nome: "Carboplatina", cada: 21 }, { nome: "Vincristina", cada: 7 }, { nome: "Vimblastina", cada: 14 },
+  { nome: "Lomustina (CCNU)", cada: 21 }, { nome: "Ciclofosfamida", cada: 21 }, { nome: "Clorambucil", cada: 14 }, { nome: "L-asparaginase", cada: 7 }
+];
