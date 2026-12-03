@@ -93,6 +93,7 @@ export const VALIDADE_ORCAMENTO_DIAS = 7;
 // Vacinas: reforço padrão em dias (pode mudar na hora de lançar, ex.: filhote 21 dias)
 // Tipos de vacina (cor da etiqueta no cartão e reforço padrão em dias)
 export const VACINAS = [
+  { nome: "V8 (virose de cães)", especie: "Canina", reforcoDias: 365, cor: "#1976d2" },
   { nome: "V10 (virose de cães)", especie: "Canina", reforcoDias: 365, cor: "#1565c0" },
   { nome: "V3 (virose de gatos)", especie: "Felina", reforcoDias: 365, cor: "#00897b" },
   { nome: "V4 (virose de gatos)", especie: "Felina", reforcoDias: 365, cor: "#00796b" },

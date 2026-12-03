@@ -7,12 +7,13 @@
 //   junto           índice da parte: a 1ª dose cai na data da ÚLTIMA dose daquela parte (ex.: raiva junto da última de virose)
 //   antes           aviso que fica na data de início, antes das doses
 
-const V3 = "V3 (virose de gatos)", V4 = "V4 (virose de gatos)", V5 = "V5 (virose de gatos)";
-const VIROSE_GATO = [V4, V3, V5];
+const V3 = "V3 (virose de gatos)", V4 = "V4 (virose de gatos)";
+const VIROSE_GATO = [V4, V3]; // a clínica não usa mais V5
+const V10 = "V10 (virose de cães)", V8 = "V8 (virose de cães)", VIROSE_CAO = [V10, V8];
 
 export const PROTOCOLOS = [
   { id: "cao-filhote", nome: "Filhote de cão — protocolo completo", especie: "Canina", completo: true, partes: [
-    { vacina: "V10 (virose de cães)", doses: { pad: 3, ops: [3, 4] }, intervalo: { pad: 21, ops: [15, 21], un: "dias" }, anual: true },
+    { vacina: V10, variantes: VIROSE_CAO, doses: { pad: 3, ops: [3, 4] }, intervalo: { pad: 21, ops: [15, 21], un: "dias" }, anual: true },
     { vacina: "Tosse dos canis (gripe canina)", doses: { pad: 2, ops: [2] }, intervalo: { pad: 21, ops: [15, 21], un: "dias" }, anual: true },
     { vacina: "Antirrábica", doses: { pad: 1, ops: [1] }, junto: 0, anual: true } ] },
   { id: "gato-filhote", nome: "Filhote de gato — protocolo completo", especie: "Felina", completo: true, partes: [
@@ -21,7 +22,7 @@ export const PROTOCOLOS = [
     { nome: "Fazer teste FIV/FeLV antes da 1ª dose de FeLV", tipo: "Notificação", antes: true },
     { vacina: "FeLV (leucemia felina)", doses: { pad: 2, ops: [2] }, intervalo: { pad: 21, ops: [21], un: "dias" }, anual: true } ] },
   { id: "cao-virose", nome: "Virose de cães (V10)", especie: "Canina", partes: [
-    { vacina: "V10 (virose de cães)", doses: { pad: 3, ops: [2, 3] }, intervalo: { pad: 21, ops: [15, 21], un: "dias" }, anual: true } ] },
+    { vacina: V10, variantes: VIROSE_CAO, doses: { pad: 3, ops: [2, 3] }, intervalo: { pad: 21, ops: [15, 21], un: "dias" }, anual: true } ] },
   { id: "cao-tosse", nome: "Tosse dos canis", especie: "Canina", partes: [
     { vacina: "Tosse dos canis (gripe canina)", doses: { pad: 2, ops: [2] }, intervalo: { pad: 21, ops: [15, 21], un: "dias" }, anual: true } ] },
   { id: "raiva", nome: "Raiva (antirrábica)", especie: "Ambas", partes: [
