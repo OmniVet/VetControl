@@ -1,6 +1,6 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, query, where, orderBy, runTransaction, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocs, limit, setDoc, addDoc, updateDoc, deleteDoc, query, where, orderBy, runTransaction, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { cartaoHtml, CARTAO_CSS, rotulo } from "./cartao.js";
 import { MODELOS_LAUDO, CATEGORIAS_LAUDO } from "./modelos-laudo.js";
 import { iniciarTime } from "./time.js";
@@ -755,8 +755,9 @@ async function telaPedido(v) {
 /* ================= FORNECEDORES (master) ================= */
 async function telaFornecedores(v) {
   if (!isMaster()) return (v.innerHTML = "<p>Acesso restrito ao master.</p>");
-  const fs = (await getDocs(collection(db, "fornecedores"))).docs.map((d) => ({ id: d.id, ...d.data() }));
-  v.innerHTML = `<div class="barra"><h2>Fornecedores</h2><button class="btn primary" id="novoF">+ Novo fornecedor</button></div>
+  const fs = (await getDocs(collection(db, "fornecedores"))).docs.map((d) => ({ id: d.id, ...d.data() })), volantes = (await carregarProfissionais()).filter((p) => p.tipo === "Volante / prestador");
+  v.innerHTML = `<div class="card"><h3 style="margin-top:0">Fornecedores de serviços — médicos volantes</h3><p class="muted small">Quem faz ultrassom, raio-X, eco, anestesia etc. na clínica. O cadastro é em <a href="#profissionais">Profissionais</a>; aqui você vai direto aos serviços e ao fechamento de cada um.</p>${volantes.map((p) => `<button class="btn small" data-vol="${esc(p.nome)}">${esc(p.nome)}</button>`).join(" ") || "<span class=\"muted small\">Nenhum volante cadastrado.</span>"}</div>
+  <div class="barra"><h2>Fornecedores (produtos)</h2><button class="btn primary" id="novoF">+ Novo fornecedor</button></div>
   <table><thead><tr><th>Nome</th><th>Distribuidora</th><th>WhatsApp</th><th>E-mail</th><th></th></tr></thead><tbody>
   ${fs.map((f) => `<tr><td>${esc(f.nome)}</td><td>${esc(f.distribuidora)}</td><td>${esc(f.whatsapp || "")}</td><td>${esc(f.email || "")}</td>
     <td class="acoes-linha"><button class="btn small" data-e="${f.id}">Editar</button><button class="btn small danger" data-x="${f.id}">Excluir</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum fornecedor.</td></tr>`}
@@ -768,6 +769,7 @@ async function telaFornecedores(v) {
     <label>E-mail<input type="email" name="email" value="${esc(f.email)}"></label>`,
     async (d) => { f.id ? await updateDoc(doc(db, "fornecedores", f.id), d) : await addDoc(collection(db, "fornecedores"), d); toast("Fornecedor salvo."); });
   $("#novoF").onclick = () => modal();
+  v.querySelectorAll("[data-vol]").forEach((b) => (b.onclick = () => { planF.med = b.dataset.vol; location.hash = "#prestadores"; }));
   v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modal(fs.find((x) => x.id === b.dataset.e))));
   v.querySelectorAll("[data-x]").forEach((b) => (b.onclick = async () => { if (confirm("Excluir fornecedor?")) { await deleteDoc(doc(db, "fornecedores", b.dataset.x)); render(); } }));
 }
@@ -1259,6 +1261,14 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   gmap.forEach((g) => { if (!g.variantes.some((v) => /vet ?plus/i.test(v.laboratorio || ""))) { const b0 = g.variantes[0]; g.variantes.push({ ...b0, id: "vpx|" + g.id, catId: b0.catId || b0.id, laboratorio: "VETPLUS", prazo: "feito na clínica" }); } });
   const listaAvulsos = [...gmap.values()].map((g) => ({ ...g, variantes: g.variantes.sort((p, q) => String(p.laboratorio).localeCompare(q.laboratorio)) })).sort((p, q) => p.nome.localeCompare(q.nome, "pt"));
   const lista = [...listaAvulsos, ...cat.filter((c) => !isPrest(c) && c.tipo !== "individual").sort((p, q) => p.nome.localeCompare(q.nome, "pt")), ...listaImg];
+  // Orçamentos recentes: servem para descobrir qual médico/prestador faz cada serviço daquele paciente
+  let orcs = []; try { orcs = (await getDocs(query(collection(db, "orcamentos"), orderBy("criadoEm", "desc"), limit(300)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { console.error("orçamentos", e); }
+  const profDoOrcamento = (nomeExame) => { const pet = norm($("#modalCorpo [name=paciente]")?.value || ""), tut = norm($("#modalCorpo [name=tutor]")?.value || ""); if (!pet) return null;
+    const tk = (s) => norm(s).split(" ").filter((w) => w.length > 3), te = tk(nomeExame);
+    for (const o of orcs) { if (norm(o.pet) !== pet || (tut && norm(o.tutor) !== tut && !norm(o.tutor).includes(tut) && !tut.includes(norm(o.tutor)))) continue;
+      const l = (o.linhas || []).find((l) => l.profissional && (() => { const tl = tk(l.nome); return te.length && (te.every((w) => tl.some((z) => z.includes(w) || w.includes(z))) || tl.length && tl.every((w) => te.some((z) => z.includes(w) || w.includes(z)))); })());
+      if (l) return { prof: l.profissional, numero: o.numero }; }
+    return null; };
   let modoAdd = null, pend = null, tipoReq = "Laboratorial";
   const pag0 = itens[0] ? { pagamento: itens[0].pagamento, convenio: itens[0].convenio } : { pagamento: "Particular", convenio: "" };
   const nomesProf = [...new Set([...EXECUTORES_IMAGEM, ...IMAGEM_TABELA.map((t) => t.profissional), ...profs.map((p) => p.nome)])], vetIni = x.veterinario || meuProfissional(profs)?.nome || "";
@@ -1314,7 +1324,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     $("#itensEx").querySelectorAll("[data-k]").forEach((r) => { const e = itens[r.dataset.k]; if (!e) return;
       e.realizadoEm = r.querySelector(".ih").value; e.pagamento = r.querySelector(".ip").value; e.convenio = e.pagamento === "Convênio" ? r.querySelector(".ic").value : "";
       if (isPrest(e)) { e.realizadoPor = r.querySelector(".ir").value; e.laudoPor = r.querySelector(".il").value; e.regiao = r.querySelector(".id").value; } else { const sl = r.querySelector(".ilab"); if (sl) e.laboratorio = /vet ?plus/i.test(sl.value) ? "VETPLUS" : sl.value; } });
-    $("#itensEx").querySelectorAll("[data-pa]").forEach((r) => { const e = itens[r.dataset.pa]; if (e) e.pa = [...r.querySelectorAll("input")].map((i) => i.value); });
+    $("#itensEx").querySelectorAll("[data-pa]").forEach((r) => { const e = itens[r.dataset.pa]; if (e) { e.pa = [...r.querySelectorAll("input[type=number]")].map((i) => i.value); e.membro = r.querySelector(".pm")?.value || ""; } });
   }
   function desenhar() {
     const labsSel = [...new Set([...LABORATORIOS, ...cat.map((c) => c.laboratorio).filter(Boolean), "VETPLUS"].map((l) => (/vet ?plus/i.test(l) ? "VETPLUS" : l)))].sort();
@@ -1327,7 +1337,9 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       <td>${valorLinha(e) != null ? brl(valorLinha(e)) : e.pagamento === "Convênio" ? `<span class="muted small">plano</span>` : "—"}</td>
       <td><input type="datetime-local" class="ih" value="${esc(e.realizadoEm || "")}" required></td>
       <td><button type="button" class="btn small danger" data-rmk="${k}">✕</button></td></tr>
-      ${ehPA(e) ? `<tr data-pa="${k}"><td colspan="6"><b>Aferições de pressão arterial sistólica (mmHg)</b> <span class="muted small">até 5 valores — vão para o laudo</span><div class="duas5">${[0, 1, 2, 3, 4].map((j) => `<input type="number" min="0" placeholder="${j + 1}ª" value="${esc((e.pa || [])[j] ?? "")}">`).join("")}</div></td></tr>` : ""}`).join("")}</tbody></table>` : `<p class="muted small">Nenhum exame adicionado.</p>`;
+      ${ehPA(e) ? `<tr data-pa="${k}"><td colspan="6"><b>Pressão arterial sistólica (mmHg)</b> <span class="muted small">5 a 6 aferições e o membro — vão direto para o laudo; não precisa de outro exame na requisição</span>
+        <div class="duas6">${[0, 1, 2, 3, 4, 5].map((j) => `<input type="number" min="0" placeholder="${j + 1}ª" value="${esc((e.pa || [])[j] ?? "")}">`).join("")}</div>
+        <label style="margin-top:6px">Membro aferido<select class="pm"><option value="">— escolha —</option>${["Anterior direito", "Anterior esquerdo", "Posterior direito", "Posterior esquerdo", "Cauda", "Outro (escrever em Descrição)"].map((m) => `<option ${m === e.membro ? "selected" : ""}>${m}</option>`).join("")}</select></label></td></tr>` : ""}`).join("")}</tbody></table>` : `<p class="muted small">Nenhum exame adicionado.</p>`;
     $("#itensEx").querySelectorAll(".ip").forEach((s) => (s.onchange = () => { lerItens(); desenhar(); }));
     $("#itensEx").querySelectorAll(".ilab").forEach((s) => (s.onchange = () => { lerItens();
       itens.forEach((e) => { if (isPrest(e) || (e.composicao || []).length) return; const k = avulsos.find((z) => chave(z.nome) === chave(e.nome) && z.laboratorio === e.laboratorio);
@@ -1362,8 +1374,9 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       <label id="pgPlanoBox" class="hidden">Qual plano<select id="pgPlano">${opts(CONVENIOS, "")}</select></label></div>
       <p id="pgAviso" class="small hidden" style="color:#b25e00">Plano de saúde geralmente não aceita perfil: este perfil será lançado <b>exame por exame</b> (${(c.composicao || []).length} exames).</p>
       <div class="barra"><button type="button" class="btn primary" id="pgOk">Adicionar à requisição</button><button type="button" class="btn" id="pgNao">Cancelar</button></div>`;
+    const sug = isPrest(c) ? profDoOrcamento(c.nome) : null; if (sug) bx.insertAdjacentHTML("beforeend", `<p class="small" style="color:#0b6b3a">💡 Pelo orçamento nº ${esc(sug.numero)}, este serviço é de <b>${esc(sug.prof)}</b> (já escolhido abaixo).</p>`);
     const profSel = () => { if (!isPrest(c)) return; const pl = $("#pgTipo").value === "Plano", cur = $("#pgProf").value;
-      $("#pgProf").innerHTML = `<option value="">— escolha —</option>` + (c.profs?.length ? c.profs : nomesProf.map((p) => ({ p }))).map((x) => `<option value="${esc(x.p)}" ${x.p === cur ? "selected" : ""}>${esc(x.p)}${x.valor && !pl ? " — " + brl(x.valor) : ""}</option>`).join(""); };
+      $("#pgProf").innerHTML = `<option value="">— escolha —</option>` + (c.profs?.length ? c.profs : nomesProf.map((p) => ({ p }))).map((x) => `<option value="${esc(x.p)}" ${x.p === (cur || sug?.prof) ? "selected" : ""}>${esc(x.p)}${x.valor && !pl ? " — " + brl(x.valor) : ""}</option>`).join("") + (sug && !(c.profs?.length ? c.profs.map((x) => x.p) : nomesProf).includes(sug.prof) ? `<option selected>${esc(sug.prof)}</option>` : ""); };
     const mudou = () => { const pl = $("#pgTipo").value === "Plano"; $("#pgPlanoBox").classList.toggle("hidden", !pl); $("#pgAviso").classList.toggle("hidden", !(pl && ehPerfil)); profSel(); };
     $("#pgTipo").onchange = mudou; mudou(); bx.scrollIntoView({ block: "nearest" });
     $("#pgNao").onclick = () => { pend = null; bx.classList.add("hidden"); };
@@ -1491,7 +1504,7 @@ async function telaProfissionais(v) {
 }
 
 /* ================= PLANILHAS DE EXAMES (laboratoriais e prestadores) ================= */
-let planMes = hoje().slice(0, 7), planF = { lab: "", med: "", origem: "", busca: "" };
+let planMes = hoje().slice(0, 7), planMesAte = "", planF = { lab: "", med: "", origem: "", busca: "", serv: "" };
 const dataDe = (e) => (e.realizadoEm || "").slice(0, 10), horaDe = (e) => (e.realizadoEm || "").slice(11, 16);
 async function linhasDoMes(mes) {
   const [y, m] = mes.split("-").map(Number);
@@ -1513,17 +1526,18 @@ async function salvarCampo(id, k, campo, valor) {
 
 async function telaPlanilha(v, modo = "lab") {
   const lab = modo === "lab";
-  const [linhasTodas, profs, cat] = await Promise.all([linhasDoMes(planMes), carregarProfissionais(), carregarCatalogo()]);
+  const meses = []; { let [yy, mm] = planMes.split("-").map(Number); const [y2, m2] = (planMesAte && planMesAte >= planMes ? planMesAte : planMes).split("-").map(Number); while ((yy < y2 || (yy === y2 && mm <= m2)) && meses.length < 12) { meses.push(`${yy}-${String(mm).padStart(2, "0")}`); if (++mm > 12) { mm = 1; yy++; } } }
+  const [linhasMeses, profs, cat] = await Promise.all([Promise.all(meses.map(linhasDoMes)), carregarProfissionais(), carregarCatalogo()]), linhasTodas = linhasMeses.flat();
   const todas = linhasTodas.filter(({ e }) => (lab ? !isPrest(e) : isPrest(e)));
   const [y, m] = planMes.split("-").map(Number);
-  const nomeMes = new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).toUpperCase();
+  const nomeMes = meses.length > 1 ? `${meses[0].split("-").reverse().join("/")} a ${meses[meses.length - 1].split("-").reverse().join("/")}` : new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).toUpperCase();
   const dl = (id, arr) => `<datalist id="${id}">${[...new Set(arr)].map((o) => `<option value="${esc(o)}">`).join("")}</datalist>`;
   v.innerHTML = `
   <div class="planilha-titulo">${lab ? "CONTROLE DE EXAMES LABORATORIAIS" : "CONTROLE DE PAGAMENTO DE MED VOLANTE (US, RX, ECO, CONSULTA ESPECIALISTA EXTERNO)"}<div>${nomeMes}</div></div>
   <div class="barra no-print">
-    <input type="month" id="pMes" value="${planMes}">
+    <label style="flex-direction:row;gap:4px;margin:0;align-items:center">De <input type="month" id="pMes" value="${planMes}"></label><label style="flex-direction:row;gap:4px;margin:0;align-items:center">até <input type="month" id="pMesAte" value="${planMesAte}" title="deixe vazio para ver só um mês"></label>
     <input id="pB" placeholder="Buscar pet, responsável, exame…" value="${esc(planF.busca)}">
-    ${lab ? `<select id="pLab"><option value="">Todos os laboratórios</option>${opts(LABORATORIOS, planF.lab)}</select>` : `<select id="pMed"><option value="">Todos os médicos</option>${opts(profs.map((p) => p.nome), planF.med)}</select>`}
+    ${lab ? `<select id="pLab"><option value="">Todos os laboratórios</option>${opts(LABORATORIOS, planF.lab)}</select>` : `<select id="pMed"><option value="">Todos os médicos</option>${opts(profs.map((p) => p.nome), planF.med)}</select><select id="pServ"><option value="">Todos os serviços</option>${opts([...new Set(todas.map(({ e }) => e.nome))].sort(), planF.serv)}</select><button class="btn" id="pFech">🧾 Fechamento por médico</button>`}
     <select id="pOri"><option value="">Todas as origens</option>${opts(ORIGENS, planF.origem)}</select>
     <button class="btn" id="pCsv">Exportar Excel</button><button class="btn" onclick="print()">Imprimir</button>
     <button class="btn primary" id="pNova">+ Nova linha</button></div>
@@ -1538,7 +1552,7 @@ async function telaPlanilha(v, modo = "lab") {
   let vis = [];
   const desenhar = () => {
     const b = planF.busca.toLowerCase();
-    vis = todas.filter(({ x, e }) => (!planF.lab || e.laboratorio === planF.lab) && (!planF.med || e.realizadoPor === planF.med) && (!planF.origem || origemDe(e, x) === planF.origem) &&
+    vis = todas.filter(({ x, e }) => (!planF.lab || e.laboratorio === planF.lab) && (!planF.med || e.realizadoPor === planF.med) && (!planF.serv || e.nome === planF.serv) && (!planF.origem || origemDe(e, x) === planF.origem) &&
       (!b || `${x.paciente} ${x.tutor} ${e.nome} ${e.obs || ""}`.toLowerCase().includes(b)));
     const soma = (f) => vis.reduce((s, r) => s + (Number(String(r.e[f] || "").replace(",", ".")) || 0), 0);
     const cont = (fn) => { const o = {}; vis.forEach((r) => { const k = fn(r) || "—"; o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)}: <b>${n}</b>`).join(" · "); };
@@ -1559,13 +1573,15 @@ async function telaPlanilha(v, modo = "lab") {
       ${lab ? `<td class="small">${!c ? "—" : c.status === "Aguardando" ? `<button class="btn small" data-ac="aceitar">Aceitar</button>` : c.status === "Aceita" ? `${esc(c.por)} <button class="btn small primary" data-ac="coletar">✔</button>` : `<span class="tag ok">${esc(c.por)}</span>`}</td>
               <td>${sel("laudo", e.laudo, ["SIM", "NÃO"])}${e.laudoId ? ` <a href="#" data-laudo="${e.laudoId}" title="Ver laudo">📄</a>` : ""}</td><td>${sel("pago", e.pago, ["SIM", "NÃO"])}</td><td>${inp("valor", e.valor, 'style="width:80px"')}</td>`
             : `<td>${inp("dataPagamento", e.dataPagamento, 'type="date"')}</td><td>${sel("laudo", e.laudo, ["SIM", "NÃO"])}${e.laudoId ? ` <a href="#" data-laudo="${e.laudoId}">📄</a>` : ""}</td><td>${inp("repasse", e.repasse, 'style="width:80px"')}</td>`}
-      <td>${inp("comprovante", e.comprovante, 'placeholder="cole o link"')}${e.comprovante ? ` <a href="${esc(e.comprovante)}" target="_blank" title="Abrir comprovante">🔗</a>` : ""}</td>
+      <td>${inp("comprovante", e.comprovante, 'placeholder="cole o link do Drive"')}${e.comprovante ? ` <a href="${esc(e.comprovante)}" target="_blank" title="Abrir comprovante">🔗</a>` : ""}${lab ? "" : ` <button class="btn small" data-ac="nomecomp" title="Copiar o nome padrão para colocar no comprovante de pagamento">📋 nome</button>`}</td>
       <td>${inp("obs", e.obs, 'placeholder="ex.: desconto R$5"')}</td>
       <td class="acoes-linha no-print"><button class="btn small" data-ac="laudo" title="Emitir laudo">📝 Laudo</button>${isMaster() ? `<button class="btn small danger" data-ac="rm" title="Remover linha">✕</button>` : ""}</td></tr>`; }).join("")
       || `<tr><td colspan="15" class="muted">Nenhum registro em ${nomeMes}. Clique em "+ Nova linha".</td></tr>`;
   };
   desenhar();
   $("#pMes").onchange = (e) => { planMes = e.target.value; render(); };
+  $("#pMesAte").onchange = (e) => { planMesAte = e.target.value; render(); };
+  $("#pServ") && ($("#pServ").onchange = (e) => { planF.serv = e.target.value; desenhar(); });
   $("#pB").oninput = (e) => { planF.busca = e.target.value; desenhar(); };
   $("#pLab") && ($("#pLab").onchange = (e) => { planF.lab = e.target.value; desenhar(); });
   $("#pMed") && ($("#pMed").onchange = (e) => { planF.med = e.target.value; desenhar(); });
@@ -1583,6 +1599,7 @@ async function telaPlanilha(v, modo = "lab") {
   $("#pTb").onclick = async (ev) => {
     const a = ev.target.closest("[data-laudo]"); if (a) { ev.preventDefault(); return verLaudo(a.dataset.laudo); }
     const b = ev.target.closest("button[data-ac]"); if (!b) return; const tr = b.closest("tr"); const r = vis.find((v) => v.x.id === tr.dataset.id && v.k == tr.dataset.k);
+    if (b.dataset.ac === "nomecomp") { const txt = `${r.x.paciente} - ${r.x.tutor} - ${r.e.nome}`; try { await navigator.clipboard.writeText(txt); toast("Copiado: " + txt); } catch { prompt("Copie o nome do comprovante:", txt); } return; }
     if (b.dataset.ac === "laudo") return emitirLaudo(r.x, r.e, r.k, profs);
     if (b.dataset.ac === "rm") {
       if (!confirm("Remover esta linha (exame)?")) return;
@@ -1597,6 +1614,19 @@ async function telaPlanilha(v, modo = "lab") {
       t.update(ref, { exames: ex });
     }).then(() => { toast(b.dataset.ac === "coletar" ? "Coletado! Pontos somados." : "Coleta aceita."); render(); }).catch((e) => toast(e.message));
   };
+  // fechamento por médico/prestador: serviços lançados + cruzamento com os orçamentos do período
+  $("#pFech") && ($("#pFech").onclick = async () => {
+    const porMed = {}; vis.forEach(({ x, e }) => { const k = e.realizadoPor || "(sem médico)"; (porMed[k] ||= []).push({ x, e }); });
+    const orcs = (await getDocs(query(collection(db, "orcamentos"), orderBy("criadoEm", "desc"), limit(500)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((o) => meses.includes(String(o.emitidoEm || "").slice(0, 7)));
+    const prev = {}; orcs.forEach((o) => (o.linhas || []).filter((l) => l.profissional).forEach((l) => { const lan = vis.some(({ x, e }) => norm(x.paciente) === norm(o.pet) && e.realizadoPor === l.profissional && (norm(e.nome).includes(norm(l.nome)) || norm(l.nome).includes(norm(e.nome)))); (prev[l.profissional] ||= []).push({ o, l, lan }); }));
+    const medicos = [...new Set([...Object.keys(porMed), ...Object.keys(prev)])].filter((n) => !planF.med || n === planF.med).sort();
+    const html = medicos.map((n) => { const L = porMed[n] || [], tot = L.reduce((s, { e }) => s + (Number(String(e.repasse || "").replace(",", ".")) || 0), 0), pagos = L.filter(({ e }) => e.dataPagamento).length;
+      return `<h3>${esc(n)}</h3><p class="small">${L.length} serviço(s) lançado(s) · repasse total ${brl(tot)} · ${pagos} com pagamento registrado · ${L.filter(({ e }) => !e.comprovante).length} sem link de comprovante</p>
+      <table border="1" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse;font-size:12px"><tr><th>Data</th><th>Nome padrão do comprovante</th><th>Repasse</th><th>Pago em</th><th>Comprovante</th></tr>
+      ${L.map(({ x, e }) => `<tr><td>${fmtData(dataDe(e))}</td><td>${esc(x.paciente)} - ${esc(x.tutor)} - ${esc(e.nome)}</td><td>${e.repasse ? brl(Number(String(e.repasse).replace(",", "."))) : "—"}</td><td>${e.dataPagamento ? fmtData(e.dataPagamento) : "—"}</td><td>${e.comprovante ? `<a href="${esc(e.comprovante)}">link</a>` : "—"}</td></tr>`).join("") || `<tr><td colspan="5">nenhum lançado</td></tr>`}</table>
+      ${(prev[n] || []).length ? `<p class="small"><b>Conferência com os orçamentos:</b></p><table border="1" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse;font-size:12px"><tr><th>Orçamento</th><th>Pet</th><th>Serviço</th><th>Situação</th></tr>${prev[n].map(({ o, l, lan }) => `<tr><td>${esc(o.numero)}</td><td>${esc(o.pet)}</td><td>${esc(l.nome)}</td><td>${lan ? "lançado" : "<b>ainda não lançado</b>"}</td></tr>`).join("")}</table>` : ""}`; }).join("") || "<p>Nada no período.</p>";
+    docImpressao(`<div class="cab"><b>${esc(CLINICA.nome || "Clínica")}</b><br>Fechamento de médicos / prestadores — ${esc(nomeMes)}</div>${html}`, "a4", "Fechamento de prestadores");
+  });
   // nova linha = cria uma solicitação de exame
   $("#pNova").onclick = () => abrirModal(lab ? "Nova linha — exame laboratorial" : "Nova linha — imagem / prestador", `
     <div class="duas"><label>Data<input type="date" name="data" required value="${hoje()}"></label><label>Hora<input type="time" name="hora" required value="${new Date().toTimeString().slice(0, 5)}"></label></div>
@@ -1712,7 +1742,7 @@ async function telaModelos(v) {
   v.querySelectorAll("[data-x]").forEach((b) => (b.onclick = async () => { if (confirm("Excluir modelo?")) { await deleteDoc(doc(db, "modelosLaudo", b.dataset.x)); render(); } }));
 }
 
-const paTexto = (e) => { const v = (e.pa || []).map(Number).filter(Boolean); if (!v.length) return "Aferições (mmHg): ___ ___ ___ ___ ___"; return v.map((n, i) => `${i + 1}ª aferição: ${n} mmHg`).join("\n") + `\nMédia: ${Math.round(v.reduce((s, n) => s + n, 0) / v.length)} mmHg`; };
+const paTexto = (e) => { const v = (e.pa || []).map(Number).filter(Boolean), mb = e.membro ? `Membro aferido: ${e.membro}\n` : "Membro aferido: ______________\n"; if (!v.length) return mb + "Aferições (mmHg): ___ ___ ___ ___ ___ ___"; return mb + v.map((n, i) => `${i + 1}ª aferição: ${n} mmHg`).join("\n") + `\nMédia: ${Math.round(v.reduce((s, n) => s + n, 0) / v.length)} mmHg`; };
 async function emitirLaudo(x, e, k, profs) {
   const ms = (await getDocs(collection(db, "modelosLaudo"))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const laudistas = profs.filter((p) => p.podeLaudar);
@@ -2227,7 +2257,8 @@ async function telaPacotes(v) {
 /* ---------- Novo orçamento ---------- */
 let orcRascunho = null;
 async function telaOrcamento(v) {
-  const [svs, pcs] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  const [svs, pcs, profsO] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarProfissionais()]);
+  const nomesProfO = [...new Set([...EXECUTORES_IMAGEM, ...IMAGEM_TABELA.map((t) => t.profissional), ...profsO.map((p) => p.nome)])].filter(Boolean);
   if (!svs.length) return (v.innerHTML = `<p>Cadastre ou importe a <a href="#servicos">Tabela de serviços</a> primeiro.</p>`);
   const o = orcRascunho || (orcRascunho = { pet: "", tutor: "", telefone: "", especie: "Canina", raca: "", idade: "", peso: "", titulo: "", tabelas: ["PARTICULAR"], itens: [], desconto: "", obs: "" });
   v.innerHTML = `<div class="barra"><h2>Novo orçamento</h2><button class="btn" id="oLimpar">Limpar</button></div>
@@ -2254,11 +2285,12 @@ async function telaOrcamento(v) {
     sync(); const r = calc(); const comp = o.tabelas.length > 1;
     $("#oPrev").innerHTML = `<div class="card"><h3 style="margin-top:0">${esc(o.titulo || "Orçamento")}</h3>
       ${!numBR(o.peso) ? `<p class="erro">Informe o peso para calcular as faixas.</p>` : ""}
-      <table><thead><tr><th>Serviço</th><th>Qtd</th>${o.tabelas.map((t) => `<th>${t}</th>`).join("")}<th></th></tr></thead><tbody>
+      <datalist id="dlProfO">${nomesProfO.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><table><thead><tr><th>Serviço</th><th>Qtd</th><th>Médico / prestador</th>${o.tabelas.map((t) => `<th>${t}</th>`).join("")}<th></th></tr></thead><tbody>
       ${r.linhas.map((l, k) => `<tr><td>${esc(l.nome)}${l.faixa ? `<div class="muted small">${l.faixa}</div>` : ""}${l.ignorado ? `<div class="small" style="color:var(--amarelo)">não se aplica a ${esc(o.especie)}</div>` : ""}</td>
         <td><input type="number" min="1" value="${l.qtd}" data-q="${k}" style="width:55px"></td>
+        <td><input data-p="${k}" list="dlProfO" value="${esc(l.prof)}" placeholder="médico / prestador" style="width:150px"></td>
         ${o.tabelas.map((t) => { const c = l.col[t]; return `<td>${c.valor == null ? `<span class="erro small">${c.aviso || "—"}</span>` : brl(c.valor * l.qtd)}${c.fora ? `<div class="tag alerta" title="Não coberto pelo plano">por fora · particular</div>` : ""}</td>`; }).join("")}
-        <td><button class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("") || `<tr><td colspan="${3 + o.tabelas.length}" class="muted">Escolha um pacote ou adicione serviços.</td></tr>`}
+        <td><button class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("") || `<tr><td colspan="${4 + o.tabelas.length}" class="muted">Escolha um pacote ou adicione serviços.</td></tr>`}
       </tbody><tfoot>
         ${o.tabelas.some((t) => r.tot[t].fora) ? `<tr><td colspan="2" class="small">· coberto pelo plano / tabela<br>· por fora (particular)</td>${o.tabelas.map((t) => `<td class="small">${brl(r.tot[t].plano)}<br>${brl(r.tot[t].fora)}</td>`).join("")}<td></td></tr>` : ""}
         ${numBR(o.desconto) ? `<tr><td colspan="2">Desconto</td>${o.tabelas.map(() => `<td>- ${brl(numBR(o.desconto))}</td>`).join("")}<td></td></tr>` : ""}
@@ -2266,6 +2298,7 @@ async function telaOrcamento(v) {
         ${comp ? `<tr><td colspan="2" class="small">Mais em conta</td>${o.tabelas.map((t) => `<td>${t === r.melhor ? `<span class="tag ok">✓ melhor opção</span>` : `<span class="small muted">+ ${brl(r.tot[t].total - r.tot[r.melhor].total)}</span>`}</td>`).join("")}<td></td></tr>` : ""}
       </tfoot></table><p class="muted small">Válido por ${VALIDADE_ORCAMENTO_DIAS} dias · até ${fmtData(addDias(VALIDADE_ORCAMENTO_DIAS))}</p></div>`;
     $("#oPrev").querySelectorAll("[data-q]").forEach((x) => (x.onchange = () => { o.itens[x.dataset.q].qtd = Number(x.value) || 1; prev(); }));
+    $("#oPrev").querySelectorAll("[data-p]").forEach((x) => (x.onchange = () => { o.itens[x.dataset.p].prof = x.value.trim(); }));
     $("#oPrev").querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => { o.itens.splice(x.dataset.r, 1); prev(); }));
   };
   v.querySelectorAll("input,select").forEach((el) => el.id !== "oAdd" && el.id !== "oPac" && el.addEventListener("change", prev));
@@ -2282,7 +2315,7 @@ async function telaOrcamento(v) {
     if (r.linhas.some((l) => !l.ignorado && o.tabelas.some((t) => l.col[t].valor == null))) return toast("Há serviço sem preço/faixa para este peso. Ajuste a tabela de serviços.");
     const dados = { pet: o.pet.trim(), tutor: o.tutor.trim(), telefone: o.telefone, especie: o.especie, raca: o.raca, idade: o.idade, peso: numBR(o.peso), titulo: o.titulo || "Orçamento",
       tabelas: o.tabelas, comparativo: o.tabelas.length > 1, desconto: numBR(o.desconto) || 0, obs: o.obs,
-      linhas: r.linhas.filter((l) => !l.ignorado).map((l) => ({ nome: l.nome, categoria: l.categoria, faixa: l.faixa, qtd: l.qtd, col: Object.fromEntries(o.tabelas.map((t) => [t, { unit: l.col[t].valor, total: l.col[t].valor * l.qtd, fora: !!l.col[t].fora }])) })),
+      linhas: r.linhas.filter((l) => !l.ignorado).map((l) => ({ nome: l.nome, categoria: l.categoria, profissional: l.prof || "", faixa: l.faixa, qtd: l.qtd, col: Object.fromEntries(o.tabelas.map((t) => [t, { unit: l.col[t].valor, total: l.col[t].valor * l.qtd, fora: !!l.col[t].fora }])) })),
       totais: r.tot, melhor: r.melhor, emitidoEm: hoje(), validoAte: addDias(VALIDADE_ORCAMENTO_DIAS), criadoPor: usuario.nome, criadoEm: serverTimestamp() };
     const s = await getDocs(collection(db, "orcamentos")); dados.numero = `${new Date().getFullYear()}-${String(s.size + 1).padStart(4, "0")}`;
     await addDoc(collection(db, "orcamentos"), dados);
@@ -2296,7 +2329,7 @@ function calcularOrcamento(o, svs) {
   const linhas = o.itens.map((i) => { const sv = svs.find((s) => s.id === i.servicoId); if (!sv) return null;
     const col = Object.fromEntries(o.tabelas.map((t) => [t, precoServico(sv, t, peso)]));
     const f = faixaDe(sv, peso);
-    return { nome: sv.nome, categoria: sv.categoria, qtd: i.qtd || 1, faixa: faixaTxt(sv, f), ignorado: !especieOk(sv, o.especie), col }; }).filter(Boolean);
+    return { nome: sv.nome, categoria: sv.categoria, prof: i.prof || "", qtd: i.qtd || 1, faixa: faixaTxt(sv, f), ignorado: !especieOk(sv, o.especie), col }; }).filter(Boolean);
   const tot = Object.fromEntries(o.tabelas.map((t) => { let plano = 0, fora = 0;
     linhas.filter((l) => !l.ignorado).forEach((l) => { const c = l.col[t]; if (c.valor == null) return; (c.fora ? (fora += c.valor * l.qtd) : (plano += c.valor * l.qtd)); });
     return [t, { plano, fora, total: Math.max(0, plano + fora - (numBR(o.desconto) || 0)) }]; }));
