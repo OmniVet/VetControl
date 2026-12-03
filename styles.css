@@ -150,3 +150,21 @@ table.ficha input[type=number]{width:90px}
 .res-cat{max-height:230px;overflow:auto;margin-bottom:8px}.res-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid #d5e0f0;border-radius:8px;padding:6px 10px;margin:3px 0;cursor:pointer}.res-item:hover{background:#eef5ff}.duas5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:4px}.tubos div{margin-top:4px}.tubo-bol{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle}
 
 .env{padding:1px 7px;font-size:11px;margin-left:2px;background:#eef1f5;color:#556}.env.ok{background:#1b9e4b;color:#fff;font-weight:700}
+
+/* ===== Requisição de exames: painéis, letras maiores, tubos coloridos ===== */
+#modalCorpo .pane-s{background:#eaf3ff;border:1.5px dashed #2f6fd0;border-radius:12px;padding:14px;margin:8px 0 14px}
+#modalCorpo .pane-r{border:2px solid #d5e0f0;border-radius:12px;padding:14px;margin:8px 0 14px;background:#fff}
+.pn-h{display:flex;align-items:center;gap:8px;font-size:1.15rem;margin:0 0 6px}.pn-nota{font-size:.95rem;color:#51606f;margin:0 0 10px;line-height:1.45}
+.step{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#1565c0;color:#fff;font:700 .85rem sans-serif;flex:none}
+.cnt{margin-left:auto;font:700 .85rem sans-serif;padding:3px 12px;border-radius:99px;background:#1565c0;color:#fff}
+#modalCorpo input,#modalCorpo select,#modalCorpo textarea{font-size:1rem;min-height:44px}
+#modalCorpo label{font-size:1rem}
+#lblBusca input{font-size:1.1rem;min-height:50px}
+.res-item{font-size:1rem;padding:10px 12px;border-radius:10px;line-height:1.5}.res-nome{font-weight:700;font-size:1.05rem}
+.res-item .tag{font-size:.8rem;margin-left:4px}
+#itensEx table{font-size:1rem}#itensEx td{padding:10px 8px;vertical-align:top}
+.tubos-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.tubos .labbox{border:1px solid #d5e0f0;border-radius:10px;padding:12px;background:#fff}.tubos .labbox h4{margin:0 0 8px;font-size:1.05rem}
+.tubos .tl{display:flex;align-items:center;gap:10px;padding:3px 0;font-size:1rem}.tubos .tl b{margin-left:auto;font-size:1.1rem}
+.tubos .dot{width:18px;height:18px;border-radius:50%;flex:none;display:inline-block}
+.tubos .tot{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.tubos .tg{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:#eaf3ff;font-weight:600}
