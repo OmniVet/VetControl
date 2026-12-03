@@ -2,7 +2,7 @@ import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, getDocs, limit, setDoc, addDoc, updateDoc, deleteDoc, query, where, orderBy, runTransaction, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { cartaoHtml, CARTAO_CSS, rotulo } from "./cartao.js";
-import { protocolosDaEspecie, escolhasPadrao, montarCronograma, TIPOS_NOTIFICACAO, sessoes } from "./vacinas-protocolos.js";
+import { protocolosDaEspecie, escolhasPadrao, montarCronograma, TIPOS_NOTIFICACAO, sessoes, somaDias, lembreteDevido, textoLembrete } from "./vacinas-protocolos.js";
 import { MODELOS_LAUDO, CATEGORIAS_LAUDO } from "./modelos-laudo.js";
 import { iniciarTime } from "./time.js";
 import { CATALOGO_BASE } from "./catalogo-base.js";
@@ -16,7 +16,7 @@ import { montarBusca } from "./busca-catalogo.js";
 import { IMAGEM_TABELA, LAB_VETPLUS } from "./servicos-tabela.js";
 import { chave } from "./busca-catalogo.js";
 import { EXECUTORES_IMAGEM, EXAMES_IMAGEM, EMAIL_ATENDIMENTO, LABS_PLANO } from "./firebase-config.js";
-import { firebaseConfig, MASTER_EMAIL, DISTRIBUIDORAS, MEDIDAS, SALAS, DIAS_ALERTA_VALIDADE, EXAMES, STATUS_EXAME, STATUS_REPOSICAO, INV_CATEGORIAS, INV_LOCAIS, INV_ESTADO, LABORATORIOS, CONVENIOS, ORIGENS, CLINICA, DIAS_SEM_USO, VACINAS, VACINAS_COMERCIAIS, DIAS_A_VENCER, DOMINIO_TUTOR, TIPOS_AMBULATORIO, TABELAS_PRECO, CATEGORIAS_SERVICO, VALIDADE_ORCAMENTO_DIAS, CATALOGO_INICIAL, GEMINI_API_KEY, GEMINI_MODEL, DIAS_ANALISE, DIAS_COBERTURA_MINIMO, DIAS_COBERTURA_IDEAL, GOOGLE_CSE_KEY, GOOGLE_CSE_CX } from "./firebase-config.js";
+import { firebaseConfig, MASTER_EMAIL, DISTRIBUIDORAS, MEDIDAS, SALAS, DIAS_ALERTA_VALIDADE, EXAMES, STATUS_EXAME, STATUS_REPOSICAO, INV_CATEGORIAS, INV_LOCAIS, INV_ESTADO, LABORATORIOS, CONVENIOS, ORIGENS, CLINICA, DIAS_SEM_USO, VACINAS, VACINAS_COMERCIAIS, DIAS_A_VENCER, DOMINIO_TUTOR, TIPOS_AMBULATORIO, TABELAS_PRECO, CATEGORIAS_SERVICO, VALIDADE_ORCAMENTO_DIAS, CATALOGO_INICIAL, GEMINI_API_KEY, GEMINI_MODEL, DIAS_ANALISE, DIAS_COBERTURA_MINIMO, DIAS_COBERTURA_IDEAL, GOOGLE_CSE_KEY, GOOGLE_CSE_CX, QUIMIOTERAPICOS } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -191,7 +191,7 @@ const SETORES = [
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
-  { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
+  { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos"], ["mensagens", "Mensagens do dia"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro"]] },
   { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["servicos", "8.3 Banco de serviços"], ["pacotes", "Pacotes"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
@@ -218,7 +218,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -2505,16 +2505,16 @@ function modalVacina(p, { vacina = "", agendamento = null, hist = [] } = {}) {
   async (f, form) => {
     await addDoc(collection(db, "vacinacoes"), { produto: f.produto.trim(), cor: VACINAS.find((x) => x.nome === f.vacina.trim())?.cor || "", petId: p.id, petNome: p.nome, tutorUid: p.tutorUid || "", tutorCpf: p.tutorCpf || "", vacina: f.vacina.trim(), data: f.data, proximaDose: f.proximaDose, dose: f.dose,
       lote: f.lote, fabricante: f.fabricante, veterinario: f.veterinario, status: "Aplicada", criadoPor: usuario.nome, criadoEm: serverTimestamp() });
-    if (agendamento) await updateDoc(doc(db, "vacinacoes", agendamento.id), { status: "Realizada" });
+    if (agendamento) { await updateDoc(doc(db, "vacinacoes", agendamento.id), { status: "Realizada", dataPrevista: agendamento.data, atrasoDias: Math.max(0, difDias(agendamento.data, f.data)) }); const n = await deslocarSeguintes(agendamento, f.data); if (n) toast(`${n} data(s) seguinte(s) recalculada(s).`); }
     // Renovação anual automática: aplicou uma dose única/reforço e não há outra prevista → deixa o próximo reforço na agenda
     if (["Reforço anual", "Dose única"].includes(f.dose) && f.proximaDose && !futuro(f.vacina.trim()))
-      await addDoc(collection(db, "vacinacoes"), { petId: p.id, petNome: p.nome, tutorUid: p.tutorUid || "", tutorCpf: p.tutorCpf || "", vacina: f.vacina.trim(), tipo: "Vacina", data: f.proximaDose, dose: "Reforço anual", status: "Agendada", previsto: true, protocolo: agendamento?.protocolo || "", criadoPor: usuario.nome, criadoEm: serverTimestamp() });
+      await addDoc(collection(db, "vacinacoes"), { petId: p.id, petNome: p.nome, tutorUid: p.tutorUid || "", tutorCpf: p.tutorCpf || "", vacina: f.vacina.trim(), tipo: "Vacina", data: f.proximaDose, dose: "Reforço anual", status: "Agendada", previsto: true, protocolo: agendamento?.protocolo || "", protocoloGrupo: agendamento?.protocoloGrupo || "", criadoPor: usuario.nome, criadoEm: serverTimestamp() });
     if (f.baixa) { const its = await getDocs(collection(db, "salas", "geladeira_vacina", "itens")); const it = its.docs.find((d) => parecido(d.data().nome, f.vacina));
       if (it) { try { await runTransaction(db, async (t) => { const d = (await t.get(it.ref)).data(); t.update(it.ref, { lotes: retirarFEFO(d.lotes, 1).lotes }); });
         await log({ tipo: "consumo", produtoId: it.id, produtoNome: it.data().nome, qtd: 1, local: "geladeira_vacina", obs: `Vacina em ${p.nome}` }); } catch (e) { toast("Vacina salva, mas sem estoque na geladeira: " + e.message); } } }
     toast("Vacina registrada no cartão.");
   }, "Registrar");
-  const calc = (usaFuturo = true) => { $("#mvProx").value = (usaFuturo && futuro($("#mvVac").value.trim())) || addDiasA($("#mvData").value, Number($("#mvDias").value || 0)); };
+  const calc = (usaFuturo = true) => { const fu = futuro($("#mvVac").value.trim()); $("#mvProx").value = (usaFuturo && fu && somaDias(fu, agendamento?.protocoloGrupo ? difDias(agendamento.data, $("#mvData").value) : 0)) || addDiasA($("#mvData").value, Number($("#mvDias").value || 0)); };
   $("#mvVac").onchange = () => { const c = VACINAS.find((x) => x.nome === $("#mvVac").value); if (c) $("#mvDias").value = c.reforcoDias; if (!agendamento) $("#mvDose").value = jaTomou($("#mvVac").value.trim()) ? "Reforço anual" : "Dose única"; calc(); };
   $("#mvData").onchange = () => calc(); $("#mvDias").oninput = () => calc(false); calc();
   if (!document.getElementById("cvCss")) { const st = document.createElement("style"); st.id = "cvCss"; st.textContent = CARTAO_CSS; document.head.appendChild(st); }
@@ -2584,7 +2584,7 @@ async function telaProtocolos(v) {
     const it = vacs.find((x) => x.id === (d.aplicar || d.fim || d.mudar || d.canc)); if (!it) return;
     const pet = pets.find((x) => x.id === it.petId);
     if (d.aplicar) modalVacina(pet, { vacina: it.vacina, agendamento: it, hist: vacs.filter((x) => x.petId === it.petId) });
-    if (d.fim) { await updateDoc(doc(db, "vacinacoes", it.id), { status: "Realizada", realizadoEm: hoje(), atualizadoPor: usuario.nome }); toast("Concluído."); render(); }
+    if (d.fim) modalConcluir(it);
     if (d.canc && confirm(`Cancelar “${it.vacina}” de ${fmtData(it.data)}?`)) { await updateDoc(doc(db, "vacinacoes", it.id), { status: "Cancelada", atualizadoPor: usuario.nome }); render(); }
     if (d.mudar) abrirModal("Mudar data", `<p><b>${esc(it.vacina)}</b></p><div class="duas"><label>Nova data<input type="date" name="data" required value="${esc(it.data)}"></label><label>Hora<input type="time" name="hora" value="${esc(it.hora || "")}"></label></div>`,
       async (f) => { await updateDoc(doc(db, "vacinacoes", it.id), { data: f.data, hora: f.hora, atualizadoPor: usuario.nome }); toast("Data alterada."); }, "Salvar"); };
@@ -2666,18 +2666,65 @@ function modalAcompanhamento(p, tipoIni = "Medicação") {
   gerar();
 }
 
-// Aviso na agenda: quimioterapia (várias sessões), teste, retorno…
+// Aviso na agenda: quimioterapia (várias sessões + exames pré-quimio automáticos), teste, retorno…
 function modalNotificacao(p) {
   abrirModal(`Notificação avulsa — ${p.nome}`, `
-    <div class="duas"><label>Tipo<select name="categoria">${opts(TIPOS_NOTIFICACAO)}</select></label><label>Título<input name="titulo" required placeholder="Ex.: Vincristina, Teste FIV/FeLV…"></label></div>
+    <div class="duas"><label>Tipo<select name="categoria" id="ntCat">${opts(TIPOS_NOTIFICACAO)}</select></label><label>Título (quimioterápico, teste…)<input name="titulo" id="ntTit" required list="dlQt" placeholder="Ex.: Doxorrubicina, Teste FIV/FeLV…"></label></div>
+    <datalist id="dlQt">${QUIMIOTERAPICOS.map((q) => `<option value="${esc(q.nome)}">`).join("")}</datalist>
     <div class="duas"><label>Data (1ª sessão)<input type="date" name="data" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
-    <div class="duas"><label>Quantas sessões<input type="number" min="1" name="n" value="1"></label><label>A cada (dias)<input type="number" min="0" name="cada" value="21"></label></div>
+    <div class="duas"><label>Quantas sessões<input type="number" min="1" name="n" value="1"></label><label>A cada (dias: 7, 14, 21…)<input type="number" min="0" name="cada" id="ntCada" value="21"></label></div>
+    <label id="ntPreL" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" checked> Criar o aviso de <b>hemograma + bioquímica</b> 48–72 h antes de cada sessão</label>
     <label>Observação<input name="obs"></label>`,
   async (f) => {
-    const n = Number(f.n || 1), ds = sessoes(f.data, n, Number(f.cada || 0));
-    for (const [k, data] of ds.entries()) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${f.titulo.trim()} — sessão ${k + 1}/${n}` : f.titulo.trim(), tipo: "Notificação", categoria: f.categoria, data, hora: f.hora, obs: f.obs, status: "Agendada" });
-    toast(n > 1 ? `${n} avisos criados na agenda.` : "Aviso criado na agenda.");
+    const n = Number(f.n || 1), ds = sessoes(f.data, n, Number(f.cada || 0)), grupo = "nt-" + Date.now(), qt = f.categoria === "Quimioterapia";
+    for (const [k, data] of ds.entries()) {
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${f.titulo.trim()} — sessão ${k + 1}/${n}` : f.titulo.trim(), tipo: "Notificação", categoria: f.categoria, data, hora: f.hora, obs: f.obs, status: "Agendada", protocoloGrupo: grupo });
+      if (qt && f.pre) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", data: somaDias(data, -2), sessao: data, obs: "Coletar de 48 a 72 h antes da sessão", status: "Agendada", protocoloGrupo: grupo });
+    }
+    toast(n > 1 ? `${n} sessões criadas na agenda.` : "Aviso criado na agenda.");
   }, "Criar aviso");
+  const alt = () => { const q = $("#ntCat").value === "Quimioterapia"; $("#ntPreL").style.display = q ? "" : "none"; };
+  $("#ntCat").onchange = alt; alt();
+  $("#ntTit").oninput = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); if (q) $("#ntCada").value = q.cada; };
+}
+
+/* ---------- Recalcular datas quando algo atrasa ---------- */
+const difDias = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5); // b − a, em dias
+// Item previsto para it.data foi feito em dataReal: empurra (ou adianta) os próximos do mesmo acompanhamento pelo mesmo número de dias.
+async function deslocarSeguintes(it, dataReal) {
+  const delta = difDias(it.data, dataReal);
+  if (!delta || !it.protocoloGrupo) return 0;
+  let n = 0;
+  for (const d of (await getDocs(query(collection(db, "vacinacoes"), where("petId", "==", it.petId)))).docs) { const x = d.data();
+    if (d.id === it.id || x.protocoloGrupo !== it.protocoloGrupo || x.status !== "Agendada" || x.data <= it.data) continue;
+    if ((it.tipo || "Vacina") === "Vacina" && x.vacina !== it.vacina) continue;
+    await updateDoc(d.ref, { data: somaDias(x.data, delta), ...(x.sessao ? { sessao: somaDias(x.sessao, delta) } : {}), ajustadoEm: hoje(), ajustadoPor: usuario.nome }); n++; }
+  return n;
+}
+function modalConcluir(it) {
+  abrirModal(`Concluir — ${it.vacina}`, `<p>Previsto para <b>${fmtData(it.data)}</b>.</p><label>Data em que foi feito de verdade<input type="date" name="data" required value="${hoje()}"></label>
+    <p class="muted small">Se a data for diferente da prevista, fica registrado o atraso e as próximas datas deste acompanhamento (sessões, doses, exames) são recalculadas.</p>`,
+  async (f) => { const dif = difDias(it.data, f.data);
+    await updateDoc(doc(db, "vacinacoes", it.id), { status: "Realizada", data: f.data, dataPrevista: it.data, atrasoDias: Math.max(0, dif), realizadoEm: f.data, atualizadoPor: usuario.nome });
+    const n = await deslocarSeguintes(it, f.data); toast(n ? `Concluído. ${n} data(s) seguinte(s) recalculada(s).` : "Concluído."); }, "Concluir");
+}
+
+/* ---------- Mensagens do dia (lembretes para os tutores) ---------- */
+// Não envia sozinho (o site não tem servidor): lista quem deve receber hoje; um clique abre o WhatsApp com o texto pronto e marca como enviado.
+async function telaMensagens(v) {
+  const [pets, vacs, av] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(query(collection(db, "avisosVacina"), where("em", ">=", addDias(-200))))]);
+  const enviados = new Set(av.docs.map((d) => d.data().chave));
+  const lista = vacs.map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const off = lembreteDevido(it, hoje(), enviados); return off === null ? null : { it, pet, off, texto: textoLembrete(it, pet, off, CLINICA.nome) }; })
+    .filter(Boolean).sort((a, b) => a.it.data.localeCompare(b.it.data));
+  const lbl = (o) => (o < 0 ? `${-o} dia(s) antes` : o === 0 ? "no dia" : `${o} dia(s) depois (atraso)`);
+  v.innerHTML = `<div class="barra"><h2>Mensagens do dia <span class="muted small">(${lista.length} para enviar hoje)</span></h2></div>
+  <p class="muted small">Lembretes automáticos por regra: <b>vacinas</b> 15, 7 e 3 dias antes, no dia e 7, 15, 30 e 90 dias depois do atraso · <b>medicação e exames</b> 2 dias antes e 1, 2 e 3 dias depois · <b>quimioterapia</b> véspera, dia e atraso, com aviso do hemograma + bioquímica 72 e 48 h antes. O envio é com um clique em “WhatsApp” (o sistema abre a conversa com o texto pronto e marca como enviado).</p>
+  <div class="tabela-wrap"><table><thead><tr><th>Quando</th><th>Paciente / tutor</th><th>Mensagem</th><th></th></tr></thead><tbody>${lista.map((l, i) => { const zap = zapDe(l.pet);
+    return `<tr><td><b>${fmtData(l.it.data)}</b><div class="muted small">${lbl(l.off)}</div></td><td><b>${esc(l.pet.nome)}</b><div class="muted small">${esc(l.pet.tutorNome || "")} · ${esc(zap || "sem WhatsApp")}</div></td>
+      <td class="small" style="white-space:pre-line;max-width:420px">${esc(l.texto)}</td><td class="acoes-linha">${zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></td></tr>`; }).join("") || `<tr><td colspan="4" class="muted">Nenhuma mensagem pendente hoje. 👍</td></tr>`}</tbody></table></div>`;
+  const marca = async (l, extra = {}) => { enviados.add(`${l.it.id}|${l.off}`); await addDoc(collection(db, "avisosVacina"), { chave: `${l.it.id}|${l.off}`, petId: l.pet.id, vacina: l.it.vacina, prox: l.it.data, offset: l.off, por: usuario.nome, em: hoje(), ...extra }); };
+  v.onclick = async (e) => { const b = e.target.closest("[data-wa],[data-ok],[data-pula]"); if (!b) return; const l = lista[b.dataset.wa ?? b.dataset.ok ?? b.dataset.pula];
+    await marca(l, b.dataset.pula !== undefined ? { pulou: true } : {}); if (b.dataset.wa === undefined) render(); else setTimeout(render, 600); };
 }
 
 /* ---------- Pets, tutores e cartão ---------- */

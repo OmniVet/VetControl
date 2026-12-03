@@ -72,3 +72,51 @@ export function montarCronograma(proto, escolhas, inicio) {
 
 // Sessões repetidas (quimioterapia etc.): n sessões a cada "cada" dias
 export function sessoes(inicio, n, cada) { return Array.from({ length: Math.max(1, n) }, (_, k) => somaDias(inicio, k * Math.max(0, cada))); }
+
+// ---- Lembretes para o tutor (WhatsApp) ----
+// Dias em relação à data do compromisso: negativo = antes, 0 = no dia, positivo = depois (atraso).
+export const REGUAS = {
+  Vacina: [-15, -7, -3, 0, 7, 15, 30, 90],
+  "Medicação": [-2, 1, 2, 3], Exame: [-2, 1, 2, 3], "Notificação": [-2, 0, 1, 3],
+  Quimioterapia: [-1, 0, 1, 3],
+  "Exame pré-quimio": [-1, 0, 1], // data do item = 48 h antes da sessão; -1 = 72 h antes
+};
+export const reguaDe = (it) => REGUAS[it.categoria] || REGUAS[it.tipo || "Vacina"] || [-2, 0];
+const dif = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
+const br = (i) => (i ? i.split("-").reverse().join("/") : "");
+
+// Qual lembrete está pendente hoje para este item? (só o mais recente; ignora os já enviados e backlog muito antigo)
+export function lembreteDevido(it, hojeIso, enviados) {
+  if (it.status !== "Agendada") return null;
+  const d = dif(hojeIso, it.data), regua = [...reguaDe(it)].sort((a, b) => a - b);
+  if (d > regua[regua.length - 1] + 14) return null;
+  const cand = regua.filter((o) => o <= d).pop();
+  if (cand === undefined || enviados.has(`${it.id}|${cand}`)) return null;
+  return cand;
+}
+
+export function textoLembrete(it, pet, off, clinica) {
+  const nome = (pet.tutorNome || "").split(" ")[0], pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
+  const quando = off === -1 ? "amanhã" : `em ${-off} dias`;
+  let c;
+  if (it.categoria === "Exame pré-quimio") {
+    const ses = br(it.sessao || it.data);
+    c = off < 0 ? `🩸 Está na hora do exame pré-quimioterapia do(a) *${pn}*: hemograma e bioquímica devem ser coletados entre *${br(somaDias(it.data, -1))} e ${d}* (48 a 72 horas antes da sessão de ${ses}). Já conseguiu agendar a coleta?`
+      : off === 0 ? `🩸 Hoje é o último dia (48 h antes da sessão de ${ses}) para o hemograma e a bioquímica do(a) *${pn}*. Já foi feito? Pode nos enviar o resultado.`
+      : `🩸 O hemograma e a bioquímica do(a) *${pn}* ainda não foram registrados e a sessão de ${ses} depende deles. Podemos ajudar a agendar?`;
+  } else if (it.categoria === "Quimioterapia") {
+    c = off < 0 ? `💙 ${quando[0].toUpperCase() + quando.slice(1)} é a sessão de quimioterapia (*${v}*) do(a) *${pn}*, dia ${d}. Traga os resultados do hemograma e da bioquímica.`
+      : off === 0 ? `💙 Hoje é a sessão de quimioterapia (*${v}*) do(a) *${pn}*. Estamos esperando vocês!`
+      : `💙 A sessão (*${v}*) do(a) *${pn}* estava prevista para ${d} e ainda não foi realizada (${atraso} dia(s)). Vamos reagendar?`;
+  } else if (t === "Vacina") {
+    c = off < 0 ? `💉 A vacina *${v}* do(a) *${pn}* ${off === -1 ? "será amanhã" : `vence em ${-off} dias`} (${d}). Vamos agendar?`
+      : off === 0 ? `💉 Hoje é o dia da vacina *${v}* do(a) *${pn}*. Esperamos vocês!`
+      : `💉 A vacina *${v}* do(a) *${pn}* estava prevista para ${d} e está atrasada há ${atraso} dias. Vamos agendar? A proteção só vale com a vacina em dia.`;
+  } else {
+    const o = t === "Exame" ? "o exame" : t === "Medicação" ? "a medicação" : "o compromisso";
+    c = off < 0 ? `🔔 ${o[0].toUpperCase() + o.slice(1)} *${v}* do(a) *${pn}* está marcad${o === "o exame" || o === "o compromisso" ? "o" : "a"} para ${d} (${quando}).`
+      : off === 0 ? `🔔 Hoje: ${o} *${v}* do(a) *${pn}*.`
+      : `🔔 ${o[0].toUpperCase() + o.slice(1)} *${v}* do(a) *${pn}* estava previst${o === "a medicação" ? "a" : "o"} para ${d} e ainda não foi registrad${o === "a medicação" ? "a" : "o"} (${atraso} dia(s)). Precisa de ajuda?`;
+  }
+  return `Olá, ${nome}! Aqui é da ${clinica} 🐾\n${c}\nQualquer dúvida, é só responder esta mensagem.`;
+}

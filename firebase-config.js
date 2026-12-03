@@ -148,3 +148,10 @@ export const EMAIL_DOCUMENTOS = "vetplusespecialidades@gmail.com"; // documentos
 
 // Laboratórios aceitos para exames de PLANO DE SAÚDE (lançados um por um). Vazio = qualquer laboratório. Ex.: ["VETEX", "VETER"]
 export const LABS_PLANO = [];
+
+// Lista de quimioterápicos para a agenda do paciente (editável). "cada" = intervalo sugerido entre sessões, em dias.
+// São SUGESTÕES: confira com o oncologista de cada caso (dá para mudar na hora de lançar).
+export const QUIMIOTERAPICOS = [
+  { nome: "Doxorrubicina", cada: 21 }, { nome: "Carboplatina", cada: 21 }, { nome: "Vincristina", cada: 7 }, { nome: "Vimblastina", cada: 14 },
+  { nome: "Lomustina (CCNU)", cada: 21 }, { nome: "Ciclofosfamida", cada: 21 }, { nome: "Clorambucil", cada: 14 }, { nome: "L-asparaginase", cada: 7 }
+];
