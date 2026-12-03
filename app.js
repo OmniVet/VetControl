@@ -610,14 +610,17 @@ async function telaFicha(v) {
   <div class="tabs no-print">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
   <div class="ficha-cab"><h2>${esc(CLINICA.nome)} · Ficha de reposição — ${esc(nomeSala(salaAtual))}</h2><p>Data: ____/____/________ &nbsp;&nbsp; Responsável: ______________________________</p></div>
   <p class="muted small no-print">Quantidade <b>ideal</b> de cada item nesta sala. Digite na última coluna quanto você repôs e clique em <b>Registrar reposição</b>: sai do estoque central, entra na sala e aparece no relatório semanal. 🔒 Controlados não são lançados aqui (exigem o livro): use Estoque → Retirar p/ setor.${podeConfirmar() ? "" : " Seus lançamentos ficam <b>pendentes</b> até a estoquista confirmar."}</p>
-  <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Na sala agora</th><th>Falta</th><th>No estoque central</th><th>Qtd. reposta</th></tr></thead><tbody>
+  <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Na sala agora</th><th>Falta</th><th>No estoque central</th><th>Qtd. reposta</th><th class="no-print"></th></tr></thead><tbody>
   ${itens.map((it) => `<tr><td>${fotoTag(it.prod || {}).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 Controlado</span>` : ""}<div class="muted small">${esc(it.medida || "")}</div></td>
-    <td>${it.ideal}</td><td>${it.agora}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${it.prod ? it.central : "—"}</td>
-    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="7" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
+    <td>${it.ideal}</td><td><b>${it.agora}</b>${lotesHtml(it.lotes)}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
+    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td><td class="no-print">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Incluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
   </tbody></table></div>
   ${itens.length ? `<div class="barra no-print" style="margin-top:12px"><label>Quem fez a reposição<input id="fResp" value="${esc(usuario.nome)}"></label>
     <button class="btn" id="fPreencher">Preencher com o que falta</button><button class="btn primary" id="fSalvar">✅ Registrar reposição</button></div><p id="fRes" class="small"></p>` : ""}`;
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { salaAtual = b.dataset.s; render(); }));
+  v.insertAdjacentHTML("beforeend", `<div id="fHist" class="no-print"></div>`);
+  v.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => modalIncluirSala(itens.find((x) => x.id === b.dataset.inc))));
+  historicoReposicao();
   if (!itens.length) return;
   $("#fPreencher").onclick = () => v.querySelectorAll("input[data-id]:not(:disabled)").forEach((i) => { const n = Math.min(Number(i.dataset.falta), Number(i.dataset.central)); i.value = n > 0 ? n : ""; });
   $("#fSalvar").onclick = async () => {
@@ -640,6 +643,54 @@ async function telaFicha(v) {
 
 /* ================= RELATÓRIO SEMANAL DE REPOSIÇÃO (o que mais sai por semana) ================= */
 let semRef = null, semSala = "";
+// Últimas reposições da sala (alimenta o relatório semanal)
+async function historicoReposicao() {
+  const box = $("#fHist"); if (!box) return;
+  const s = await getDocs(query(collection(db, "movimentos"), where("local", "==", salaAtual), limit(300)));
+  const ms = s.docs.map((d) => d.data()).filter((m) => ["reposicao", "ajuste"].includes(m.tipo) && m.data?.toDate).sort((a, b) => b.data.toDate() - a.data.toDate()).slice(0, 15);
+  if ($("#fHist") !== box) return;
+  box.innerHTML = `<h3>Últimas reposições — ${esc(nomeSala(salaAtual))}</h3><div class="tabela-wrap"><table><thead><tr><th>Data</th><th>Item</th><th>Qtd.</th><th>Validade</th><th>Quem</th></tr></thead><tbody>${ms.map((m) => `<tr><td class="small">${m.data.toDate().toLocaleString("pt-BR")}</td><td>${esc(m.produtoNome)}${m.tipo === "ajuste" ? ' <span class="tag neutro">ajuste de contagem</span>' : ""}</td><td>${esc(m.qtd)}</td><td>${m.validade ? fmtData(m.validade) : "—"}</td><td>${esc(m.responsavel || m.usuarioNome || "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhuma ainda.</td></tr>`}</tbody></table></div><p class="muted small">O resumo por semana está em Relatórios → Relatório semanal de reposição.</p>`;
+}
+
+// ➕ Incluir numa linha da ficha: escolhe do estoque central qual lote (validade) e quanto vai para a sala; opcionalmente corrige a contagem
+function modalIncluirSala(it) {
+  if (it.controlado) return toast("Item controlado: use a Retirada do estoque (com receita/paciente).");
+  const central = (it.prod.lotesEstoque || []).filter((l) => Number(l.qtd) > 0).sort((a, b) => a.validade.localeCompare(b.validade));
+  abrirModal(`Incluir na sala — ${it.nome}`, `
+    <p class="small">Sala: <b>${esc(nomeSala(salaAtual))}</b> · Ideal: <b>${it.ideal}</b> · No sistema: <b>${it.agora}</b> ${lotesHtml(it.lotes)}</p>
+    <div class="duas"><label>Contei na sala agora (opcional)<input type="number" min="0" id="icConta" placeholder="${it.agora}"></label><label>Validade do que sobrou a mais (só se contou mais que o sistema)<input type="date" id="icValEx"></label></div>
+    <p class="small" id="icFalta"></p>
+    <h4 style="margin:6px 0">Do estoque central — escolha o lote (validade) e a quantidade</h4>
+    <table style="width:100%"><thead><tr><th>Validade</th><th>Disponível</th><th>Levar para a sala</th></tr></thead><tbody>${central.map((l) => `<tr><td class="${vencido(l.validade) ? "vencido" : ""}">${fmtData(l.validade)}${vencido(l.validade) ? " (vencido)" : ""}</td><td>${l.qtd}</td><td><input type="number" min="0" max="${l.qtd}" data-lote="${esc(l.validade)}" data-disp="${l.qtd}" ${vencido(l.validade) ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="3" class="muted">Sem estoque central deste item.</td></tr>`}</tbody></table>
+    <div class="barra"><button type="button" class="btn" id="icSug">Sugerir (vence primeiro)</button></div>
+    <label>Quem fez<input name="resp" required value="${esc(usuario.nome)}"></label>`,
+  async (f) => {
+    const escolhas = [...$("#modalCorpo").querySelectorAll("input[data-lote]")].map((i) => [i.dataset.lote, Number(i.value || 0)]).filter(([, q]) => q > 0);
+    const conta = $("#icConta").value === "" ? null : Number($("#icConta").value), valEx = $("#icValEx").value;
+    if (!escolhas.length && (conta === null || conta === it.agora)) throw new Error("Informe a quantidade de pelo menos um lote (ou corrija a contagem).");
+    let ajuste = 0;
+    await runTransaction(db, async (t) => {
+      const pref = doc(db, "produtos", it.prod.id), sref = doc(db, "salas", salaAtual, "itens", it.prod.id);
+      const pd = (await t.get(pref)).data(), sd = (await t.get(sref)).data() || {};
+      let cen = (pd.lotesEstoque || []).map((x) => ({ ...x })), sala = sd.lotes || [];
+      const atual = total(sala);
+      if (conta !== null && conta !== atual) { ajuste = conta - atual;
+        if (ajuste < 0) sala = retirarFEFO(sala, -ajuste).lotes; else { if (!valEx) throw new Error("Contou mais que o sistema: informe a validade do que sobrou a mais."); sala = addLote(sala, ajuste, valEx); } }
+      for (const [val, q] of escolhas) { const l = cen.find((x) => x.validade === val); if (!l || Number(l.qtd) < q) throw new Error(`Estoque insuficiente no lote ${fmtData(val)}.`); l.qtd = Number(l.qtd) - q; if (pd.tipo !== "consumo") sala = addLote(sala, q, val); }
+      t.update(pref, { lotesEstoque: cen.filter((x) => Number(x.qtd) > 0) });
+      if (pd.tipo !== "consumo") t.set(sref, { nome: pd.nome, medida: pd.medida, controlado: !!pd.controlado, lotes: sala, ideal: sd.ideal ?? 0, critico: sd.critico ?? 0, ultimaReposicao: { por: f.resp, em: hoje() } }, { merge: true });
+    });
+    if (ajuste) await log({ tipo: "ajuste", produtoId: it.prod.id, produtoNome: it.nome, qtd: ajuste, local: salaAtual, responsavel: f.resp, obs: "Contagem da ficha de reposição" });
+    for (const [val, q] of escolhas) await log({ tipo: it.prod.tipo === "consumo" ? "consumo" : "reposicao", produtoId: it.prod.id, produtoNome: it.nome, qtd: q, validade: val, local: salaAtual, responsavel: f.resp, obs: "Ficha de reposição (➕ Incluir)" });
+    toast("Incluído na sala.");
+  }, "Incluir na sala");
+  const ins = () => [...$("#modalCorpo").querySelectorAll("input[data-lote]:not(:disabled)")];
+  const faltaCalc = () => { const c = $("#icConta").value === "" ? it.agora : Number($("#icConta").value); const falta = Math.max(0, Number(it.ideal) - c); const lev = ins().reduce((s, i) => s + Number(i.value || 0), 0);
+    $("#icFalta").innerHTML = `Falta para o ideal: <b>${falta}</b> · Levando: <b>${lev}</b> · Ficará com <b>${c + lev}</b> na sala.`; return falta; };
+  $("#icSug").onclick = () => { let resta = faltaCalc(); ins().forEach((i) => { const q = Math.min(resta, Number(i.dataset.disp)); i.value = q > 0 ? q : ""; resta -= Math.max(0, q); }); faltaCalc(); };
+  $("#modalCorpo").oninput = faltaCalc; faltaCalc();
+}
+
 async function telaSemanal(v) {
   semRef ||= hoje();
   v.innerHTML = `<div class="card no-print" style="margin-bottom:14px"><h2 style="margin-top:0">Relatório semanal de reposição</h2>
