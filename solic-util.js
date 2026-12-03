@@ -18,21 +18,36 @@ export function lerCatalogo(texto) {
 
 export const prazoDe = (e, prest) => e.prazo || (prest ? "até 72h úteis" : "a confirmar");
 
-export const COR_TUBO = { roxo: ["Roxo (EDTA)", "#a78bd4"], vermelho: ["Vermelho (soro)", "#d4473b"], cinza: ["Cinza (fluoreto)", "#8d979b"], azul: ["Azul (citrato)", "#4f8fd6"], outro: ["Coletor universal / outro recipiente", "#c9a063"] };
+export const COR_TUBO = { roxo: ["Roxo (EDTA)", "#a78bd4"], vermelho: ["Vermelho (soro)", "#d4473b"], cinza: ["Cinza (fluoreto)", "#8d979b"], azul: ["Azul (citrato)", "#4f8fd6"], lamina: ["Lâmina", "#4aa3c7"], urina: ["Urina (frasco)", "#f08a24"], fezes: ["Fezes (coletor)", "#f08a24"], histo: ["Frasco com formol", "#8b6b4a"], outro: ["Coletor universal / outro recipiente", "#c9a063"] };
 const lista = (a) => (a.length <= 2 ? a.join(" e ") : a.slice(0, 2).join(", ") + " e outros");
-// Tubos por laboratório: laboratórios diferentes nunca dividem tubo. Vermelho = 1 a cada 10 análises de soro.
+// Recipientes que não são tubo: lâmina (citologia, raspado...), frasco de urina, coletor de fezes (os dois laranja), frasco com formol (histopatológico) e o resto (coletor universal).
+export const COR_DET = { lamina: ["Lâmina", "#4aa3c7"], urina: ["Urina (frasco)", "#f08a24"], fezes: ["Fezes (coletor)", "#f08a24"], histo: ["Frasco com formol (histopatológico)", "#8b6b4a"] };
+export function tipoOutro(nome) { const n = norm(nome);
+  if (/histopatolog/.test(n)) return "histo";
+  if (/citologia|raspado|acaros|ectoparasit|tricograma|bacterioscopia \(|leishmania - pesquisa|mielograma/.test(n) && !/citologia fecal|citologia de sedimento/.test(n)) return "lamina";
+  if (/citologia fecal/.test(n)) return "lamina";
+  if (/citologia de sedimento/.test(n)) return "lamina";
+  if (/urin|bacterioscopia de urina/.test(n) && !/calculo/.test(n)) return "urina";
+  if (/fezes|coproparasit|coprocultura|coprologic|seriado/.test(n)) return "fezes";
+  return "outro"; }
+// Quantas amostras o exame pede (ex.: "2 locais", "3 amostras", "Dexa 3 doses", "ACTH" = antes e depois).
+const nAmostras = (nome) => { const n = norm(nome), m = n.match(/\((\d+) (locais|amostras|lesoes|local|amostra)/) || n.match(/(\d+) doses/); if (m) return Number(m[1]); if (/dupla/.test(n)) return 2; return 0; };
+// Tubos por laboratório: laboratórios diferentes nunca dividem tubo. Vermelho = 1 a cada 10 análises de soro; exames de "tempo" (curva, ACTH, dexa) pedem um tubo por coleta.
 export function tubosPorLab(itens) {
   const L = {};
   for (const e of itens) { if (!e.tubos || !e.laboratorio) continue;
-    const l = (L[e.laboratorio] ||= { lab: e.laboratorio, roxo: 0, cinza: 0, azul: 0, outro: 0, soro: 0, n: { roxo: [], cinza: [], azul: [], outro: [] } });
+    const l = (L[e.laboratorio] ||= { lab: e.laboratorio, roxo: 0, cinza: 0, azul: 0, outro: 0, lamina: 0, urina: 0, fezes: 0, histo: 0, soro: 0, ponto: 0, pontoCinza: 0, n: { roxo: [], cinza: [], azul: [], outro: [], lamina: [], urina: [], fezes: [], histo: [] } });
+    const nome = norm(e.nome), na = nAmostras(e.nome);
     for (const c of ["roxo", "cinza", "azul"]) if (e.tubos[c]) { l[c] = 1; l.n[c].push(e.nome); }
-    if (e.tubos.outro) { l.outro += Number(e.tubos.outro); l.n.outro.push(e.nome); }
-    l.soro += Number(e.analitos) || (e.tubos.vermelho ? 1 : 0); }
-  const out = Object.values(L).map((l) => { l.vermelho = l.soro ? Math.ceil(l.soro / 10) : 0; const p = [];
-    if (l.vermelho) p.push(`${l.vermelho} vermelho${l.vermelho > 1 ? "s" : ""} por ${l.soro} análise${l.soro > 1 ? "s" : ""} de soro`);
-    if (l.roxo) p.push(`1 roxo para ${lista(l.n.roxo)}`); if (l.cinza) p.push(`1 cinza para ${lista(l.n.cinza)}`); if (l.azul) p.push(`1 azul para ${lista(l.n.azul)}`);
-    if (l.outro) p.push(`${l.outro} outro${l.outro > 1 ? "s" : ""} recipiente${l.outro > 1 ? "s" : ""} para ${lista(l.n.outro)}`);
+    if (/curva glicemica/.test(nome) && na > 1) { l.pontoCinza = Math.max(l.pontoCinza, na); l.n.cinza.push(e.nome); }
+    if (e.tubos.outro) { const k = tipoOutro(e.nome), q = (k === "lamina" || k === "histo" || k === "fezes") ? Math.max(1, na) : Number(e.tubos.outro); l[k] += q; l.n[k].push(e.nome); }
+    if (!(/curva glicemica/.test(nome) && na > 1)) l.soro += Number(e.analitos) || (e.tubos.vermelho ? 1 : 0); // a curva glicêmica usa tubos cinza, não soro
+    if (/acth|dexa/.test(nome) && e.tubos.vermelho) { l.ponto = Math.max(l.ponto, /dexa/.test(nome) ? Math.max(2, na) : 2); l.n.vermelho = (l.n.vermelho || []).concat(e.nome); } }
+  const out = Object.values(L).map((l) => { l.vermelho = l.soro ? Math.max(Math.ceil(l.soro / 10), l.ponto) : 0; if (l.pontoCinza) l.cinza = Math.max(l.cinza, l.pontoCinza); const p = [];
+    if (l.vermelho) p.push(`${l.vermelho} vermelho${l.vermelho > 1 ? "s" : ""} (${l.soro} análise${l.soro > 1 ? "s" : ""} de soro, 1 tubo a cada 10${l.ponto > 1 ? "; ACTH/dexametasona: um tubo por coleta" : ""})`);
+    if (l.roxo) p.push(`1 roxo para ${lista(l.n.roxo)}`); if (l.cinza) p.push(`${l.cinza} cinza${l.cinza > 1 ? "s" : ""} para ${lista(l.n.cinza)}`); if (l.azul) p.push(`1 azul para ${lista(l.n.azul)}`);
+    for (const k of ["lamina", "urina", "fezes", "histo", "outro"]) if (l[k]) p.push(`${l[k]} ${k === "lamina" ? "lâmina" + (l[k] > 1 ? "s" : "") : k === "urina" ? "frasco" + (l[k] > 1 ? "s" : "") + " de urina" : k === "fezes" ? "coletor" + (l[k] > 1 ? "es" : "") + " de fezes" : k === "histo" ? "frasco" + (l[k] > 1 ? "s" : "") + " com formol" : "coletor" + (l[k] > 1 ? "es" : "") + " universal"} para ${lista(l.n[k])}`);
     l.comentario = p.join("; "); return l; });
-  const total = { roxo: 0, vermelho: 0, cinza: 0, azul: 0, outro: 0 }; out.forEach((l) => Object.keys(total).forEach((c) => (total[c] += l[c])));
+  const total = { roxo: 0, vermelho: 0, cinza: 0, azul: 0, lamina: 0, urina: 0, fezes: 0, histo: 0, outro: 0 }; out.forEach((l) => Object.keys(total).forEach((c) => (total[c] += l[c])));
   return { labs: out, total };
 }

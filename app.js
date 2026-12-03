@@ -4,7 +4,8 @@ import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateD
 import { cartaoHtml, CARTAO_CSS, rotulo } from "./cartao.js";
 import { MODELOS_LAUDO, CATEGORIAS_LAUDO } from "./modelos-laudo.js";
 import { iniciarTime } from "./time.js";
-import { slugId, lerCatalogo, prazoDe, tubosPorLab, COR_TUBO } from "./solic-util.js";
+import { CATALOGO_BASE } from "./catalogo-base.js";
+import { slugId, lerCatalogo, prazoDe, tubosPorLab, tipoOutro, COR_TUBO } from "./solic-util.js";
 import { iniciarEntrevista } from "./entrevista.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
 import { GRUPOS_MERCADO } from "./equivalencias-mercado.js";
@@ -1228,9 +1229,18 @@ async function telaExames(v) {
 }
 
 let catalogoCache = null;
-async function carregarCatalogo(forcar) { if (!catalogoCache || forcar) catalogoCache = (await getDocs(query(collection(db, "catalogoExames"), orderBy("nome")))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.ativo !== false); return catalogoCache; }
+async function carregarCatalogo(forcar) {
+  if (!catalogoCache || forcar) {
+    const todos = (await getDocs(query(collection(db, "catalogoExames"), orderBy("nome")))).docs.map((d) => ({ id: d.id, ...d.data() })), ids = new Set(todos.map((c) => c.id));
+    catalogoCache = todos.filter((c) => c.ativo !== false);
+    // Rede de segurança: exames da cópia do catálogo que ainda não estão no Firestore (ex.: importação não feita) entram só para pesquisa.
+    try { lerCatalogo(JSON.stringify(CATALOGO_BASE)).forEach((n) => { const { custo, ...pub } = n, id = slugId(n.nome, n.laboratorio); if (!ids.has(id)) catalogoCache.push({ id, ...pub }); }); } catch (e) { console.error("catálogo base", e); }
+  }
+  return catalogoCache;
+}
 const ehPA = (e) => /press[aã]o arterial/i.test(e.nome || "");
 const paPelaClinica = (e, profs) => ehPA(e) && (/vet ?plus/i.test(e.realizadoPor || "") || profs.some((p) => p.nome === e.realizadoPor && p.tipo !== "Volante / prestador"));
+const bolinhasTubo = (c) => { const tb = c?.tubos || c?.variantes?.[0]?.tubos; if (!tb) return ""; const ks = ["roxo", "vermelho", "cinza", "azul"].filter((k) => tb[k]); if (tb.outro) ks.push(tipoOutro(c.nome)); return ks.map((k) => `<span class="tubo-bol" title="${esc(COR_TUBO[k][0])}" style="background:${COR_TUBO[k][1]};width:14px;height:14px"></span>`).join(" "); };
 const valorLinha = (e) => (e.pagamento === "Convênio" || !e.valor ? null : Number(e.valor)); // plano de saúde: nunca mostra preço
 
 async function modalExame(x = {}, profs = [], cfg = {}) {
@@ -1266,13 +1276,14 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     <label>📅 Data e hora da coleta<input type="datetime-local" name="dataColeta" id="dtColeta" required value="${esc(x.dataColeta || agoraLocal())}"></label>
     <h3 style="margin:12px 0 4px">2. Exames da requisição</h3>
     <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button></div>
-    <div id="boxAdd" class="hidden">
-    <label id="lblBusca">Buscar na lista (ex.: <i>albumina</i>, <i>colesterol veter</i>)<input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
-    <div id="multiArea"><label>✍ Ou digite <b>vários exames de uma vez</b>, separados por vírgula<textarea id="multi" rows="2" placeholder="creatinina, albumina, fosfatase alcalina, triglicerídeos"></textarea></label>
-    <div class="barra"><button type="button" class="btn" id="multiBtn">🔎 Procurar esses exames</button></div><div id="multiBox"></div></div>
-    <div id="resCat" class="res-cat" style="max-height:300px"></div></div>
+    <div id="boxAdd" class="hidden pane-s">
+    <h3 class="pn-h"><span class="step">1</span> Pesquisar no catálogo</h3><p class="pn-nota">Digite o nome do exame, perfil ou painel (ex.: albumina, alt, perfil renal). Para ver só um laboratório, escreva o nome dele junto (ex.: albumina veter). <b>O que aparece aqui ainda não está na requisição.</b> Toque no exame para incluir.</p>
+    <label id="lblBusca"><span>Pesquisar</span><input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
+    <div id="resCat" class="res-cat" style="max-height:300px"></div>
+    <div id="multiArea"><label><span>✍ Ou digite <b>vários exames de uma vez</b>, separados por vírgula</span><textarea id="multi" rows="2" placeholder="creatinina, albumina, fosfatase alcalina, triglicerídeos"></textarea></label>
+    <div class="barra"><button type="button" class="btn" id="multiBtn">🔎 Procurar esses exames</button></div><div id="multiBox"></div></div></div>
     <div id="pendBox" class="card hidden" style="padding:10px;border:2px solid #2f6fd0"></div>
-    <div id="itensEx"></div><div id="rodapeEx"></div>
+    <div class="pane-r"><h3 class="pn-h"><span class="step">2</span> Incluídos nesta requisição <span class="cnt" id="cntInc">0</span></h3><div id="itensEx"></div></div><div id="rodapeEx"></div>
     <label>Suspeita clínica / observações<textarea name="obs" rows="2">${esc(x.obs)}</textarea></label>`,
   async (f) => {
     lerItens();
@@ -1308,8 +1319,9 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   function desenhar() {
     const labsSel = [...new Set([...LABORATORIOS, ...cat.map((c) => c.laboratorio).filter(Boolean), "VETPLUS"].map((l) => (/vet ?plus/i.test(l) ? "VETPLUS" : l)))].sort();
     const dest = (e) => isPrest(e) ? `Descrição <input class="id" value="${esc(e.regiao || "")}" placeholder="ex.: crânio e tórax (como o médico pediu)"><br>Realizado por <select class="ir"><option value="">— escolha —</option>${[...new Set([...nomesProf, e.realizadoPor].filter(Boolean))].map((n) => `<option ${n === e.realizadoPor ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><br>Laudo <select class="il">${`<option value="">—</option>` + profs.map((p) => `<option ${p.nome === e.laudoPor ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>` : `<select class="ilab">${labsSel.map((l) => `<option ${l === e.laboratorio ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    $("#cntInc").textContent = itens.length;
     $("#itensEx").innerHTML = itens.length ? `<datalist id="dlProf">${nomesProf.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><table><thead><tr><th>Exame</th><th>Laboratório / realizado por</th><th>Pagamento</th><th>Valor</th><th>Realização</th><th></th></tr></thead><tbody>${itens.map((e, k) => `<tr data-k="${k}">
-      <td><b>${esc(e.nome)}</b>${e.composicao?.length ? `<div class="muted small">Inclui: ${e.composicao.map(esc).join(", ")}</div>` : ""}<div class="small muted">⏱ Liberação: ${esc(prazoDe(e, isPrest(e)))}</div></td>
+      <td><b>${esc(e.nome)}</b> ${bolinhasTubo(e)}${e.composicao?.length ? `<div class="muted small">Inclui: ${e.composicao.map(esc).join(", ")}</div>` : ""}<div class="small muted">⏱ Liberação: ${esc(prazoDe(e, isPrest(e)))}</div></td>
       <td class="small">${dest(e)}</td>
       <td><select class="ip">${opts(["Particular", "Convênio"], e.pagamento || "Particular")}</select> <select class="ic ${e.pagamento === "Convênio" ? "" : "hidden"}">${opts(CONVENIOS, e.convenio)}</select></td>
       <td>${valorLinha(e) != null ? brl(valorLinha(e)) : e.pagamento === "Convênio" ? `<span class="muted small">plano</span>` : "—"}</td>
@@ -1328,13 +1340,14 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   function rodape() {
     const part = itens.filter((e) => valorLinha(e) != null), soma = part.reduce((s, e) => s + valorLinha(e), 0), tb = tubosPorLab(itens);
     $("#rodapeEx").innerHTML = (part.length ? `<p style="text-align:right"><b>Total particular: ${brl(soma)}</b> <span class="muted small">(exames por plano não entram)</span></p>` : "") +
-      (tb.labs.length ? `<div class="card tubos"><b>🧪 Tubos por laboratório</b> <span class="muted small">(laboratórios diferentes não dividem tubo)</span>${tb.labs.map((l) => `<div><span class="tag neutro">${esc(l.lab)}</span> ${esc(l.comentario || "sem tubo definido")}</div>`).join("")}
-        <div style="margin-top:6px"><b>Total:</b> ${Object.entries(tb.total).filter(([, n]) => n).map(([c, n]) => `<span class="tubo-bol" style="background:${COR_TUBO[c][1]}"></span> ${n} ${COR_TUBO[c][0]}`).join(" &nbsp; ") || "—"}</div></div>` : "");
+      (tb.labs.length ? `<div class="card tubos"><h3 class="pn-h" style="margin-top:0">🧪 Tubos e recipientes por laboratório</h3><p class="pn-nota">Laboratórios diferentes não dividem tubo. Vermelho = 1 tubo a cada 10 análises de soro.</p>
+        <div class="tubos-grade">${tb.labs.map((l) => `<div class="labbox"><h4>${esc(l.lab)}</h4>${["roxo", "vermelho", "cinza", "azul", "lamina", "urina", "fezes", "histo", "outro"].filter((k) => l[k]).map((k) => `<div class="tl"><span class="dot" style="background:${COR_TUBO[k][1]}"></span>${COR_TUBO[k][0]}<b>${l[k]}</b></div>`).join("") || `<div class="muted">sem coleta</div>`}<p class="pn-nota" style="margin:8px 0 0">${esc(l.comentario || "")}</p></div>`).join("")}</div>
+        <div class="tot">${Object.entries(tb.total).filter(([, n]) => n).map(([c, n]) => `<span class="tg"><span class="dot" style="background:${COR_TUBO[c][1]}"></span>${COR_TUBO[c][0].split(" (")[0]}: ${n}</span>`).join("") || "—"}</div></div>` : "");
   }
   function buscar() {
     const q = norm($("#addCat").value).split(/\s+/).filter(Boolean), nl = (c) => norm(`${c.nome} ${c.laboratorio || ""} ${c.categoria || ""} ${(c.profs || []).map((p) => p.p).join(" ")} ${(c.variantes || []).map((v) => v.laboratorio).join(" ")} ${(c.composicao || []).join(" ")}`);
     const r = lista.filter((c) => modoAdd && isPrest(c) === (modoAdd === "Imagem") && (() => { const t = nl(c); return q.every((w) => t.includes(w)); })());
-    $("#resCat").innerHTML = r.map((c) => `<button type="button" class="res-item" data-id="${esc(c.id)}"><b>${esc(c.nome)}</b> ${c.variantes ? c.variantes.map((v) => `<span class="tag neutro">${esc(v.laboratorio)}</span>`).join(" ") : `<span class="tag neutro">${esc(isPrest(c) ? "Imagem" : c.laboratorio)}</span>`} <span class="muted small">${c.profs?.length ? esc(c.profs.map((p) => p.p).join(", ")) + " · " : ""}${esc(c.tipo && c.tipo !== "individual" ? c.tipo + " · " : "")}${c.profs?.length ? "" : "⏱ " + esc(prazoDe(c, isPrest(c)))}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}${!c.variantes && (c.composicao || []).length ? `<div class="small" style="margin-top:3px"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div>` : ""}</button>`).join("") || `<p class="muted small">Nada encontrado na lista.</p>`;
+    $("#resCat").innerHTML = r.map((c) => `<button type="button" class="res-item" data-id="${esc(c.id)}"><span class="res-nome">${esc(c.nome)}</span> ${bolinhasTubo(c)} ${c.variantes ? c.variantes.map((v) => `<span class="tag neutro">${esc(v.laboratorio)}</span>`).join(" ") : `<span class="tag neutro">${esc(isPrest(c) ? "Imagem" : c.laboratorio)}</span>`} <span class="muted small">${c.profs?.length ? esc(c.profs.map((p) => p.p).join(", ")) + " · " : ""}${esc(c.tipo && c.tipo !== "individual" ? c.tipo + " · " : "")}${c.profs?.length ? "" : "⏱ " + esc(prazoDe(c, isPrest(c)))}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}${!c.variantes && (c.composicao || []).length ? `<div class="small" style="margin-top:3px"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div>` : ""}</button>`).join("") || `<p class="muted small">Nada encontrado na lista.</p>`;
   }
   $("#addCat").oninput = buscar;
   $("#resCat").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; const c = lista.find((c) => c.id === b.dataset.id); if (c) abrirPend(c); };
@@ -2851,7 +2864,7 @@ async function telaBuscaExames(v) {
         <div class="barra" style="justify-content:space-between;margin-bottom:6px"><div class="be-tot">${rs(x.cost)}</div><div class="barra" style="margin:0"><span class="tag neutro">${tipo(its)}</span><span class="tag neutro">${nl} ${nl === 1 ? "laboratório" : "laboratórios"}</span>${k ? `<span class="tag neutro">+${rs(x.cost - base)} que o 1º</span>` : `<span class="tag ok">Mais barato</span>`}</div></div>
         ${its.map((i) => `<div class="be-it"><span>${i[3] === "Perfis/Painéis" ? "<b>Perfil/painel</b> " : ""}${esc(i[0])} <span class="tag neutro">${esc(i[1])}</span> <span class="muted small">${esc(prazoDe(i[6]))}</span>${i[3] === "Perfis/Painéis" ? `<div class="muted small">${i[4].map((c) => esc(LB[c] || c)).join(", ")}</div>` : ""}</span><b>${rs(i[2])}</b></div>`).join("")}
         ${extra.length ? `<p class="muted small" style="margin:8px 0 0">Exames extras incluídos sem pedir: ${extra.map((c) => esc(LB[c])).join(", ")}.</p>` : ""}
-        <div class="be-tubes">${tb.labs.map((l) => `<div class="be-labbox"><b>${esc(l.lab)}</b>${["roxo", "vermelho", "cinza", "azul", "outro"].filter((t) => l[t]).map((t) => `<div class="be-tl"><span class="be-dot" style="background:${COR_TUBO[t][1]}"></span>${COR_TUBO[t][0]}<b>${l[t]}</b></div>`).join("")}<p class="muted small" style="margin:4px 0 0">${esc(l.comentario)}</p></div>`).join("")}</div>
+        <div class="be-tubes">${tb.labs.map((l) => `<div class="be-labbox"><b>${esc(l.lab)}</b>${["roxo", "vermelho", "cinza", "azul", "lamina", "urina", "fezes", "histo", "outro"].filter((t) => l[t]).map((t) => `<div class="be-tl"><span class="be-dot" style="background:${COR_TUBO[t][1]}"></span>${COR_TUBO[t][0]}<b>${l[t]}</b></div>`).join("")}<p class="muted small" style="margin:4px 0 0">${esc(l.comentario)}</p></div>`).join("")}</div>
         <div class="barra" style="margin:10px 0 0"><button class="btn primary" data-usar="${k}">➡ Usar na requisição</button><button class="btn" data-copy="${k}">Copiar lista</button></div></div></div>`;
     }).join("") + `<p class="muted small">Valores = valor cobrado pela Vet Plus. Perfis são comparados pelos exames que os compõem, mesmo com nomes diferentes entre laboratórios.</p>`;
   };
