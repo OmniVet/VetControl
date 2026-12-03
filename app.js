@@ -43,7 +43,7 @@ const isMaster = () => usuario?.role === "master";
 const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role);
 const podeGerente = () => isMaster() || usuario?.cargo === "gerente";
 const fotoSrc = (p) => p.foto || p.fotoUrl || "";
-const fotoTag = (p) => fotoSrc(p) ? `<img class="foto" src="${esc(fotoSrc(p))}" loading="lazy" onerror="this.replaceWith(document.createElement('div'));">` : `<div class="foto"></div>`;
+const fotoTag = (p) => fotoSrc(p) ? `<img class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para trocar a foto"` : ""} src="${esc(fotoSrc(p))}" loading="lazy" onerror="this.replaceWith(document.createElement('div'));">` : `<div class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para escolher uma foto"` : ""}></div>`;
 const googleImg = (q) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden"); setTimeout(() => t.classList.add("hidden"), 3000); }
@@ -427,7 +427,7 @@ async function telaSalas(v) {
   itens.forEach((it) => { const p = produtos.find((x) => x.id === it.id); it.prod = p || {}; it.controlado = !!(p?.controlado ?? it.controlado); });
   v.innerHTML = `
   <div class="barra"><h2>Salas e setores</h2>${ultCont ? `<span class="muted small">Última contagem: ${fmtTs(ultCont.em)} por ${esc(ultCont.por)}</span>` : `<span class="muted small">Nenhuma contagem ainda</span>`}
-    <button class="btn primary" id="btnContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="btnAddItem">+ Item que este setor deve ter</button>` : ""}</div>
+    <button class="btn primary" id="btnContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="btnAddItem">+ Item que este setor deve ter</button><button class="btn" id="btnLista">📝 Lista rápida (ditar itens)</button>` : ""}</div>
   <p class="muted small">Contagem própria deste setor. Cada setor tem sua lista de itens com quantidade ideal e alerta crítico.</p>
   ${regrasContagemHtml(salaAtual)}
   <div class="tabs">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
@@ -442,11 +442,56 @@ async function telaSalas(v) {
   </tbody></table></div>`;
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { salaAtual = b.dataset.s; render(); }));
   $("#btnAddItem") && ($("#btnAddItem").onclick = async () => { await carregarProdutos(); modalConfigSala(null); });
+  $("#btnLista") && ($("#btnLista").onclick = modalListaRapida);
   $("#btnContar").onclick = () => { modalContagem(itens); $("#modal .modal-card").style.width = "min(760px,100%)"; };
   v.querySelector("tbody").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return; const it = itens.find((x) => x.id === b.dataset.id);
     ({ consumo: modalConsumoSala, vencidos: vencidosSalaLimbo, config: modalConfigSala })[b.dataset.a](it);
   };
+}
+
+// Foto fixa do produto: clicar na imagem (estoque, salas, ficha) abre a escolha. A foto fica gravada no produto.
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-pid]"); if (!el || !podeConfirmar?.() || el.closest("#modal")) return; const p = produtos.find((x) => x.id === el.dataset.pid); if (p) modalFotoProduto(p); });
+function modalFotoProduto(p) {
+  abrirModal(`Foto — ${p.nome}`, `<div style="text-align:center;margin-bottom:8px">${fotoSrc(p) ? `<img src="${esc(fotoSrc(p))}" style="max-width:160px;max-height:160px;border-radius:8px">` : `<span class="muted">Sem foto ainda.</span>`}</div>
+    <label>Escolher arquivo ou tirar foto<input type="file" name="arq" accept="image/*" capture="environment"></label>
+    <label>…ou colar o link de uma imagem <a href="#" id="fpBusca" class="small">🔎 Procurar no Google</a><input name="url" placeholder="https://…"></label>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="tirar"> Remover a foto atual</label>
+    <p class="muted small">A foto escolhida fica fixa neste produto (aparece no estoque, nas salas e nas fichas).</p>`,
+  async (f, form) => { const arq = form.arq.files[0];
+    if (f.tirar) await updateDoc(doc(db, "produtos", p.id), { foto: "", fotoUrl: "", fotoAuto: false });
+    else if (arq) await updateDoc(doc(db, "produtos", p.id), { foto: await comprimirFoto(arq), fotoUrl: "", fotoAuto: false });
+    else if (f.url.trim()) await updateDoc(doc(db, "produtos", p.id), { foto: "", fotoUrl: f.url.trim(), fotoAuto: false });
+    else throw new Error("Escolha um arquivo, cole um link ou marque “Remover”.");
+    await carregarProdutos(true); toast("Foto salva."); }, "Salvar foto");
+  $("#fpBusca").onclick = (e) => { e.preventDefault(); window.open(googleImg(p.nome + " " + (p.marca || "")), "_blank"); };
+}
+
+// Lista rápida: dita um item por linha ("Dexametasona; 10; 3") e o sistema liga ao produto do estoque e coloca na sala
+function modalListaRapida() {
+  abrirModal(`Lista rápida — ${nomeSala(salaAtual)}`, `
+    <p class="small">Um item por linha: <b>nome; quantidade ideal; alerta crítico</b> (o crítico é opcional — se faltar, uso cerca de 30% do ideal). Exemplo:<br><code>Seringa 3 mL; 60; 20</code><br><code>Dexametasona; 10</code></p>
+    <textarea name="lista" rows="10" required placeholder="Seringa 3 mL; 60; 20&#10;Dexametasona; 10"></textarea>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="criar"> Se o produto não existir no estoque, cadastrar como produto novo (sem quantidade)</label>`,
+  async (f) => {
+    await carregarProdutos(true);
+    const cand = produtos.filter((p) => p.tipo !== "consumo"); let ok = 0; const nao = [], amb = [];
+    for (const linha of f.lista.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      const [nomeTxt, idealTxt, critTxt] = linha.split(/[;\t]/).map((x) => x.trim()); const ideal = Number(String(idealTxt || "").replace(",", ".")); if (!nomeTxt || !(ideal >= 0) || idealTxt === undefined) { nao.push(linha + " (faltou a quantidade)"); continue; }
+      const n = norm(nomeTxt); let ach = cand.filter((p) => norm(p.nome) === n);
+      if (!ach.length) ach = cand.filter((p) => norm(p.nome).includes(n) || n.includes(norm(p.nome)));
+      if (ach.length > 1) { amb.push(`${nomeTxt}: ${ach.slice(0, 4).map((p) => p.nome).join(" | ")}`); continue; }
+      let p = ach[0];
+      if (!p) { if (!f.criar) { nao.push(nomeTxt); continue; }
+        const dados = { nome: nomeTxt, categoria: DISTRIBUIDORAS[0], medida: MEDIDAS[0], marca: "", tipo: "estoque", ideal: 0, minimo: 0, fotoUrl: "", controlado: false, naoComprar: false, lotesEstoque: [], lotesLimbo: [], atualizadoEm: serverTimestamp(), criadoEm: serverTimestamp() };
+        p = { id: (await addDoc(collection(db, "produtos"), dados)).id, ...dados }; }
+      const crit = critTxt !== undefined && critTxt !== "" ? Number(critTxt) : Math.max(ideal ? 1 : 0, Math.round(ideal * 0.3));
+      await setDoc(doc(db, "salas", salaAtual, "itens", p.id), { ideal, critico: crit, nome: p.nome, medida: p.medida, ...((await getDoc(doc(db, "salas", salaAtual, "itens", p.id))).exists() ? {} : { lotes: [] }) }, { merge: true }); ok++;
+    }
+    await carregarProdutos(true);
+    toast(`${ok} item(ns) na ficha de ${nomeSala(salaAtual)}.`);
+    if (nao.length || amb.length) alert(`${nao.length ? "Não encontrei no estoque (marque “cadastrar como novo” para criar):\n• " + nao.join("\n• ") + "\n\n" : ""}${amb.length ? "Mais de um produto parecido — escreva o nome completo:\n• " + amb.join("\n• ") : ""}`);
+  }, "Adicionar à ficha");
 }
 
 function modalConfigSala(it) {
@@ -606,14 +651,14 @@ async function telaFicha(v) {
   itens.forEach((it) => { it.prod = produtos.find((x) => x.id === it.id); it.controlado = !!(it.prod?.controlado ?? it.controlado);
     it.agora = total(it.lotes); it.falta = Math.max(0, Number(it.ideal) - it.agora); it.central = it.prod ? total(it.prod.lotesEstoque) : 0; });
   v.innerHTML = `
-  <div class="barra no-print"><h2>Ficha de reposição</h2><button class="btn" onclick="print()">🖨 Imprimir ficha</button></div>
+  <div class="barra no-print"><h2>Ficha de reposição</h2><button class="btn" onclick="print()">🖨 Imprimir ficha</button>${podeConfirmar() ? `<button class="btn" id="fAdd">+ Adicionar item</button><button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button>` : ""}</div>
   <div class="tabs no-print">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
   <div class="ficha-cab"><h2>${esc(CLINICA.nome)} · Ficha de reposição — ${esc(nomeSala(salaAtual))}</h2><p>Data: ____/____/________ &nbsp;&nbsp; Responsável: ______________________________</p></div>
   <p class="muted small no-print">Quantidade <b>ideal</b> de cada item nesta sala. Digite na última coluna quanto você repôs e clique em <b>Registrar reposição</b>: sai do estoque central, entra na sala e aparece no relatório semanal. 🔒 Controlados não são lançados aqui (exigem o livro): use Estoque → Retirar p/ setor.${podeConfirmar() ? "" : " Seus lançamentos ficam <b>pendentes</b> até a estoquista confirmar."}</p>
   <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Na sala agora</th><th>Falta</th><th>No estoque central</th><th>Qtd. reposta</th><th class="no-print"></th></tr></thead><tbody>
   ${itens.map((it) => `<tr><td>${fotoTag(it.prod || {}).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 Controlado</span>` : ""}<div class="muted small">${esc(it.medida || "")}</div></td>
     <td>${it.ideal}</td><td><b>${it.agora}</b>${lotesHtml(it.lotes)}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
-    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td><td class="no-print">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Incluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
+    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td><td class="no-print">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Incluir</button>` : ""}${podeConfirmar() ? ` <button class="btn small" data-edi="${it.id}" title="Mudar quantidade ideal / crítico">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
   </tbody></table></div>
   ${itens.length ? `<div class="barra no-print" style="margin-top:12px"><label>Quem fez a reposição<input id="fResp" value="${esc(usuario.nome)}"></label>
     <button class="btn" id="fPreencher">Preencher com o que falta</button><button class="btn primary" id="fSalvar">✅ Registrar reposição</button></div><p id="fRes" class="small"></p>` : ""}`;
@@ -621,6 +666,9 @@ async function telaFicha(v) {
   v.insertAdjacentHTML("beforeend", `<div id="fHist" class="no-print"></div>`);
   v.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => modalIncluirSala(itens.find((x) => x.id === b.dataset.inc))));
   historicoReposicao();
+  $("#fAdd") && ($("#fAdd").onclick = () => modalConfigSala(null)); $("#fLista") && ($("#fLista").onclick = modalListaRapida);
+  v.querySelectorAll("[data-edi]").forEach((b) => (b.onclick = () => modalConfigSala(itens.find((x) => x.id === b.dataset.edi))));
+  v.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = async () => { const it = itens.find((x) => x.id === b.dataset.tira); if (!confirm(`Tirar “${it.nome}” da ficha de ${nomeSala(salaAtual)}? (a quantidade que está na sala continua guardada)`)) return; await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { ideal: 0 }, { merge: true }); render(); }));
   if (!itens.length) return;
   $("#fPreencher").onclick = () => v.querySelectorAll("input[data-id]:not(:disabled)").forEach((i) => { const n = Math.min(Number(i.dataset.falta), Number(i.dataset.central)); i.value = n > 0 ? n : ""; });
   $("#fSalvar").onclick = async () => {
