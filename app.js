@@ -186,7 +186,7 @@ const SETORES = [
   { id: "compras", mod: "estoque", n: "4", titulo: "Solicitação de compras", icone: "🛒", abas: [["solicitacoes", "Pedir algo ao estoquista"]] },
   { id: "repasse", mod: "estoque", n: "", titulo: "Repasse ou venda", icone: "🤝", abas: [["repasses", "Empréstimos e vendas (pessoa ou empresa)"]] },
   { id: "relatorios", mod: "geral", n: "5", titulo: "Relatórios gerais", icone: "📈", gestao: true, abas: [["relatorios", "Gerador de relatórios"]] },
-  { id: "estoque", mod: "estoque", n: "9", titulo: "Estoque", icone: "📦", abas: [["produtos", "9.1 Estoque geral"], ["limbo", "9.2 Limbo"], ["pedido", "9.3 Detalhes de pedido"], ["pendencias", "Pendências"], ["nfe", "Receber nota (XML)"], ["alertas", "Alertas"], ["equivalentes", "Medicamentos equivalentes"], ["cotacao", "Cotação"]] },
+  { id: "estoque", mod: "estoque", n: "9", titulo: "Estoque", icone: "📦", abas: [["produtos", "9.1 Estoque geral"], ["validades", "Validades (vencendo / vencidos)"], ["limbo", "9.2 Limbo"], ["pedido", "9.3 Detalhes de pedido"], ["pendencias", "Pendências"], ["nfe", "Receber nota (XML)"], ["alertas", "Alertas"], ["equivalentes", "Medicamentos equivalentes"], ["cotacao", "Cotação"]] },
   { id: "reposicao", mod: "estoque", n: "", titulo: "Reposição por setor", icone: "🏥", abas: [["salas", "Salas, geladeiras e setores"], ["ficha", "Ficha de reposição"], ["semanal", "Relatório semanal de reposição"]] },
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
@@ -217,7 +217,7 @@ async function render() {
     <div class="setor-abas">${sec.abas.map(([r, n]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}">${n}</a>`).join("")}</div>` : "";
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
-  const telas = { "nova-solicitacao": telaNovaSolicitacao, "exames-executar": (v) => telaExames(v, "executar"), "exames-andamento": (v) => telaExames(v, "andamento"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
+  const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaExames(v, "executar"), "exames-andamento": (v) => telaExames(v, "andamento"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
     ...TIME, ...ENTREVISTA, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
@@ -340,9 +340,10 @@ function modalBaixa(p) {
   abrirModal(`Retirar do estoque para setor — ${p.nome}`, `
     <p class="muted small">Disponível: <b>${total(p.lotesEstoque)}</b> ${lotesHtml(p.lotesEstoque)}<br>Sai primeiro o lote que vence antes.
     ${p.tipo === "consumo" ? "<br><b>Produto de setor:</b> será lançado como CONSUMIDO na sala." : ""}</p>
-    <div class="duas"><label>Sala / armário<select name="sala">${opts(SALAS)}</select></label>
+    <label>O que aconteceu com o item?<select name="destino" id="bxDest"><option value="setor">Repor em um setor / sala</option><option value="consumido">Consumido</option><option value="limbo">Enviar ao limbo (vencido / separado)</option><option value="descartado">Descartado</option></select></label>
+    <div class="duas"><label id="bxSalaL">Sala / armário<select name="sala">${opts(SALAS)}</select></label>
     <label>Quantidade<input type="number" min="1" name="qtd" required></label></div>
-    <label>Quem fez a reposição<input name="responsavel" required value="${esc(usuario.nome)}"></label>
+    <label>Quem fez<input name="responsavel" required value="${esc(usuario.nome)}"></label>
     ${p.controlado ? `<div class="aviso-ctrl">🔒 <b>Medicamento controlado.</b> Registre obrigatoriamente no <b>livro de controle</b>.
       <label style="flex-direction:row;gap:6px;align-items:center;margin:6px 0 0"><input type="checkbox" name="livro" required> Já anotei no livro de registro</label>
       <label>Paciente / nº da receita<input name="receita" required></label></div>` : ""}
@@ -350,9 +351,15 @@ function modalBaixa(p) {
   async (f) => {
     if (p.controlado) f.obs = `[CONTROLADO · livro ✓ · ${f.receita}] ${f.obs || ""}`;
     if (false) { await criarPendencia({ tipo: "saida", produtoId: p.id, produtoNome: p.nome, qtd: Number(f.qtd), sala: f.sala, responsavel: f.responsavel, obs: f.obs }); return toast("Retirada enviada. Fica pendente até a estoquista dar baixa."); }
+    if (f.destino !== "setor") { // consumido / limbo / descartado: sai do estoque central, primeiro o que vence antes
+      const { retirados } = retirarFEFO(p.lotesEstoque, Number(f.qtd));
+      for (const r of retirados) await destinarLote({ prod: p, local: "estoque", validade: r.validade, qtd: r.qtd, destino: f.destino, resp: f.responsavel, obs: f.obs });
+      return toast({ consumido: "Lançado como consumido.", limbo: "Enviado ao limbo.", descartado: "Lançado como descartado." }[f.destino]);
+    }
     await darBaixa(p, f.sala, f.qtd, f.responsavel, f.obs);
     toast(p.tipo === "consumo" ? "Baixa lançada como consumo." : `Reposto em ${nomeSala(f.sala)}.`);
   }, "Dar baixa");
+  $("#bxDest").onchange = (e) => { $("#bxSalaL").style.display = e.target.value === "setor" ? "" : "none"; };
 }
 
 async function darBaixa(p, sala, qtdTxt, responsavel, obs = "") {
@@ -2807,6 +2814,50 @@ function modalNotificacao(p) {
   const alt = () => { const q = $("#ntCat").value === "Quimioterapia"; $("#ntPreL").style.display = q ? "" : "none"; };
   $("#ntCat").onchange = alt; alt();
   $("#ntTit").oninput = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); if (q) $("#ntCada").value = q.cada; };
+}
+
+
+/* ================= VALIDADES ================= */
+// Tira uma quantidade de UM lote (validade) do estoque central ou de uma sala e dá o destino: consumido, limbo ou descartado.
+async function destinarLote({ prod, local, validade, qtd, destino, resp, obs }) {
+  qtd = Number(qtd);
+  await runTransaction(db, async (t) => {
+    const pref = doc(db, "produtos", prod.id), pd = (await t.get(pref)).data() || {};
+    const sref = local === "estoque" ? null : doc(db, "salas", local, "itens", prod.id), sd = sref ? (await t.get(sref)).data() : null;
+    const tirar = (lotes) => { const l = (lotes || []).map((x) => ({ ...x })), e = l.find((x) => x.validade === validade); if (!e || Number(e.qtd) < qtd) throw new Error(`Não há ${qtd} com a validade ${fmtData(validade)}.`); e.qtd = Number(e.qtd) - qtd; return l.filter((x) => Number(x.qtd) > 0); };
+    const upd = {};
+    if (sref) t.update(sref, { lotes: tirar(sd?.lotes) }); else upd.lotesEstoque = tirar(pd.lotesEstoque);
+    if (destino === "limbo") upd.lotesLimbo = addLote(pd.lotesLimbo, qtd, validade);
+    if (Object.keys(upd).length) t.update(pref, upd);
+  });
+  await log({ tipo: destino === "consumido" ? "consumo" : destino === "limbo" ? "limbo" : "descarte", produtoId: prod.id, produtoNome: prod.nome, qtd, validade, local, responsavel: resp, obs: obs || "" });
+}
+
+let valFiltro = "todos", valLocal = "";
+async function telaValidades(v) {
+  await carregarProdutos();
+  const linhas = [], add = (p, local, l) => { if (!p || !l?.validade || !(Number(l.qtd) > 0)) return; linhas.push({ p, local, l, dias: difDias(hoje(), fimMes(l.validade)) }); };
+  produtos.forEach((p) => (p.lotesEstoque || []).forEach((l) => add(p, "estoque", l)));
+  const snaps = await Promise.all(SALAS.map((s) => getDocs(collection(db, "salas", s.id, "itens"))));
+  snaps.forEach((sn, i) => sn.docs.forEach((d) => { const p = produtos.find((x) => x.id === d.id); (d.data().lotes || []).forEach((l) => add(p, SALAS[i].id, l)); }));
+  const faixa = (x) => (x.dias < 0 ? "vencidos" : x.dias <= 10 ? "10d" : x.dias <= 30 ? "1m" : x.dias <= 90 ? "3m" : "ok");
+  const F = [["vencidos", "🔴 Já venceram", "critico"], ["10d", "🟠 Vencem em até 10 dias", "alerta"], ["1m", "🟡 Vencem em até 1 mês", "alerta"], ["3m", "🔵 Vencem em até 3 meses", "neutro"]];
+  const cont = (k) => linhas.filter((x) => faixa(x) === k && (!valLocal || x.local === valLocal)).reduce((s, x) => s + Number(x.l.qtd), 0);
+  const lista = linhas.filter((x) => faixa(x) !== "ok" && (valFiltro === "todos" || faixa(x) === valFiltro) && (!valLocal || x.local === valLocal)).sort((a, b) => a.dias - b.dias);
+  v.innerHTML = `<div class="barra"><h2>Validades</h2><select id="vlLocal"><option value="">Estoque central + todas as salas</option><option value="estoque">Só estoque central</option>${SALAS.map((s) => `<option value="${s.id}">${esc(s.nome)}</option>`).join("")}</select><button class="btn" onclick="print()">🖨 Imprimir</button></div>
+    <div class="cards">${F.map(([k, t]) => `<button class="card ${valFiltro === k ? "ativo" : ""}" data-f="${k}" style="text-align:left;cursor:pointer"><div class="muted small">${t}</div><div style="font-size:26px;font-weight:700">${cont(k)}</div><div class="muted small">unidades</div></button>`).join("")}<button class="card ${valFiltro === "todos" ? "ativo" : ""}" data-f="todos" style="text-align:left;cursor:pointer"><div class="muted small">Ver tudo</div><div style="font-size:26px;font-weight:700">${lista.length}</div><div class="muted small">lotes</div></button></div>
+    <p class="muted small">A validade vale até o fim do mês. Em “Retirar”, escolha: <b>consumido</b>, <b>limbo</b> ou <b>descartado</b> — o histórico fica registrado.</p>
+    <div class="tabela-wrap"><table><thead><tr><th></th><th>Produto</th><th>Onde</th><th>Qtd.</th><th>Validade</th><th>Situação</th><th></th></tr></thead><tbody>${lista.map((x, i) => `<tr><td>${fotoTag(x.p).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(x.p.nome)}</b>${x.p.controlado ? ' <span class="tag critico">🔒</span>' : ""}</td><td>${x.local === "estoque" ? "Estoque central" : esc(nomeSala(x.local))}</td><td><b>${x.l.qtd}</b></td><td>${fmtData(x.l.validade)}</td>
+      <td><span class="tag ${F.find(([k]) => k === faixa(x))[2]}">${x.dias < 0 ? `venceu há ${-x.dias} dia(s)` : x.dias === 0 ? "vence hoje" : `vence em ${x.dias} dia(s)`}</span></td><td><button class="btn small primary" data-r="${i}">Retirar</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">Nada nessa faixa. 👍</td></tr>`}</tbody></table></div>`;
+  $("#vlLocal").value = valLocal; $("#vlLocal").onchange = (e) => { valLocal = e.target.value; render(); };
+  v.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { valFiltro = b.dataset.f; render(); }));
+  v.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { const x = lista[b.dataset.r];
+    abrirModal(`Retirar — ${x.p.nome}`, `<p class="small">${x.local === "estoque" ? "Estoque central" : esc(nomeSala(x.local))} · lote ${fmtData(x.l.validade)} · disponível <b>${x.l.qtd}</b></p>
+      <label>O que fazer?<select name="destino"><option value="${x.dias < 0 ? "limbo" : "consumido"}">${x.dias < 0 ? "Enviar ao limbo" : "Consumido"}</option>${x.dias < 0 ? "" : '<option value="limbo">Enviar ao limbo</option>'}${x.dias < 0 ? '<option value="consumido">Consumido</option>' : ""}<option value="descartado">Descartado</option></select></label>
+      <div class="duas"><label>Quantidade<input type="number" min="1" max="${x.l.qtd}" name="qtd" required value="${x.l.qtd}"></label><label>Quem fez<input name="resp" required value="${esc(usuario.nome)}"></label></div>
+      ${x.p.controlado ? `<div class="aviso-ctrl">🔒 Controlado: registre no livro. <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="livro" required> Já anotei no livro</label></div>` : ""}
+      <label>Observação<input name="obs"></label>`,
+    async (f) => { if (Number(f.qtd) > Number(x.l.qtd)) throw new Error("Quantidade maior que a do lote."); await destinarLote({ prod: x.p, local: x.local, validade: x.l.validade, qtd: f.qtd, destino: f.destino, resp: f.resp, obs: f.obs }); toast("Registrado."); }, "Confirmar"); }));
 }
 
 /* ---------- Recalcular datas quando algo atrasa ---------- */
