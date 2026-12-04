@@ -434,7 +434,7 @@ async function telaSalas(v) {
   itens.forEach((it) => { const p = produtos.find((x) => x.id === it.id); it.prod = p || {}; it.controlado = !!(p?.controlado ?? it.controlado); });
   v.innerHTML = `
   <div class="barra"><h2>Salas e setores</h2>${ultCont ? `<span class="muted small">Última contagem: ${fmtTs(ultCont.em)} por ${esc(ultCont.por)}</span>` : `<span class="muted small">Nenhuma contagem ainda</span>`}
-    <button class="btn primary" id="btnContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="btnAddItem">+ Item que este setor deve ter</button><button class="btn" id="btnLista">📝 Lista rápida (ditar itens)</button>` : ""}</div>
+    <button class="btn primary" id="btnContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="btnAddItem">+ Item que este setor deve ter</button><button class="btn" id="btnLista">📝 Lista rápida (ditar itens)</button><button class="btn" id="btnSaldo">📥 Saldo inicial</button>` : ""}</div>
   <p class="muted small">Contagem própria deste setor. Cada setor tem sua lista de itens com quantidade ideal e alerta crítico.</p>
   ${regrasContagemHtml(salaAtual)}
   <div class="tabs">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
@@ -449,7 +449,7 @@ async function telaSalas(v) {
   </tbody></table></div>`;
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { salaAtual = b.dataset.s; render(); }));
   $("#btnAddItem") && ($("#btnAddItem").onclick = async () => { await carregarProdutos(); modalConfigSala(null); });
-  $("#btnLista") && ($("#btnLista").onclick = modalListaRapida);
+  $("#btnLista") && ($("#btnLista").onclick = modalListaRapida); $("#btnSaldo") && ($("#btnSaldo").onclick = () => modalSaldoInicial(itens));
   $("#btnContar").onclick = () => { modalContagem(itens); $("#modal .modal-card").style.width = "min(760px,100%)"; };
   v.querySelector("tbody").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return; const it = itens.find((x) => x.id === b.dataset.id);
@@ -658,14 +658,15 @@ async function telaFicha(v) {
   itens.forEach((it) => { it.prod = produtos.find((x) => x.id === it.id); it.controlado = !!(it.prod?.controlado ?? it.controlado);
     it.agora = total(it.lotes); it.falta = Math.max(0, Number(it.ideal) - it.agora); it.central = it.prod ? total(it.prod.lotesEstoque) : 0; });
   v.innerHTML = `
-  <div class="barra no-print"><h2>Ficha de reposição</h2><button class="btn" onclick="print()">🖨 Imprimir ficha</button>${podeConfirmar() ? `<button class="btn" id="fAdd">+ Adicionar item</button><button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button>` : ""}</div>
+  <div class="barra no-print"><h2>Ficha de reposição</h2><button class="btn" onclick="print()">🖨 Imprimir ficha</button>${podeConfirmar() ? `<button class="btn" id="fAdd">+ Adicionar item</button><button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button><button class="btn" id="fSaldo">📥 Saldo inicial (o que já tem na sala)</button>` : ""}</div>
   <div class="tabs no-print">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
   <div class="ficha-cab"><h2>${esc(CLINICA.nome)} · Ficha de reposição — ${esc(nomeSala(salaAtual))}</h2><p>Data: ____/____/________ &nbsp;&nbsp; Responsável: ______________________________</p></div>
   <p class="muted small no-print">Quantidade <b>ideal</b> de cada item nesta sala. Digite na última coluna quanto você repôs e clique em <b>Registrar reposição</b>: sai do estoque central, entra na sala e aparece no relatório semanal. 🔒 Controlados não são lançados aqui (exigem o livro): use Estoque → Retirar p/ setor.${podeConfirmar() ? "" : " Seus lançamentos ficam <b>pendentes</b> até a estoquista confirmar."}</p>
-  <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Na sala agora</th><th>Falta</th><th>No estoque central</th><th>Qtd. reposta</th><th class="no-print"></th></tr></thead><tbody>
+  <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Na sala agora</th><th>Falta</th><th>No estoque central</th><th>Contei na sala</th><th>Qtd. reposta</th><th class="no-print"></th></tr></thead><tbody>
   ${itens.map((it) => `<tr><td>${fotoTag(it.prod || {}).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 Controlado</span>` : ""}<div class="muted small">${esc(it.medida || "")}</div></td>
     <td>${it.ideal}</td><td><b>${it.agora}</b>${lotesHtml(it.lotes)}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
-    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td><td class="no-print">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Incluir</button>` : ""}${podeConfirmar() ? ` <button class="btn small" data-edi="${it.id}" title="Mudar quantidade ideal / crítico">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
+    <td><input type="number" min="0" style="width:70px" data-conta="${it.id}" data-agora="${it.agora}"><select data-dest="${it.id}" class="hidden" style="margin-top:4px"><option value="">— o que houve? —</option><option value="consumido">Consumido (uso normal)</option><option value="descartado">Descartado (não servia mais)</option><option value="limbo">Perdido / vencido (limbo)</option></select></td>
+    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td><td class="no-print">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Incluir</button>` : ""}${podeConfirmar() ? ` <button class="btn small" data-edi="${it.id}" title="Mudar quantidade ideal / crítico">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
   </tbody></table></div>
   ${itens.length ? `<div class="barra no-print" style="margin-top:12px"><label>Quem fez a reposição<input id="fResp" value="${esc(usuario.nome)}"></label>
     <button class="btn" id="fPreencher">Preencher com o que falta</button><button class="btn primary" id="fSalvar">✅ Registrar reposição</button></div><p id="fRes" class="small"></p>` : ""}`;
@@ -673,31 +674,71 @@ async function telaFicha(v) {
   v.insertAdjacentHTML("beforeend", `<div id="fHist" class="no-print"></div>`);
   v.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => modalIncluirSala(itens.find((x) => x.id === b.dataset.inc))));
   historicoReposicao();
-  $("#fAdd") && ($("#fAdd").onclick = () => modalConfigSala(null)); $("#fLista") && ($("#fLista").onclick = modalListaRapida);
+  $("#fSaldo") && ($("#fSaldo").onclick = () => modalSaldoInicial(itens)); $("#fAdd") && ($("#fAdd").onclick = () => modalConfigSala(null)); $("#fLista") && ($("#fLista").onclick = modalListaRapida);
   v.querySelectorAll("[data-edi]").forEach((b) => (b.onclick = () => modalConfigSala(itens.find((x) => x.id === b.dataset.edi))));
   v.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = async () => { const it = itens.find((x) => x.id === b.dataset.tira); if (!confirm(`Tirar “${it.nome}” da ficha de ${nomeSala(salaAtual)}? (a quantidade que está na sala continua guardada)`)) return; await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { ideal: 0 }, { merge: true }); render(); }));
   if (!itens.length) return;
   $("#fPreencher").onclick = () => v.querySelectorAll("input[data-id]:not(:disabled)").forEach((i) => { const n = Math.min(Number(i.dataset.falta), Number(i.dataset.central)); i.value = n > 0 ? n : ""; });
+  v.querySelectorAll("input[data-conta]").forEach((i) => (i.oninput = () => { const s = v.querySelector(`select[data-dest="${i.dataset.conta}"]`); s.classList.toggle("hidden", !(i.value !== "" && Number(i.value) < Number(i.dataset.agora))); }));
   $("#fSalvar").onclick = async () => {
     const resp = $("#fResp").value.trim(); if (!resp) return toast("Informe quem fez a reposição.");
     const linhas = [...v.querySelectorAll("input[data-id]:not(:disabled)")].filter((i) => Number(i.value) > 0);
-    if (!linhas.length) return toast("Digite a quantidade reposta em pelo menos um item.");
-    $("#fSalvar").disabled = true; let ok = 0, pend = 0; const falhas = [];
+    const contas = [...v.querySelectorAll("input[data-conta]")].filter((i) => i.value !== "");
+    const nomeDe = (id) => itens.find((x) => x.id === id).nome;
+    for (const i of linhas) if (!contas.some((c) => c.dataset.conta === i.dataset.id)) return toast(`Antes de repor, digite quanto você CONTOU na sala: ${nomeDe(i.dataset.id)}.`);
+    const ajustes = [];
+    for (const c of contas) { const dif = Number(c.value) - Number(c.dataset.agora); if (!dif) continue;
+      if (dif > 0) return toast(`${nomeDe(c.dataset.conta)}: você contou MAIS do que o sistema. Use o botão ➕ Incluir da linha (informa a validade).`);
+      const dest = v.querySelector(`select[data-dest="${c.dataset.conta}"]`).value; if (!dest) return toast(`${nomeDe(c.dataset.conta)}: faltam ${-dif} na sala. Diga o que houve (consumido, descartado ou perdido).`);
+      ajustes.push({ id: c.dataset.conta, conta: Number(c.value), dest }); }
+    if (!linhas.length && !ajustes.length) return toast("Digite a contagem e/ou a quantidade reposta em pelo menos um item.");
+    $("#fSalvar").disabled = true; let ok = 0; const falhas = [];
+    for (const aj of ajustes) { try { await ajusteSala({ prodId: aj.id, nome: nomeDe(aj.id), conta: aj.conta, destino: aj.dest, resp }); } catch (e) { falhas.push(`${nomeDe(aj.id)}: ${e.message}`); } }
     for (const i of linhas) {
       const it = itens.find((x) => x.id === i.dataset.id), qtd = Number(i.value);
-      try {
-        if (false) { await criarPendencia({ tipo: "saida", produtoId: it.prod.id, produtoNome: it.prod.nome, qtd, sala: salaAtual, responsavel: resp, obs: "Ficha de reposição" }); pend++; }
-        else { await darBaixa(it.prod, salaAtual, qtd, resp, "Ficha de reposição"); ok++; }
-      } catch (e) { falhas.push(`${it.nome}: ${e.message}`); }
+      try { await darBaixa(it.prod, salaAtual, qtd, resp, "Ficha de reposição"); ok++; } catch (e) { falhas.push(`${it.nome}: ${e.message}`); }
     }
-    toast(`${ok ? ok + " item(ns) repostos. " : ""}${pend ? pend + " enviado(s) para confirmação. " : ""}${falhas.length ? falhas.length + " com problema." : ""}`.trim());
+    toast(`${ok ? ok + " item(ns) repostos. " : ""}${ajustes.length ? ajustes.length + " contagem(ns) registrada(s). " : ""}${falhas.length ? falhas.length + " com problema." : ""}`.trim());
     if (falhas.length) alert("Não foi possível lançar:\n\n" + falhas.join("\n"));
     render();
   };
 }
 
-/* ================= RELATÓRIO SEMANAL DE REPOSIÇÃO (o que mais sai por semana) ================= */
-let semRef = null, semSala = "";
+// Diferença entre o que o sistema tinha e o que você contou: sai da sala e vira consumido, descartado ou perdido (limbo) — assim dá para ver o que se perde e o que realmente se consome
+async function ajusteSala({ prodId, nome, conta, destino, resp }) {
+  let retirados = [];
+  await runTransaction(db, async (t) => {
+    const sref = doc(db, "salas", salaAtual, "itens", prodId), pref = doc(db, "produtos", prodId);
+    const sd = (await t.get(sref)).data() || {}, ps = await t.get(pref); const dif = conta - total(sd.lotes); if (dif >= 0) return;
+    const r = retirarFEFO(sd.lotes, -dif); retirados = r.retirados; t.update(sref, { lotes: r.lotes });
+    if (destino === "limbo" && ps.exists()) { let l = ps.data().lotesLimbo || []; retirados.forEach((x) => (l = addLote(l, x.qtd, x.validade))); t.update(pref, { lotesLimbo: l }); }
+  });
+  for (const x of retirados) await log({ tipo: destino === "consumido" ? "consumo" : destino === "limbo" ? "limbo" : "descarte", produtoId: prodId, produtoNome: nome, qtd: x.qtd, validade: x.validade, local: salaAtual, responsavel: resp, obs: "Contagem na reposição" });
+}
+
+// Saldo inicial: lança o que já existe fisicamente na sala (quantidade + validade) SEM tirar do estoque central — para começar a usar o sistema
+function modalSaldoInicial(itens) {
+  if (!itens.length) return toast("Este setor ainda não tem itens. Use “+ Adicionar item” ou a Lista rápida primeiro.");
+  abrirModal(`Saldo inicial — ${nomeSala(salaAtual)}`, `
+    <p class="small">Digite o que <b>já está na sala</b> hoje, com a validade. Isto <b>não tira nada do estoque central</b> (serve para começar). Deixe em branco o que não quiser lançar. Se um item tem validades diferentes, use as duas colunas de lote.</p>
+    <label>Como lançar<select name="modo"><option value="somar">Somar ao que o sistema já tem</option><option value="substituir">Substituir (vale o que eu contei agora)</option></select></label>
+    <table class="tab-contagem"><thead><tr><th>Item</th><th>No sistema</th><th>Qtd.</th><th>Validade</th><th>2º lote: qtd.</th><th>validade</th></tr></thead><tbody>
+    ${itens.map((it) => `<tr><td><b>${esc(it.nome)}</b></td><td>${total(it.lotes)}</td><td><input type="number" min="0" name="q_${it.id}" style="width:70px"></td><td><input type="date" name="v_${it.id}"></td><td><input type="number" min="0" name="q2_${it.id}" style="width:70px"></td><td><input type="date" name="v2_${it.id}"></td></tr>`).join("")}</tbody></table>`,
+  async (f) => {
+    let n = 0;
+    for (const it of itens) {
+      const lots = [[f["q_" + it.id], f["v_" + it.id]], [f["q2_" + it.id], f["v2_" + it.id]]].map(([q, v]) => ({ qtd: Number(q || 0), validade: v })).filter((l) => l.qtd > 0);
+      if (!lots.length) continue; if (lots.some((l) => !l.validade)) throw new Error(`Informe a validade de ${it.nome}.`);
+      await runTransaction(db, async (t) => { const ref = doc(db, "salas", salaAtual, "itens", it.id), d = (await t.get(ref)).data() || {};
+        let lotes = f.modo === "substituir" ? [] : d.lotes || []; lots.forEach((l) => (lotes = addLote(lotes, l.qtd, l.validade))); t.set(ref, { lotes }, { merge: true }); });
+      for (const l of lots) await log({ tipo: "saldo_inicial", produtoId: it.id, produtoNome: it.nome, qtd: l.qtd, validade: l.validade, local: salaAtual, responsavel: usuario.nome, obs: "Saldo inicial da sala" }); n++;
+    }
+    if (!n) throw new Error("Digite a quantidade de pelo menos um item.");
+    toast(`${n} item(ns) lançados na sala.`);
+  }, "Lançar saldo");
+  $("#modal .modal-card").style.width = "min(900px,100%)";
+}
+
 // Últimas reposições da sala (alimenta o relatório semanal)
 async function historicoReposicao() {
   const box = $("#fHist"); if (!box) return;
@@ -713,7 +754,8 @@ function modalIncluirSala(it) {
   const central = (it.prod.lotesEstoque || []).filter((l) => Number(l.qtd) > 0).sort((a, b) => a.validade.localeCompare(b.validade));
   abrirModal(`Incluir na sala — ${it.nome}`, `
     <p class="small">Sala: <b>${esc(nomeSala(salaAtual))}</b> · Ideal: <b>${it.ideal}</b> · No sistema: <b>${it.agora}</b> ${lotesHtml(it.lotes)}</p>
-    <div class="duas"><label>Contei na sala agora (opcional)<input type="number" min="0" id="icConta" placeholder="${it.agora}"></label><label>Validade do que sobrou a mais (só se contou mais que o sistema)<input type="date" id="icValEx"></label></div>
+    <div class="duas"><label>Contei na sala agora<input type="number" min="0" id="icConta" required placeholder="${it.agora}"></label><label>Validade do que sobrou a mais (só se contou mais que o sistema)<input type="date" id="icValEx"></label></div>
+    <label id="icDestL" class="hidden">O que houve com o que saiu da sala?<select id="icDest"><option value="">— o que houve? —</option><option value="consumido">Consumido (uso normal)</option><option value="descartado">Descartado (não servia mais)</option><option value="limbo">Perdido / vencido (limbo)</option></select></label>
     <p class="small" id="icFalta"></p>
     <h4 style="margin:6px 0">Do estoque central — escolha o lote (validade) e a quantidade</h4>
     <table style="width:100%"><thead><tr><th>Validade</th><th>Disponível</th><th>Levar para a sala</th></tr></thead><tbody>${central.map((l) => `<tr><td class="${vencido(l.validade) ? "vencido" : ""}">${fmtData(l.validade)}${vencido(l.validade) ? " (vencido)" : ""}</td><td>${l.qtd}</td><td><input type="number" min="0" max="${l.qtd}" data-lote="${esc(l.validade)}" data-disp="${l.qtd}" ${vencido(l.validade) ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="3" class="muted">Sem estoque central deste item.</td></tr>`}</tbody></table>
@@ -722,8 +764,10 @@ function modalIncluirSala(it) {
   async (f) => {
     const escolhas = [...$("#modalCorpo").querySelectorAll("input[data-lote]")].map((i) => [i.dataset.lote, Number(i.value || 0)]).filter(([, q]) => q > 0);
     const conta = $("#icConta").value === "" ? null : Number($("#icConta").value), valEx = $("#icValEx").value;
-    if (!escolhas.length && (conta === null || conta === it.agora)) throw new Error("Informe a quantidade de pelo menos um lote (ou corrija a contagem).");
+    if (conta === null) throw new Error("Digite quanto você contou na sala.");
+    if (!escolhas.length && conta === it.agora) throw new Error("Informe a quantidade de pelo menos um lote para repor.");
     let ajuste = 0;
+    if (conta !== null && conta < it.agora) { const dest = $("#icDest").value; if (!dest) throw new Error(`Faltam ${it.agora - conta} na sala: diga o que houve (consumido, descartado ou perdido).`); await ajusteSala({ prodId: it.prod.id, nome: it.nome, conta, destino: dest, resp: f.resp }); }
     await runTransaction(db, async (t) => {
       const pref = doc(db, "produtos", it.prod.id), sref = doc(db, "salas", salaAtual, "itens", it.prod.id);
       const pd = (await t.get(pref)).data(), sd = (await t.get(sref)).data() || {};
@@ -740,7 +784,7 @@ function modalIncluirSala(it) {
     toast("Incluído na sala.");
   }, "Incluir na sala");
   const ins = () => [...$("#modalCorpo").querySelectorAll("input[data-lote]:not(:disabled)")];
-  const faltaCalc = () => { const c = $("#icConta").value === "" ? it.agora : Number($("#icConta").value); const falta = Math.max(0, Number(it.ideal) - c); const lev = ins().reduce((s, i) => s + Number(i.value || 0), 0);
+  const faltaCalc = () => { $("#icDestL").classList.toggle("hidden", !($("#icConta").value !== "" && Number($("#icConta").value) < it.agora)); const c = $("#icConta").value === "" ? it.agora : Number($("#icConta").value); const falta = Math.max(0, Number(it.ideal) - c); const lev = ins().reduce((s, i) => s + Number(i.value || 0), 0);
     $("#icFalta").innerHTML = `Falta para o ideal: <b>${falta}</b> · Levando: <b>${lev}</b> · Ficará com <b>${c + lev}</b> na sala.`; return falta; };
   $("#icSug").onclick = () => { let resta = faltaCalc(); ins().forEach((i) => { const q = Math.min(resta, Number(i.dataset.disp)); i.value = q > 0 ? q : ""; resta -= Math.max(0, q); }); faltaCalc(); };
   $("#modalCorpo").oninput = faltaCalc; faltaCalc();
@@ -2833,6 +2877,13 @@ async function destinarLote({ prod, local, validade, qtd, destino, resp, obs }) 
   await log({ tipo: destino === "consumido" ? "consumo" : destino === "limbo" ? "limbo" : "descarte", produtoId: prod.id, produtoNome: prod.nome, qtd, validade, local, responsavel: resp, obs: obs || "" });
 }
 
+async function resumoDestinos() {
+  const s = await getDocs(query(collection(db, "movimentos"), where("data", ">=", Timestamp.fromDate(new Date(Date.now() - 90 * 864e5)))));
+  const m = {}; s.docs.map((d) => d.data()).filter((x) => ["consumo", "descarte", "limbo"].includes(x.tipo)).forEach((x) => { const r = (m[x.produtoId || x.produtoNome] ??= { nome: x.produtoNome, consumo: 0, descarte: 0, limbo: 0 }); r[x.tipo] += Number(x.qtd || 0); });
+  const rows = Object.values(m).map((r) => ({ ...r, perda: r.descarte + r.limbo, pct: Math.round(((r.descarte + r.limbo) / ((r.consumo + r.descarte + r.limbo) || 1)) * 100) })).sort((a, b) => b.pct - a.pct || b.perda - a.perda);
+  const box = $("#vlDest"); if (!box) return;
+  box.innerHTML = `<div class="tabela-wrap"><table><thead><tr><th>Produto</th><th>Consumido</th><th>Descartado</th><th>Limbo</th><th>% de perda</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.nome)}</td><td>${r.consumo}</td><td>${r.descarte}</td><td>${r.limbo}</td><td><span class="tag ${r.pct >= 30 ? "critico" : r.pct > 0 ? "alerta" : "ok"}">${r.pct}%</span></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Ainda sem registros. Eles aparecem conforme você faz as reposições e retiradas.</td></tr>`}</tbody></table></div>`;
+}
 let valFiltro = "todos", valLocal = "";
 async function telaValidades(v) {
   await carregarProdutos();
@@ -2848,7 +2899,9 @@ async function telaValidades(v) {
     <div class="cards">${F.map(([k, t]) => `<button class="card ${valFiltro === k ? "ativo" : ""}" data-f="${k}" style="text-align:left;cursor:pointer"><div class="muted small">${t}</div><div style="font-size:26px;font-weight:700">${cont(k)}</div><div class="muted small">unidades</div></button>`).join("")}<button class="card ${valFiltro === "todos" ? "ativo" : ""}" data-f="todos" style="text-align:left;cursor:pointer"><div class="muted small">Ver tudo</div><div style="font-size:26px;font-weight:700">${lista.length}</div><div class="muted small">lotes</div></button></div>
     <p class="muted small">A validade vale até o fim do mês. Em “Retirar”, escolha: <b>consumido</b>, <b>limbo</b> ou <b>descartado</b> — o histórico fica registrado.</p>
     <div class="tabela-wrap"><table><thead><tr><th></th><th>Produto</th><th>Onde</th><th>Qtd.</th><th>Validade</th><th>Situação</th><th></th></tr></thead><tbody>${lista.map((x, i) => `<tr><td>${fotoTag(x.p).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(x.p.nome)}</b>${x.p.controlado ? ' <span class="tag critico">🔒</span>' : ""}</td><td>${x.local === "estoque" ? "Estoque central" : esc(nomeSala(x.local))}</td><td><b>${x.l.qtd}</b></td><td>${fmtData(x.l.validade)}</td>
-      <td><span class="tag ${F.find(([k]) => k === faixa(x))[2]}">${x.dias < 0 ? `venceu há ${-x.dias} dia(s)` : x.dias === 0 ? "vence hoje" : `vence em ${x.dias} dia(s)`}</span></td><td><button class="btn small primary" data-r="${i}">Retirar</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">Nada nessa faixa. 👍</td></tr>`}</tbody></table></div>`;
+      <td><span class="tag ${F.find(([k]) => k === faixa(x))[2]}">${x.dias < 0 ? `venceu há ${-x.dias} dia(s)` : x.dias === 0 ? "vence hoje" : `vence em ${x.dias} dia(s)`}</span></td><td><button class="btn small primary" data-r="${i}">Retirar</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">Nada nessa faixa. 👍</td></tr>`}</tbody></table></div>
+    <h3>O que aconteceu com os itens (últimos 90 dias)</h3><p class="muted small">Consumido = uso normal (demanda real, vale continuar comprando). Descartado e limbo = perda. Quanto maior o % de perda, mais vale rever a quantidade comprada.</p><div id="vlDest" class="muted">Carregando…</div>`;
+  resumoDestinos();
   $("#vlLocal").value = valLocal; $("#vlLocal").onchange = (e) => { valLocal = e.target.value; render(); };
   v.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { valFiltro = b.dataset.f; render(); }));
   v.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { const x = lista[b.dataset.r];
