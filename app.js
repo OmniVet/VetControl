@@ -187,7 +187,7 @@ const SETORES = [
   { id: "repasse", mod: "estoque", n: "", titulo: "Repasse ou venda", icone: "🤝", abas: [["repasses", "Empréstimos e vendas (pessoa ou empresa)"]] },
   { id: "relatorios", mod: "geral", n: "5", titulo: "Relatórios gerais", icone: "📈", gestao: true, abas: [["relatorios", "Gerador de relatórios"]] },
   { id: "estoque", mod: "estoque", n: "9", titulo: "Estoque", icone: "📦", abas: [["produtos", "9.1 Estoque geral"], ["validades", "Validades (vencendo / vencidos)"], ["limbo", "9.2 Limbo"], ["pedido", "9.3 Detalhes de pedido"], ["pendencias", "Pendências"], ["nfe", "Receber nota (XML)"], ["alertas", "Alertas"], ["equivalentes", "Medicamentos equivalentes"], ["cotacao", "Cotação"]] },
-  { id: "reposicao", mod: "estoque", n: "", titulo: "Reposição por setor", icone: "🏥", abas: [["salas", "Salas, geladeiras e setores"], ["ficha", "Ficha de reposição"], ["semanal", "Relatório semanal de reposição"]] },
+  { id: "reposicao", mod: "estoque", n: "", titulo: "Reposição por setor", icone: "🏥", abas: [["ficha", "Ficha da sala (quantidades, validades e ações)"], ["semanal", "Relatório semanal de reposição"]] },
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
@@ -654,54 +654,47 @@ async function baixarModeloPlanilha() {
 async function telaFicha(v) {
   await carregarProdutos();
   const s = await getDocs(collection(db, "salas", salaAtual, "itens"));
-  const itens = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((it) => Number(it.ideal) > 0).sort((a, b) => a.nome.localeCompare(b.nome));
+  const itens = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((it) => Number(it.ideal) > 0 || total(it.lotes) > 0).sort((a, b) => a.nome.localeCompare(b.nome));
   itens.forEach((it) => { it.prod = produtos.find((x) => x.id === it.id); it.controlado = !!(it.prod?.controlado ?? it.controlado);
-    it.agora = total(it.lotes); it.falta = Math.max(0, Number(it.ideal) - it.agora); it.central = it.prod ? total(it.prod.lotesEstoque) : 0; });
+    it.agora = total(it.lotes); it.falta = Math.max(0, Number(it.ideal || 0) - it.agora); it.central = it.prod ? total(it.prod.lotesEstoque) : 0; });
+  const cs = await getDocs(query(collection(db, "contagens"), where("sala", "==", salaAtual)));
+  const ultCont = cs.docs.map((d) => d.data()).sort((a, b) => (b.em?.seconds || 0) - (a.em?.seconds || 0))[0];
   v.innerHTML = `
-  <div class="barra no-print"><h2>Ficha de reposição</h2><button class="btn" onclick="print()">🖨 Imprimir ficha</button>${podeConfirmar() ? `<button class="btn" id="fAdd">+ Adicionar item</button><button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button><button class="btn" id="fSaldo">📥 Saldo inicial (o que já tem na sala)</button>` : ""}</div>
+  <div class="barra no-print"><h2>Ficha da sala</h2><button class="btn" onclick="print()">🖨 Imprimir</button><button class="btn" id="fContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="fAdd">+ Adicionar item</button><button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button><button class="btn" id="fSaldo">📥 Saldo inicial (o que já tem na sala)</button>` : ""}</div>
   <div class="tabs no-print">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
-  <div class="ficha-cab"><h2>${esc(CLINICA.nome)} · Ficha de reposição — ${esc(nomeSala(salaAtual))}</h2><p>Data: ____/____/________ &nbsp;&nbsp; Responsável: ______________________________</p></div>
-  <p class="muted small no-print">Quantidade <b>ideal</b> de cada item nesta sala. Digite na última coluna quanto você repôs e clique em <b>Registrar reposição</b>: sai do estoque central, entra na sala e aparece no relatório semanal. 🔒 Controlados não são lançados aqui (exigem o livro): use Estoque → Retirar p/ setor.${podeConfirmar() ? "" : " Seus lançamentos ficam <b>pendentes</b> até a estoquista confirmar."}</p>
-  <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Na sala agora</th><th>Falta</th><th>No estoque central</th><th>Contei na sala</th><th>Qtd. reposta</th><th class="no-print"></th></tr></thead><tbody>
+  <div class="ficha-cab"><h2>${esc(CLINICA.nome)} · Ficha — ${esc(nomeSala(salaAtual))}</h2><p>Data: ____/____/________ &nbsp;&nbsp; Responsável: ______________________________</p></div>
+  <p class="muted small no-print">Tudo desta sala numa tela só: o que deve ter (<b>ideal</b>), o que tem agora com as <b>validades</b>, e ao lado o que fazer com cada item — <b>➕ Repor</b> (puxa do estoque central), <b>➖ Tirar</b> (usado, descartado ou perdido/limbo), <b>✏</b> (mudar ideal/crítico) e <b>🗑</b> (tirar da ficha).${ultCont ? ` Última contagem: ${fmtTs(ultCont.em)} por ${esc(ultCont.por)}.` : ""}${podeConfirmar() ? "" : " Seus lançamentos ficam <b>pendentes</b> até a estoquista confirmar."}</p>
+  ${regrasContagemHtml(salaAtual)}
+  <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Tem agora (validades)</th><th>Falta</th><th>Situação</th><th>No estoque central</th><th class="no-print">O que fazer</th></tr></thead><tbody>
   ${itens.map((it) => `<tr><td>${fotoTag(it.prod || {}).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 Controlado</span>` : ""}<div class="muted small">${esc(it.medida || "")}</div></td>
-    <td>${it.ideal}</td><td><b>${it.agora}</b>${lotesHtml(it.lotes)}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
-    <td><input type="number" min="0" style="width:70px" data-conta="${it.id}" data-agora="${it.agora}"><select data-dest="${it.id}" class="hidden" style="margin-top:4px"><option value="">— o que houve? —</option><option value="consumido">Consumido (uso normal)</option><option value="descartado">Descartado (não servia mais)</option><option value="limbo">Perdido / vencido (limbo)</option></select></td>
-    <td><input type="number" min="0" data-id="${it.id}" data-falta="${it.falta}" data-central="${it.central}" ${it.controlado || !it.prod ? "disabled" : ""}></td><td class="no-print">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Incluir</button>` : ""}${podeConfirmar() ? ` <button class="btn small" data-edi="${it.id}" title="Mudar quantidade ideal / crítico">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Nenhum item com quantidade ideal neste setor. Configure em "Salas, geladeiras e setores" (botão Ideal/crítico) ou importe a aba Salas da planilha.</td></tr>`}
-  </tbody></table></div>
-  ${itens.length ? `<div class="barra no-print" style="margin-top:12px"><label>Quem fez a reposição<input id="fResp" value="${esc(usuario.nome)}"></label>
-    <button class="btn" id="fPreencher">Preencher com o que falta</button><button class="btn primary" id="fSalvar">✅ Registrar reposição</button></div><p id="fRes" class="small"></p>` : ""}`;
+    <td>${it.ideal ?? 0}${Number(it.critico) ? `<div class="muted small">crítico ${it.critico}</div>` : ""}</td><td><b>${it.agora}</b>${lotesHtml(it.lotes)}${salaAtual === "geladeira_vacina" ? ordemGeladeira(it.lotes) : ""}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${statusSala(it)}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
+    <td class="no-print acoes-linha">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Repor</button>` : ""}${it.agora ? `<button class="btn small" data-tir="${it.id}">➖ Tirar</button>` : ""}${podeConfirmar() ? `<button class="btn small" data-edi="${it.id}" title="Mudar quantidade ideal / crítico">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item nesta sala ainda. Use <b>📝 Lista rápida</b> para ditar os itens ou <b>+ Adicionar item</b>.</td></tr>`}
+  </tbody></table></div>`;
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { salaAtual = b.dataset.s; render(); }));
   v.insertAdjacentHTML("beforeend", `<div id="fHist" class="no-print"></div>`);
   v.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => modalIncluirSala(itens.find((x) => x.id === b.dataset.inc))));
+  v.querySelectorAll("[data-tir]").forEach((b) => (b.onclick = () => modalTirarSala(itens.find((x) => x.id === b.dataset.tir))));
   historicoReposicao();
-  $("#fSaldo") && ($("#fSaldo").onclick = () => modalSaldoInicial(itens)); $("#fAdd") && ($("#fAdd").onclick = () => modalConfigSala(null)); $("#fLista") && ($("#fLista").onclick = modalListaRapida);
+  $("#fContar").onclick = () => { modalContagem(itens); $("#modal .modal-card").style.width = "min(760px,100%)"; };
+  $("#fSaldo") && ($("#fSaldo").onclick = () => modalSaldoInicial(itens)); $("#fAdd") && ($("#fAdd").onclick = () => { modalConfigSala(null); }); $("#fLista") && ($("#fLista").onclick = modalListaRapida);
   v.querySelectorAll("[data-edi]").forEach((b) => (b.onclick = () => modalConfigSala(itens.find((x) => x.id === b.dataset.edi))));
   v.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = async () => { const it = itens.find((x) => x.id === b.dataset.tira); if (!confirm(`Tirar “${it.nome}” da ficha de ${nomeSala(salaAtual)}? (a quantidade que está na sala continua guardada)`)) return; await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { ideal: 0 }, { merge: true }); render(); }));
-  if (!itens.length) return;
-  $("#fPreencher").onclick = () => v.querySelectorAll("input[data-id]:not(:disabled)").forEach((i) => { const n = Math.min(Number(i.dataset.falta), Number(i.dataset.central)); i.value = n > 0 ? n : ""; });
-  v.querySelectorAll("input[data-conta]").forEach((i) => (i.oninput = () => { const s = v.querySelector(`select[data-dest="${i.dataset.conta}"]`); s.classList.toggle("hidden", !(i.value !== "" && Number(i.value) < Number(i.dataset.agora))); }));
-  $("#fSalvar").onclick = async () => {
-    const resp = $("#fResp").value.trim(); if (!resp) return toast("Informe quem fez a reposição.");
-    const linhas = [...v.querySelectorAll("input[data-id]:not(:disabled)")].filter((i) => Number(i.value) > 0);
-    const contas = [...v.querySelectorAll("input[data-conta]")].filter((i) => i.value !== "");
-    const nomeDe = (id) => itens.find((x) => x.id === id).nome;
-    for (const i of linhas) if (!contas.some((c) => c.dataset.conta === i.dataset.id)) return toast(`Antes de repor, digite quanto você CONTOU na sala: ${nomeDe(i.dataset.id)}.`);
-    const ajustes = [];
-    for (const c of contas) { const dif = Number(c.value) - Number(c.dataset.agora); if (!dif) continue;
-      if (dif > 0) return toast(`${nomeDe(c.dataset.conta)}: você contou MAIS do que o sistema. Use o botão ➕ Incluir da linha (informa a validade).`);
-      const dest = v.querySelector(`select[data-dest="${c.dataset.conta}"]`).value; if (!dest) return toast(`${nomeDe(c.dataset.conta)}: faltam ${-dif} na sala. Diga o que houve (consumido, descartado ou perdido).`);
-      ajustes.push({ id: c.dataset.conta, conta: Number(c.value), dest }); }
-    if (!linhas.length && !ajustes.length) return toast("Digite a contagem e/ou a quantidade reposta em pelo menos um item.");
-    $("#fSalvar").disabled = true; let ok = 0; const falhas = [];
-    for (const aj of ajustes) { try { await ajusteSala({ prodId: aj.id, nome: nomeDe(aj.id), conta: aj.conta, destino: aj.dest, resp }); } catch (e) { falhas.push(`${nomeDe(aj.id)}: ${e.message}`); } }
-    for (const i of linhas) {
-      const it = itens.find((x) => x.id === i.dataset.id), qtd = Number(i.value);
-      try { await darBaixa(it.prod, salaAtual, qtd, resp, "Ficha de reposição"); ok++; } catch (e) { falhas.push(`${it.nome}: ${e.message}`); }
-    }
-    toast(`${ok ? ok + " item(ns) repostos. " : ""}${ajustes.length ? ajustes.length + " contagem(ns) registrada(s). " : ""}${falhas.length ? falhas.length + " com problema." : ""}`.trim());
-    if (falhas.length) alert("Não foi possível lançar:\n\n" + falhas.join("\n"));
-    render();
-  };
+}
+
+// ➖ Tirar da sala: escolhe o lote (validade), a quantidade e o destino — consumido, descartado ou perdido (limbo)
+function modalTirarSala(it) {
+  const lotes = (it.lotes || []).filter((l) => Number(l.qtd) > 0).sort((a, b) => a.validade.localeCompare(b.validade));
+  abrirModal(`Tirar da sala — ${it.nome}`, `
+    <p class="small">Sala: <b>${esc(nomeSala(salaAtual))}</b> · Tem agora: <b>${it.agora}</b></p>
+    <label>De qual validade?<select name="val" required>${lotes.map((l) => `<option value="${esc(l.validade)}">${fmtData(l.validade)}${vencido(l.validade) ? " (vencido)" : ""} — ${l.qtd} un.</option>`).join("")}</select></label>
+    <div class="duas"><label>Quantidade<input type="number" name="qtd" min="1" required></label>
+    <label>O que houve?<select name="dest" required><option value="">— escolha —</option><option value="consumido">Consumido (uso normal)</option><option value="descartado">Descartado (não servia mais)</option><option value="limbo">Perdido / vencido (limbo)</option></select></label></div>
+    <label>Quem fez<input name="resp" required value="${esc(usuario.nome)}"></label>`,
+  async (f) => {
+    if (!f.dest) throw new Error("Diga o que houve: consumido, descartado ou perdido.");
+    await destinarLote({ prod: it.prod || { id: it.id, nome: it.nome }, local: salaAtual, validade: f.val, qtd: f.qtd, destino: f.dest, resp: f.resp, obs: "Ficha da sala (➖ Tirar)" });
+    toast("Registrado.");
+  }, "Registrar");
 }
 
 // Diferença entre o que o sistema tinha e o que você contou: sai da sala e vira consumido, descartado ou perdido (limbo) — assim dá para ver o que se perde e o que realmente se consome
