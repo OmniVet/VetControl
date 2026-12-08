@@ -2715,13 +2715,13 @@ async function telaProtocolos(v) {
       $("#pcPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
         <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")} · WhatsApp ${esc(p.whatsapp || p.telefone || "—")}</div>
         ${p.semAviso ? `<div class="tag critico" style="margin-top:6px">🚫 Notificações canceladas — ${esc(p.motivoSemAviso || "")}${p.semAvisoEm ? " (desde " + fmtData(p.semAvisoEm) + ")" : ""}</div>` : ""}
-        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcNot">🔔 Notificação avulsa (quimioterapia, teste…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
+        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
         <h3>Agenda do paciente</h3>${tabAg(ag, false)}
         <h3>Já realizado (últimos 15)</h3><div class="tabela-wrap"><table><tbody>${feitos.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${ICONE_TIPO[x.tipo || "Vacina"]} ${esc(x.vacina)}${x.categoria ? ` <span class="tag neutro">${esc(x.categoria)}</span>` : ""}</td><td class="muted small">${esc([x.dose, x.produto, x.lote && "lote " + x.lote].filter(Boolean).join(" · "))}</td></tr>`).join("") || `<tr><td class="muted">Nada ainda.</td></tr>`}</tbody></table></div>`;
       $("#pcProto").onclick = () => modalProtocolo(p, hist);
       $("#pcVac").onclick = () => modalVacina(p, { hist });
       $("#pcMed").onclick = () => modalAcompanhamento(p, "Medicação"); $("#pcEx").onclick = () => modalAcompanhamento(p, "Exame");
-      $("#pcNot").onclick = () => modalNotificacao(p);
+      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcSer").onclick = () => modalSeriados(p);
       $("#pcEd").onclick = () => modalPet(p); $("#pcBloq").onclick = () => modalSemAviso(p, hist);
     } else {
       const lim = addDias(30), ag = vacs.filter((x) => x.status === "Agendada" && x.data <= lim).sort((a, b) => a.data.localeCompare(b.data));
@@ -2856,6 +2856,73 @@ function modalNotificacao(p) {
   $("#ntTit").oninput = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); if (q) $("#ntCada").value = q.cada; };
 }
 
+
+// Quimioterapia: escolhe o quimioterápico (injetável ou oral feito na clínica), a data da 1ª sessão, quantas sessões e o intervalo. Gera as sessões na agenda
+// (tipo Notificação / categoria Quimioterapia, que já entra na régua de lembretes) e, se marcado, o hemograma + bioquímica antes de cada sessão e o hemograma de controle depois.
+function modalQuimio(p) {
+  const inj = QUIMIOTERAPICOS.filter((q) => q.via !== "Oral"), ora = QUIMIOTERAPICOS.filter((q) => q.via === "Oral");
+  abrirModal(`Quimioterapia — ${p.nome}`, `
+    <label>Quimioterápico<select name="drug" id="qtDrug" required><option value="">— escolha —</option><optgroup label="Injetáveis">${inj.map((q) => `<option>${esc(q.nome)}</option>`).join("")}</optgroup><optgroup label="Orais (feitos na clínica)">${ora.map((q) => `<option>${esc(q.nome)}</option>`).join("")}</optgroup><option value="__outro">Outro (digitar)…</option></select></label>
+    <label id="qtOutroL" class="hidden">Nome do quimioterápico<input name="outro" id="qtOutro"></label>
+    <p class="small" id="qtAviso" style="color:var(--vermelho);margin:0"></p>
+    <div class="duas"><label>Via<input name="via" id="qtVia" placeholder="ex.: IV, oral"></label><label>Dose / protocolo (anotação)<input name="dose" placeholder="ex.: 30 mg/m² — conforme oncologista"></label></div>
+    <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
+    <div class="duas"><label>Quantas sessões<input type="number" min="1" name="n" value="4"></label><label>A cada (dias)<input type="number" min="0" name="cada" id="qtCada" value="21"></label></div>
+    <div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" checked> Hemograma + bioquímica <b>antes</b> de cada sessão — <input type="number" name="preDias" min="1" value="2" style="width:60px"> dia(s) antes</label>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pos"> Hemograma de controle <b>depois</b> de cada sessão — <input type="number" name="posDias" min="1" value="7" style="width:60px"> dia(s) depois</label></div>
+    <label>Observação<input name="obs"></label>
+    <p class="muted small">Intervalo, via e avisos são sugestões — confirme com o oncologista. As datas podem ser mudadas depois (se uma sessão atrasar, as próximas são recalculadas ao concluir). Os avisos ao tutor saem em Mensagens do dia.</p>`,
+  async (f) => {
+    const nome = f.drug === "__outro" ? f.outro.trim() : f.drug; if (!nome) throw new Error("Escolha o quimioterápico.");
+    const n = Math.max(1, Number(f.n || 1)), ds = sessoes(f.data, n, Number(f.cada || 0)), grupo = "qt-" + Date.now();
+    for (const [k, data] of ds.entries()) {
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${nome} — sessão ${k + 1}/${n}` : nome, tipo: "Notificação", categoria: "Quimioterapia", via: f.via, dose: f.dose, data, hora: f.hora, obs: f.obs, status: "Agendada", protocoloGrupo: grupo });
+      if (f.pre) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", data: somaDias(data, -Math.max(1, Number(f.preDias || 2))), sessao: data, obs: `Antes da sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
+      if (f.pos) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: `Hemograma de controle (após ${nome})`, tipo: "Exame", categoria: "Exame de acompanhamento", data: somaDias(data, Math.max(1, Number(f.posDias || 7))), sessao: data, obs: `Depois da sessão ${k + 1}`, status: "Agendada", protocoloGrupo: grupo });
+    }
+    toast(`${n} sessão(ões) de quimioterapia na agenda.`);
+  }, "Criar na agenda");
+  $("#qtDrug").onchange = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); $("#qtOutroL").classList.toggle("hidden", e.target.value !== "__outro");
+    if (q) { $("#qtCada").value = q.cada; $("#qtVia").value = q.via || ""; } $("#qtAviso").textContent = q?.aviso || ""; };
+}
+
+// Exames seriados: um roteiro com vários exames (ou o mesmo exame várias vezes), cada um com sua data. Dá para gerar uma repetição e/ou adicionar linha por linha.
+function modalSeriados(p) {
+  const R = [], sug = ["Hemograma", "Bioquímica (ALT, FA, ureia, creatinina)", "Hemograma + bioquímica", "Ultrassom abdominal", "Radiografia de tórax", "Eletrocardiograma", "Ecocardiograma", "Urinálise", "Pressão arterial", "Citologia"];
+  abrirModal(`Exames seriados — ${p.nome}`, `
+    <p class="small muted">Monte o roteiro: o exame e a data de cada um. Ex.: hemograma hoje, de novo daqui a 7 dias, depois ultrassom em 30 dias.</p>
+    <datalist id="dlSer">${sug.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="card" style="padding:8px;background:#f5f8fd"><b class="small">Repetir um exame de uma vez</b>
+      <div class="duas"><label>Exame<input id="srNome" list="dlSer" placeholder="ex.: Hemograma"></label><label>Primeira data<input type="date" id="srIni" value="${hoje()}"></label></div>
+      <div class="duas"><label>A cada (dias)<input type="number" min="1" id="srCada" value="7"></label><label>Quantas vezes<input type="number" min="1" id="srQtd" value="4"></label></div>
+      <button type="button" class="btn" id="srGer">➕ Gerar datas</button></div>
+    <div class="duas" style="margin-top:8px"><label>Ou adicionar um exame à mão<input id="srNome2" list="dlSer" placeholder="ex.: Ultrassom abdominal"></label><label>Data<input type="date" id="srData2"></label></div>
+    <button type="button" class="btn" id="srAdd">+ Adicionar ao roteiro</button>
+    <h4 style="margin:10px 0 4px">Roteiro <span class="muted small" id="srCont"></span></h4><div id="srLista"></div>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="avisar" checked> Avisar o tutor por WhatsApp (entra em Mensagens do dia)</label>
+    <label>Observação (vale para todos)<input name="obs"></label>`,
+  async (f) => {
+    if (!R.length) throw new Error("Coloque pelo menos um exame no roteiro.");
+    if (R.some((x) => !x.nome.trim() || !x.data)) throw new Error("Todo exame do roteiro precisa de nome e data.");
+    const ord = [...R].sort((a, b) => a.data.localeCompare(b.data)), grupo = "sr-" + Date.now(), tot = {}, cont = {}; ord.forEach((x) => (tot[norm(x.nome)] = (tot[norm(x.nome)] || 0) + 1));
+    for (const [i, x] of ord.entries()) { const k = norm(x.nome); cont[k] = (cont[k] || 0) + 1;
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: tot[k] > 1 ? `${x.nome.trim()} (${cont[k]}/${tot[k]})` : x.nome.trim(), tipo: "Exame", categoria: "Exame seriado", data: x.data, hora: x.hora || "", obs: [x.obs, f.obs].filter(Boolean).join(" · "), ordem: i + 1, protocoloGrupo: grupo, status: "Agendada", ...(f.avisar ? {} : { semLembrete: true }) }); }
+    toast(`${ord.length} exame(s) do roteiro na agenda.`);
+  }, "Salvar roteiro");
+  $("#modal .modal-card").style.width = "min(780px,100%)";
+  const des = () => { R.sort((a, b) => (a.data || "9").localeCompare(b.data || "9")); $("#srCont").textContent = `(${R.length} exame${R.length === 1 ? "" : "s"})`;
+    $("#srLista").innerHTML = R.map((x, i) => `<div class="card" data-i="${i}" style="margin:4px 0;padding:6px;display:grid;grid-template-columns:28px 2fr 1fr 1fr 1.5fr auto;gap:6px;align-items:center"><b>${i + 1}º</b><input data-k="nome" list="dlSer" value="${esc(x.nome)}"><input type="date" data-k="data" value="${esc(x.data)}"><input type="time" data-k="hora" value="${esc(x.hora || "")}"><input data-k="obs" placeholder="observação" value="${esc(x.obs || "")}"><button type="button" class="btn small danger" data-del="${i}">✕</button></div>`).join("") || `<p class="muted small">Nenhum exame ainda.</p>`; };
+  des();
+  const corpo = $("#modalCorpo");
+  corpo.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); };
+  corpo.oninput = (e) => { const k = e.target.dataset?.k; if (k) R[Number(e.target.closest("[data-i]").dataset.i)][k] = e.target.value; };
+  corpo.onchange = (e) => { if (e.target.dataset?.k === "data") des(); };
+  corpo.onclick = (e) => { const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.del !== undefined) { R.splice(Number(b.dataset.del), 1); return des(); }
+    if (b.id === "srGer") { const nome = $("#srNome").value.trim(), ini = $("#srIni").value; if (!nome || !ini) return toast("Digite o exame e a primeira data."); const n = Math.min(60, Math.max(1, Number($("#srQtd").value || 1))), cada = Math.max(1, Number($("#srCada").value || 1));
+      for (let k = 0; k < n; k++) R.push({ nome, data: somaDias(ini, k * cada), hora: "", obs: "" }); return des(); }
+    if (b.id === "srAdd") { const nome = $("#srNome2").value.trim(), data = $("#srData2").value; if (!nome || !data) return toast("Digite o exame e escolha a data."); R.push({ nome, data, hora: "", obs: "" }); $("#srNome2").value = ""; $("#srData2").value = ""; return des(); } };
+}
 
 /* ================= VALIDADES ================= */
 // Tira uma quantidade de UM lote (validade) do estoque central ou de uma sala e dá o destino: consumido, limbo ou descartado.
@@ -3176,11 +3243,11 @@ async function telaAmbPaciente(v) {
     ].filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d));
     $("#apPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
       <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")}</div>
-      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
+      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
       <h3>💊 Medicações programadas <span class="muted small">(${ag.length})</span></h3>${meds(ag)}
       <h3>📚 Histórico do paciente <span class="muted small">(vacinas, medicações feitas, atendimentos e exames)</span></h3>
       <div class="tabela-wrap"><table><thead><tr><th>Data</th><th>O que</th><th>Detalhes</th><th>Quem</th></tr></thead><tbody>${linhas.map((x) => `<tr><td>${fmtData(x.d)}</td><td>${x.ic} ${esc(x.t)}</td><td class="small muted">${esc(x.s)}</td><td class="small">${esc(x.q)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem histórico ainda.</td></tr>`}</tbody></table></div>`;
-    $("#apRx").onclick = () => modalPrescricao(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
+    $("#apRx").onclick = () => modalPrescricao(p); $("#apQt").onclick = () => modalQuimio(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
     $("#apPrint") && ($("#apPrint").onclick = () => fichaMedicacoes(p, hist.filter((x) => x.prescricaoId)));
   };
   lista(); painel();

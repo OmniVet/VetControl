@@ -150,8 +150,16 @@ export const EMAIL_DOCUMENTOS = "vetplusespecialidades@gmail.com"; // documentos
 export const LABS_PLANO = [];
 
 // Lista de quimioterápicos para a agenda do paciente (editável). "cada" = intervalo sugerido entre sessões, em dias.
-// São SUGESTÕES: confira com o oncologista de cada caso (dá para mudar na hora de lançar).
+// Todos os intervalos e vias são SUGESTÕES: confira com o oncologista de cada caso (dá para mudar na hora de lançar).
 export const QUIMIOTERAPICOS = [
-  { nome: "Doxorrubicina", cada: 21 }, { nome: "Carboplatina", cada: 21 }, { nome: "Vincristina", cada: 7 }, { nome: "Vimblastina", cada: 14 },
-  { nome: "Lomustina (CCNU)", cada: 21 }, { nome: "Ciclofosfamida", cada: 21 }, { nome: "Clorambucil", cada: 14 }, { nome: "L-asparaginase", cada: 7 }
+  // Injetáveis (via = como é feito; cada = intervalo sugerido entre sessões, em dias)
+  { nome: "Vincristina", cada: 7, via: "IV" }, { nome: "Vimblastina (vinblastina)", cada: 14, via: "IV" }, { nome: "Vinorelbina", cada: 7, via: "IV" },
+  { nome: "Doxorrubicina", cada: 21, via: "IV" }, { nome: "Epirrubicina", cada: 21, via: "IV" }, { nome: "Mitoxantrona", cada: 21, via: "IV" },
+  { nome: "Carboplatina", cada: 21, via: "IV" }, { nome: "Cisplatina", cada: 21, via: "IV", aviso: "Atenção: cisplatina é tóxica para gatos (não usar em felinos)." },
+  { nome: "Paclitaxel", cada: 21, via: "IV" }, { nome: "Docetaxel", cada: 21, via: "IV" },
+  { nome: "Ciclofosfamida", cada: 21, via: "IV" }, { nome: "Ifosfamida", cada: 21, via: "IV" },
+  { nome: "Gencitabina", cada: 7, via: "IV" }, { nome: "Dacarbazina (DTIC)", cada: 21, via: "IV" }, { nome: "Actinomicina D (dactinomicina)", cada: 21, via: "IV" },
+  { nome: "Metotrexato", cada: 7, via: "IV" }, { nome: "Bleomicina", cada: 7, via: "IV" }, { nome: "L-asparaginase", cada: 7, via: "IM / SC" },
+  // Orais (feitos/entregues na clínica)
+  { nome: "Lomustina (CCNU)", cada: 21, via: "Oral" }, { nome: "Clorambucil", cada: 14, via: "Oral" }
 ];
