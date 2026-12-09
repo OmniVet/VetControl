@@ -2735,13 +2735,13 @@ async function telaProtocolos(v) {
       $("#pcPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
         <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")} · WhatsApp ${esc(p.whatsapp || p.telefone || "—")}</div>
         ${p.semAviso ? `<div class="tag critico" style="margin-top:6px">🚫 Notificações canceladas — ${esc(p.motivoSemAviso || "")}${p.semAvisoEm ? " (desde " + fmtData(p.semAvisoEm) + ")" : ""}</div>` : ""}
-        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
+        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcOp">✂️ Pós-operatório (alta)</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
         <h3>Agenda do paciente</h3>${tabAg(ag, false)}
         <h3>Já realizado (últimos 15)</h3><div class="tabela-wrap"><table><tbody>${feitos.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${ICONE_TIPO[x.tipo || "Vacina"]} ${esc(x.vacina)}${x.categoria ? ` <span class="tag neutro">${esc(x.categoria)}</span>` : ""}</td><td class="muted small">${esc([x.dose, x.produto, x.lote && "lote " + x.lote].filter(Boolean).join(" · "))}</td></tr>`).join("") || `<tr><td class="muted">Nada ainda.</td></tr>`}</tbody></table></div>`;
       $("#pcProto").onclick = () => modalProtocolo(p, hist);
       $("#pcVac").onclick = () => modalVacina(p, { hist });
       $("#pcMed").onclick = () => modalAcompanhamento(p, "Medicação"); $("#pcEx").onclick = () => modalAcompanhamento(p, "Exame");
-      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcSer").onclick = () => modalSeriados(p);
+      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcOp").onclick = () => modalPosOp(p); $("#pcSer").onclick = () => modalSeriados(p);
       $("#pcEd").onclick = () => modalPet(p); $("#pcBloq").onclick = () => modalSemAviso(p, hist);
     } else {
       const lim = addDias(30), ag = vacs.filter((x) => x.status === "Agendada" && x.data <= lim).sort((a, b) => a.data.localeCompare(b.data));
@@ -2888,8 +2888,11 @@ function modalQuimio(p) {
     <div class="duas"><label>Via<input name="via" id="qtVia" placeholder="ex.: IV, oral"></label><label>Dose / protocolo (anotação)<input name="dose" placeholder="ex.: 30 mg/m² — conforme oncologista"></label></div>
     <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
     <div class="duas"><label>Quantas sessões<input type="number" min="1" name="n" value="4"></label><label>A cada (dias)<input type="number" min="0" name="cada" id="qtCada" value="21"></label></div>
-    <div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" checked> 🩸 Lembrar de colher hemograma + bioquímica <b>antes</b> de cada sessão — <select name="preDias" style="width:auto"><option value="2">2 dias (48 h) antes</option><option value="3">3 dias (72 h) antes</option></select></label>
-    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pos"> Hemograma de controle <b>depois</b> de cada sessão — <input type="number" name="posDias" min="1" value="7" style="width:60px"> dia(s) depois</label></div>
+    <div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" id="qtPre" checked> 🩸 Avisar o tutor para fazer hemograma + bioquímica <b>antes</b> de cada sessão — <select name="preDias" style="width:auto"><option value="3">aviso 72 h antes (fazer entre 72 e 48 h)</option><option value="2">aviso 48 h antes</option></select></label>
+    <p class="small muted" id="qtPreNota" style="margin:0 0 6px">Mensagem: lembrar os exames de sangue e enviar o resultado à recepção; se precisar de nova requisição, pedir antes.</p>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acomp" checked> 💬 Perguntar ao tutor <b>como o paciente está</b> depois de cada sessão — dias depois: <input name="acDias" value="1, 3, 7" style="width:110px"> <span class="small muted">(1 = 24 h, 3 = 72 h, 7 = uma semana)</span></label>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pos"> Marcar hemograma de controle <b>depois</b> de cada sessão — <input type="number" name="posDias" min="1" value="7" style="width:60px"> dia(s) depois</label></div>
+    <p class="small" id="qtSeg" style="color:#b25e00;margin:0"></p>
     <label>Observação<input name="obs"></label>
     <p class="muted small">Intervalo, via e avisos são sugestões — confirme com o oncologista. As datas podem ser mudadas depois (se uma sessão atrasar, as próximas são recalculadas ao concluir). Os avisos ao tutor saem em Mensagens do dia.</p>`,
   async (f) => {
@@ -2897,13 +2900,17 @@ function modalQuimio(p) {
     const n = Math.max(1, Number(f.n || 1)), ds = sessoes(f.data, n, Number(f.cada || 0)), grupo = "qt-" + Date.now();
     for (const [k, data] of ds.entries()) {
       await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${nome} — sessão ${k + 1}/${n}` : nome, tipo: "Notificação", categoria: "Quimioterapia", via: f.via, dose: f.dose, data, hora: f.hora, obs: f.obs, status: "Agendada", protocoloGrupo: grupo });
-      if (f.pre) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", data: somaDias(data, -Math.max(1, Number(f.preDias || 2))), sessao: data, obs: `Antes da sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
+      if (f.pre && Number(f.cada || 0) > 1) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", modelo: "preexame", umaVez: true, data: somaDias(data, -Math.max(1, Number(f.preDias || 3))), sessao: data, obs: `Antes da sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
+      if (f.acomp && (Number(f.cada || 0) > 1 || k === ds.length - 1)) for (const dd of String(f.acDias || "").split(/[,; ]+/).map(Number).filter((z) => z > 0)) // dias seguidos: só depois da última sessão
+        await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: `Como está o paciente (${dd === 1 ? "24 h" : dd === 3 ? "72 h" : dd + " dias"} após a quimio)`, tipo: "Notificação", categoria: "Pós-quimio", modelo: "posquimio", umaVez: true, data: somaDias(data, dd), sessao: data, obs: `Após a sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
       if (f.pos) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: `Hemograma de controle (após ${nome})`, tipo: "Exame", categoria: "Exame de acompanhamento", data: somaDias(data, Math.max(1, Number(f.posDias || 7))), sessao: data, obs: `Depois da sessão ${k + 1}`, status: "Agendada", protocoloGrupo: grupo });
     }
     toast(`${n} sessão(ões) de quimioterapia na agenda.`);
   }, "Criar na agenda");
+  const seg = () => { const sg = Number($("#qtCada").value || 0) <= 1; $("#qtPre").disabled = sg; if (sg) $("#qtPre").checked = false; $("#qtSeg").textContent = sg ? "Sessões em dias seguidos: não pede exame antes de cada sessão; as perguntas “como está” saem só depois da última." : ""; };
+  $("#qtCada").oninput = seg; seg();
   $("#qtDrug").onchange = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); $("#qtOutroL").classList.toggle("hidden", e.target.value !== "__outro");
-    if (q) { $("#qtCada").value = q.cada; $("#qtVia").value = q.via || ""; } $("#qtAviso").textContent = q?.aviso || ""; };
+    if (q) { $("#qtCada").value = q.cada; $("#qtVia").value = q.via || ""; } $("#qtAviso").textContent = q?.aviso || ""; seg(); };
 }
 
 // Exames seriados: um roteiro com vários exames (ou o mesmo exame várias vezes), cada um com sua data. Dá para gerar uma repetição e/ou adicionar linha por linha.
@@ -2942,6 +2949,21 @@ function modalSeriados(p) {
     if (b.id === "srGer") { const nome = $("#srNome").value.trim(), ini = $("#srIni").value; if (!nome || !ini) return toast("Digite o exame e a primeira data."); const n = Math.min(60, Math.max(1, Number($("#srQtd").value || 1))), cada = Math.max(1, Number($("#srCada").value || 1));
       for (let k = 0; k < n; k++) R.push({ nome, data: somaDias(ini, k * cada), hora: "", obs: "" }); return des(); }
     if (b.id === "srAdd") { const nome = $("#srNome2").value.trim(), data = $("#srData2").value; if (!nome || !data) return toast("Digite o exame e escolha a data."); R.push({ nome, data, hora: "", obs: "" }); $("#srNome2").value = ""; $("#srData2").value = ""; return des(); } };
+}
+
+// Pós-operatório: a partir da alta, mensagens padronizadas ao tutor (como está o paciente e retirada de pontos). Uma vez cada, no dia certo, na lista de Mensagens do dia.
+function modalPosOp(p) {
+  const PAD = [{ d: 1, t: "posop", n: "24 h depois da alta — como está o paciente" }, { d: 3, t: "posop", n: "72 h depois — como está o paciente" }, { d: 5, t: "posop", n: "5 dias depois — como está o paciente" }, { d: 10, t: "pontos", n: "10 dias depois — já perto de retirar os pontos" }, { d: 15, t: "pontos2", n: "15 dias depois — hora de retirar os pontos" }];
+  abrirModal(`Pós-operatório — ${p.nome}`, `
+    <div class="duas"><label>Procedimento realizado<input name="proc" required placeholder="ex.: castração, mastectomia"></label><label>Data da alta<input type="date" name="data" required value="${hoje()}"></label></div>
+    <h4 style="margin:8px 0 4px">Mensagens ao tutor</h4>
+    ${PAD.map((x, i) => `<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="m${i}" checked> <input type="number" min="1" name="d${i}" value="${x.d}" style="width:60px"> dia(s) depois — <span class="small">${esc(x.n.replace(/^[^—]+— /, ""))}</span></label>`).join("")}
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pontos" checked> Este procedimento tem pontos para retirar (desmarque se não tiver: as 2 mensagens de pontos não são criadas)</label>
+    <p class="muted small">Cada mensagem aparece uma vez, no dia, em Vacinas → Mensagens do dia (filtro “Pós-operatório”). Você pode mudar os dias acima.</p>`,
+  async (f) => { let n = 0;
+    for (const [i, x] of PAD.entries()) { if (!f["m" + i] || (!f.pontos && x.t !== "posop")) continue; const dd = Math.max(1, Number(f["d" + i] || x.d));
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: x.t === "posop" ? `Como está o paciente (${dd} dia(s) após a alta — ${f.proc.trim()})` : `Retirada de pontos (${f.proc.trim()})`, tipo: "Notificação", categoria: "Pós-operatório", modelo: x.t, umaVez: true, procedimento: f.proc.trim(), data: somaDias(f.data, dd), sessao: f.data, status: "Agendada", protocoloGrupo: "po-" + f.data + "-" + norm(f.proc).slice(0, 12) }); n++; }
+    toast(`${n} mensagem(ns) de pós-operatório programada(s).`); }, "Programar mensagens");
 }
 
 /* ================= VALIDADES ================= */
@@ -3023,13 +3045,14 @@ let msgF = "todos", msgDias = 1, msgModo = "tudo", msgFaixa = "padrao";
 async function telaMensagens(v) {
   const [pets, vacs, av] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(query(collection(db, "avisosVacina"), where("em", ">=", addDias(-200))))]);
   const enviados = new Set(av.docs.map((d) => d.data().chave));
-  const tipoDe = (it) => (it.categoria === "Quimioterapia" || it.categoria === "Exame pré-quimio" ? "quimio" : (it.tipo || "Vacina") === "Vacina" ? "vacina" : "outros");
+  const tipoDe = (it) => (["Quimioterapia", "Exame pré-quimio", "Pós-quimio"].includes(it.categoria) ? "quimio" : it.categoria === "Pós-operatório" ? "cirurgia" : (it.tipo || "Vacina") === "Vacina" ? "vacina" : "outros");
   const ref = addDias(msgDias - 1); // 1 = só o que vence hoje; 3 = tudo que cai nos próximos 3 dias
   // Modo "tudo": puxa TUDO que está agendado (vacina, medicação, exame, quimio…), por faixa de data: atrasados, hoje, próximos 3 dias e demais.
   const ultimo = {}; av.docs.forEach((d) => { const x = d.data(), id = String(x.chave || "").split("|")[0]; if (x.em && (!ultimo[id] || x.em > ultimo[id])) ultimo[id] = x.em; });
   const faixaOk = (r) => msgFaixa === "atrasados" ? r > 0 : msgFaixa === "hoje" ? r === 0 : msgFaixa === "prox3" ? r < 0 && r >= -3 : msgFaixa === "demais" ? r < -3 && r >= -30 : msgFaixa === "tudo30" ? r >= -30 : r >= -3;
   const todos = msgModo === "tudo"
-    ? vacs.filter((it) => it.status === "Agendada" && it.data).map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const real = difDias(it.data, hoje()); if (!faixaOk(real)) return null;
+    ? vacs.filter((it) => it.status === "Agendada" && it.data).map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const real = difDias(it.data, hoje()); if (!it.umaVez && !faixaOk(real)) return null;
+        if (it.umaVez) { if (real < 0 || real > 3 || ultimo[it.id]) return null; return { it, pet, off: real, real }; } // contatos pós-quimio/cirurgia e aviso de exame: só no dia (até 3 dias depois) e uma vez
         const u = ultimo[it.id]; if (u && (u === hoje() || (real > 0 && difDias(u, hoje()) < 3))) return null; // já avisado hoje (atrasados: não repete por 3 dias)
         return { it, pet, off: real, real }; }).filter(Boolean)
     : vacs.map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet || it.semLembrete) return null; const off = lembreteDevido(it, ref, enviados); return off === null ? null : { it, pet, off, real: difDias(it.data, hoje()) }; }).filter(Boolean);
@@ -3042,7 +3065,7 @@ async function telaMensagens(v) {
   const comNum = lista.filter((l) => l.zap);
   v.innerHTML = `<div class="barra"><h2>Mensagens a enviar <span class="muted small">(${lista.length} tutor(es) · ${itens.length} lembrete(s))</span></h2>
     <select id="msM"><option value="tudo">Tudo que está agendado</option><option value="regua">Só pela régua automática</option></select>
-    ${msgModo === "tudo" ? `<select id="msFx"><option value="padrao">Atrasados + hoje + próximos 3 dias</option><option value="atrasados">Só atrasados</option><option value="hoje">Só hoje</option><option value="prox3">Só os próximos 3 dias</option><option value="demais">Demais (4 a 30 dias à frente)</option><option value="tudo30">Tudo (atrasados até 30 dias à frente)</option></select>` : `<select id="msD"><option value="1">Só hoje</option><option value="3">Hoje + próximos 3 dias</option><option value="7">Hoje + próximos 7 dias</option></select>`}<select id="msF"><option value="todos">Todos</option><option value="vacina">Vacinas</option><option value="outros">Medicação e exames</option><option value="quimio">Quimioterapia</option></select>
+    ${msgModo === "tudo" ? `<select id="msFx"><option value="padrao">Atrasados + hoje + próximos 3 dias</option><option value="atrasados">Só atrasados</option><option value="hoje">Só hoje</option><option value="prox3">Só os próximos 3 dias</option><option value="demais">Demais (4 a 30 dias à frente)</option><option value="tudo30">Tudo (atrasados até 30 dias à frente)</option></select>` : `<select id="msD"><option value="1">Só hoje</option><option value="3">Hoje + próximos 3 dias</option><option value="7">Hoje + próximos 7 dias</option></select>`}<select id="msF"><option value="todos">Todos</option><option value="vacina">Vacinas</option><option value="outros">Medicação e exames</option><option value="quimio">Quimioterapia</option><option value="cirurgia">Pós-operatório</option></select>
     <button class="btn primary" id="msModo" ${comNum.length ? "" : "disabled"}>▶ Enviar um por um</button><button class="btn" id="msCopia">📋 Copiar lista</button><button class="btn" id="msImp">🖨 Imprimir</button></div>
   <p class="muted small">Todo dia, abra esta tela: ${msgModo === "tudo" ? "ela puxa <b>tudo que está registrado e agendado</b> (vacinas, medicações, exames, quimioterapia, exames seriados) — <b>atrasados</b>, <b>hoje</b>, <b>próximos 3 dias</b> e <b>demais</b> (escolha a faixa). Quem já foi avisado hoje sai da lista; os atrasados só voltam depois de 3 dias." : "aqui estão só os tutores que precisam receber lembrete <b>hoje</b> pela régua automática."} Uma mensagem por tutor (os pets dele juntos). Use <b>▶ Enviar um por um</b>: abre o WhatsApp com o texto pronto, marca como enviado e já passa para o próximo.</p>
   <div class="tabela-wrap"><table><thead><tr><th>Tutor / WhatsApp</th><th>Lembretes</th><th>Mensagem</th><th></th></tr></thead><tbody>${lista.map((l, i) =>
@@ -3273,11 +3296,11 @@ async function telaAmbPaciente(v) {
     ].filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d));
     $("#apPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
       <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")}</div>
-      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
+      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apOp">✂️ Pós-operatório (alta)</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
       <h3>💊 Medicações programadas <span class="muted small">(${ag.length})</span></h3>${meds(ag)}
       <h3>📚 Histórico do paciente <span class="muted small">(vacinas, medicações feitas, atendimentos e exames)</span></h3>
       <div class="tabela-wrap"><table><thead><tr><th>Data</th><th>O que</th><th>Detalhes</th><th>Quem</th></tr></thead><tbody>${linhas.map((x) => `<tr><td>${fmtData(x.d)}</td><td>${x.ic} ${esc(x.t)}</td><td class="small muted">${esc(x.s)}</td><td class="small">${esc(x.q)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem histórico ainda.</td></tr>`}</tbody></table></div>`;
-    $("#apRx").onclick = () => modalPrescricao(p); $("#apQt").onclick = () => modalQuimio(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
+    $("#apRx").onclick = () => modalPrescricao(p); $("#apQt").onclick = () => modalQuimio(p); $("#apOp").onclick = () => modalPosOp(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
     $("#apPrint") && ($("#apPrint").onclick = () => fichaMedicacoes(p, hist.filter((x) => x.prescricaoId)));
   };
   lista(); painel();
