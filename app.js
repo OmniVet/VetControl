@@ -1436,7 +1436,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     <div class="duas"><label>Médico(a) veterinário(a) solicitante<input name="veterinario" value="${esc(x.veterinario)}" placeholder="digite o nome"></label><label>CRMV<input name="crmv" value="${esc(x.crmv)}" placeholder="digite o CRMV"></label></div>
     <label>📅 Data e hora da coleta <span class="muted small">(pode programar para uma data futura, ex.: 30/12 às 09:00)</span><input type="datetime-local" name="dataColeta" id="dtColeta" required value="${esc(x.dataColeta || agoraLocal())}"></label>
     <h3 style="margin:12px 0 4px">2. Exames da requisição</h3>
-    <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button></div>
+    <div class="barra"><b>O que você vai pedir?</b><button type="button" class="btn primary" id="mLab">🧪 Exame laboratorial</button><button type="button" class="btn primary" id="mImg">🩻 Exame de imagem</button><button type="button" class="btn" id="mOut">📝 Outro exame (digitar à mão)</button></div>
     <div id="boxAdd" class="hidden pane-s">
     <h3 class="pn-h"><span class="step">1</span> Pesquisar no catálogo</h3><p class="pn-nota">Digite o nome do exame, perfil ou painel (ex.: albumina, alt, perfil renal). Para ver só um laboratório, escreva o nome dele junto (ex.: albumina veter). <b>O que aparece aqui ainda não está na requisição.</b> Toque no exame para incluir.</p>
     <label id="lblBusca"><span>Pesquisar</span><input id="addCat" autocomplete="off" placeholder="Digite para filtrar — a lista completa fica logo abaixo"></label>
@@ -1471,6 +1471,26 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   $("#dtColeta").onchange = (ev) => { lerItens(); itens.forEach((e) => (e.realizadoEm = ev.target.value)); desenhar(); };
   const setModo = (m) => { modoAdd = m; pend = null; $("#pendBox").classList.add("hidden"); $("#boxAdd").classList.remove("hidden"); $("#mLab").classList.toggle("primary", m === "Laboratorial"); $("#mImg").classList.toggle("primary", m === "Imagem"); $("#addCat").value = ""; $("#multiArea").classList.toggle("hidden", m !== "Laboratorial"); $("#multiBox").innerHTML = ""; buscar(); $("#addCat").focus(); };
   $("#mLab").onclick = () => setModo("Laboratorial"); $("#mImg").onclick = () => setModo("Imagem");
+  // Exame em aberto / fora do catálogo: nome digitado à mão, laboratório (ou profissional, se for imagem) e Particular/Plano
+  $("#mOut").onclick = () => { pend = null; $("#boxAdd").classList.add("hidden"); $("#mLab").classList.remove("primary"); $("#mImg").classList.remove("primary");
+    const bx = $("#pendBox"); bx.classList.remove("hidden");
+    bx.innerHTML = `<b>📝 Outro exame (fora do catálogo)</b><p class="small muted" style="margin:2px 0">Use para exames que não estão na lista ou que já foram feitos e ficaram em aberto.</p>
+      <label>Nome do exame<input id="avNome" placeholder="ex.: Cortisol pós-dexametasona"></label>
+      <div class="duas"><label>Tipo<select id="avTipo"><option>Laboratorial</option><option>Imagem</option></select></label>
+      <label id="avLabL">Laboratório<input id="avLab" list="dlAvLab" placeholder="ex.: VETERINARY, LIAN, TECSA…"></label><label id="avProfL" class="hidden">Profissional que realizou<input id="avProf" list="dlAvProf" placeholder="nome do profissional"></label></div>
+      <datalist id="dlAvLab">${[...new Set([...LABORATORIOS, "VETPLUS", ...cat.map((c) => c.laboratorio).filter(Boolean)])].sort().map((l) => `<option value="${esc(l)}">`).join("")}</datalist><datalist id="dlAvProf">${nomesProf.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+      <div class="duas"><label>Este exame é<select id="avPg"><option>Particular</option><option value="Plano">Plano de saúde</option></select></label><label id="avPlL" class="hidden">Qual plano<select id="avPlano">${opts(CONVENIOS, "")}</select></label><label id="avValL">Valor cobrado (opcional)<input type="number" step="0.01" min="0" id="avVal" placeholder="0,00"></label></div>
+      <label id="avDescL" class="hidden">Descrição (região / como foi pedido)<input id="avDesc"></label>
+      <div class="barra"><button type="button" class="btn primary" id="avOk">Adicionar à requisição</button><button type="button" class="btn" id="avNao">Cancelar</button></div>`;
+    const mud = () => { const im = $("#avTipo").value === "Imagem", pl = $("#avPg").value === "Plano"; $("#avLabL").classList.toggle("hidden", im); $("#avProfL").classList.toggle("hidden", !im); $("#avDescL").classList.toggle("hidden", !im); $("#avPlL").classList.toggle("hidden", !pl); $("#avValL").classList.toggle("hidden", pl); };
+    $("#avTipo").onchange = $("#avPg").onchange = mud; mud(); bx.scrollIntoView({ block: "nearest" }); $("#avNome").focus();
+    $("#avNao").onclick = () => bx.classList.add("hidden");
+    $("#avOk").onclick = () => { const nome = $("#avNome").value.trim(), im = $("#avTipo").value === "Imagem", pl = $("#avPg").value === "Plano";
+      if (!nome) return toast("Digite o nome do exame."); if (im && !$("#avProf").value.trim()) return toast("Diga qual profissional realizou."); if (!im && !$("#avLab").value.trim()) return toast("Diga qual laboratório.");
+      lerItens(); const lab = $("#avLab").value.trim(), quando = $("#dtColeta").value || agoraLocal();
+      itens.push({ realizadoEm: quando, catId: "", nome, grupo: im ? "Imagem" : "Outros", avulso: true, realizadoPor: im ? $("#avProf").value.trim() : "", regiao: im ? $("#avDesc").value.trim() : "", laboratorio: im ? "" : (/vet ?plus/i.test(lab) ? "VETPLUS" : lab.toUpperCase()), pontos: 1,
+        pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#avPlano").value : "", valor: pl ? 0 : Number($("#avVal").value || 0), tubos: null, analitos: 0, prazo: "", composicao: [], coleta: im ? null : { status: "Aguardando" } });
+      bx.classList.add("hidden"); desenhar(); toast("Exame incluído. Pode adicionar outro."); }; };
   function lerItens() {
     $("#itensEx").querySelectorAll("[data-k]").forEach((r) => { const e = itens[r.dataset.k]; if (!e) return;
       e.realizadoEm = r.querySelector(".ih").value; e.pagamento = r.querySelector(".ip").value; e.convenio = e.pagamento === "Convênio" ? r.querySelector(".ic").value : "";
@@ -1478,7 +1498,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     $("#itensEx").querySelectorAll("[data-pa]").forEach((r) => { const e = itens[r.dataset.pa]; if (e) { e.pa = [...r.querySelectorAll("input[type=number]")].map((i) => i.value); e.membro = r.querySelector(".pm")?.value || ""; } });
   }
   function desenhar() {
-    const labsSel = [...new Set([...LABORATORIOS, ...cat.map((c) => c.laboratorio).filter(Boolean), "VETPLUS"].map((l) => (/vet ?plus/i.test(l) ? "VETPLUS" : l)))].sort();
+    const labsSel = [...new Set([...LABORATORIOS, ...cat.map((c) => c.laboratorio).filter(Boolean), ...itens.map((e) => e.laboratorio).filter(Boolean), "VETPLUS"].map((l) => (/vet ?plus/i.test(l) ? "VETPLUS" : l)))].sort();
     const dest = (e) => isPrest(e) ? `Descrição <input class="id" value="${esc(e.regiao || "")}" placeholder="ex.: crânio e tórax (como o médico pediu)"><br>Realizado por <select class="ir"><option value="">— escolha —</option>${[...new Set([...nomesProf, e.realizadoPor].filter(Boolean))].map((n) => `<option ${n === e.realizadoPor ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><br>Laudo <select class="il">${`<option value="">—</option>` + profs.map((p) => `<option ${p.nome === e.laudoPor ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>` : `<select class="ilab">${labsSel.map((l) => `<option ${l === e.laboratorio ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     $("#cntInc").textContent = itens.length;
     $("#itensEx").innerHTML = itens.length ? `<datalist id="dlProf">${nomesProf.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><table><thead><tr><th>Exame</th><th>Laboratório / realizado por</th><th>Pagamento</th><th>Valor</th><th>Realização</th><th></th></tr></thead><tbody>${itens.map((e, k) => `<tr data-k="${k}">
@@ -2868,7 +2888,7 @@ function modalQuimio(p) {
     <div class="duas"><label>Via<input name="via" id="qtVia" placeholder="ex.: IV, oral"></label><label>Dose / protocolo (anotação)<input name="dose" placeholder="ex.: 30 mg/m² — conforme oncologista"></label></div>
     <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
     <div class="duas"><label>Quantas sessões<input type="number" min="1" name="n" value="4"></label><label>A cada (dias)<input type="number" min="0" name="cada" id="qtCada" value="21"></label></div>
-    <div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" checked> Hemograma + bioquímica <b>antes</b> de cada sessão — <input type="number" name="preDias" min="1" value="2" style="width:60px"> dia(s) antes</label>
+    <div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" checked> 🩸 Lembrar de colher hemograma + bioquímica <b>antes</b> de cada sessão — <select name="preDias" style="width:auto"><option value="2">2 dias (48 h) antes</option><option value="3">3 dias (72 h) antes</option></select></label>
     <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pos"> Hemograma de controle <b>depois</b> de cada sessão — <input type="number" name="posDias" min="1" value="7" style="width:60px"> dia(s) depois</label></div>
     <label>Observação<input name="obs"></label>
     <p class="muted small">Intervalo, via e avisos são sugestões — confirme com o oncologista. As datas podem ser mudadas depois (se uma sessão atrasar, as próximas são recalculadas ao concluir). Os avisos ao tutor saem em Mensagens do dia.</p>`,
