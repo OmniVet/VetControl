@@ -9,6 +9,7 @@ import { CATALOGO_BASE } from "./catalogo-base.js";
 import { slugId, lerCatalogo, prazoDe, tubosPorLab, tipoOutro, COR_TUBO } from "./solic-util.js";
 import { iniciarEntrevista } from "./entrevista.js";
 import { iniciarReunioes } from "./reunioes.js";
+import { iniciarFornCat } from "./fornecedores-cat.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
 import { GRUPOS_MERCADO } from "./equivalencias-mercado.js";
 import { lerPlanilhaClinica, COLUNAS_MODELO, COLUNAS_SALAS, NOME_ABA } from "./importar-planilha.js";
@@ -122,6 +123,8 @@ const podeEntrevista = () => isMaster() || usuario?.cargo === "gerente";
 const ENTREVISTA = iniciarEntrevista({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, opts, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), comprimirImagem: (...x) => comprimirImagem(...x), CLINICA_NOME: CLINICA.nome });
 const REUNIOES = iniciarReunioes({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome });
 
+const FORNCAT = iniciarFornCat({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, render: () => render(), norm: (t) => norm(t) });
+
 /* ================= AUTENTICAÇÃO ================= */
 $("#loginForm").onsubmit = async (e) => {
   e.preventDefault(); const f = new FormData(e.target);
@@ -182,10 +185,11 @@ onAuthStateChanged(auth, async (u) => {
 window.addEventListener("hashchange", render);
 // Setores do Início (quadrados grandes). abas: [rota, nome]
 const SETORES = [
-  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames-executar", "1.2 A executar"], ["exames-andamento", "1.3 Em andamento (aguardando resultado)"], ["exames-concluidas", "1.4 Concluídas / consultar"], ["busca-exames", "1.5 Busca inteligente (menor preço)"]] },
+  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames-executar", "1.2 Requisições a executar"], ["exames-andamento", "1.3 Aguardando resultado (por laboratório)"], ["exames-historico", "1.4 Histórico do mês (cores)"], ["exames-concluidas", "1.5 Todas as requisições (tabela)"], ["busca-exames", "1.6 Busca inteligente (menor preço)"]] },
   { id: "laudos", mod: "exames", n: "2", titulo: "Laudos", icone: "📝", abas: [["laudos-pendentes", "2.1 Liberar laudos"], ["modelos", "2.2 Modelos de laudos"], ["laudos-liberados", "2.3 Consultar laudos liberados"]] },
   { id: "historico", mod: "exames", n: "3", titulo: "Histórico de exames", icone: "📊", abas: [["planilha", "Exames laboratoriais"], ["prestadores", "Imagem e prestadores"], ["producao", "Produção por médico (semana)"], ["comparativo", "Comparativo com laboratório"], ["exportar-exames", "Exportar relatórios de exames"]] },
   { id: "compras", mod: "estoque", n: "4", titulo: "Solicitação de compras", icone: "🛒", abas: [["solicitacoes", "Pedir algo ao estoquista"]] },
+  { id: "forn-cat", mod: "estoque", n: "", titulo: "Fornecedores", icone: "🏷️", abas: [["forn-cat", "Fornecedores por categoria (preços e comparação)"]] },
   { id: "repasse", mod: "estoque", n: "", titulo: "Repasse ou venda", icone: "🤝", abas: [["repasses", "Empréstimos e vendas (pessoa ou empresa)"]] },
   { id: "relatorios", mod: "geral", n: "5", titulo: "Relatórios gerais", icone: "📈", gestao: true, abas: [["relatorios", "Gerador de relatórios"]] },
   { id: "estoque", mod: "estoque", n: "9", titulo: "Estoque", icone: "📦", abas: [["produtos", "9.1 Estoque geral"], ["validades", "Validades (vencendo / vencidos)"], ["limbo", "9.2 Limbo"], ["pedido", "9.3 Detalhes de pedido"], ["pendencias", "Pendências"], ["nfe", "Receber nota (XML)"], ["alertas", "Alertas"], ["equivalentes", "Medicamentos equivalentes"], ["cotacao", "Cotação"]] },
@@ -221,8 +225,8 @@ async function render() {
     <div class="setor-abas">${sec.abas.map(([r, n]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}">${n}</a>`).join("")}</div>` : "";
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
-  const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaExames(v, "executar"), "exames-andamento": (v) => telaExames(v, "andamento"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, agenda: telaAgenda, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+  const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, agenda: telaAgenda, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -1380,6 +1384,100 @@ async function telaExames(v, modo) {
     if (b.dataset.ed) modalExame(x, profs);
     if (b.dataset.dx && confirm("Excluir requisição de exames?")) { await deleteDoc(doc(db, "exames", id)); render(); }
   };
+}
+
+
+/* ================= ESTEIRA DE REQUISIÇÕES (1.2 a executar · 1.3 aguardando resultado · 1.4 histórico do mês) ================= */
+const feitoEx = (e) => e.coleta?.status === "Coletado" || !!e.realizado;
+const ehImagemEx = (e) => isPrest(e) || /^(raio|rx|radiograf|ultra|us\b|eletro|ecg|ecocardio|eco\b|press[aã]o)/i.test(e.nome || "");
+const corLinhaEx = (e, x) => (e.recoleta || e.observacaoHist ? "amarelo" : (precisaLaudo(e) ? false : (e.resultado || ["Resultado disponível", "Entregue ao tutor"].includes(x.status))) || e.laudo === "SIM" ? "azul" : "vermelho");
+let esF = { busca: "", ano: String(new Date().getFullYear()), mes: String(new Date().getMonth() + 1).padStart(2, "0"), dia: "", tipo: "", prof: "", exame: "", cor: "" };
+async function telaEsteira(v, modo) {
+  const todos = (await getDocs(query(collection(db, "exames"), orderBy("criadoEm", "desc")))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.status !== "Cancelado");
+  const profs = await carregarProfissionais();
+  const agora = () => new Date().toISOString(), quem = () => ({ por: usuario.nome, uid: usuario.uid, em: agora() });
+  const gravar = async (x, ex, extra = {}) => { await updateDoc(doc(db, "exames", x.id), { exames: ex, ...extra }); };
+  const hist = (x, status) => [...(x.historico || []), { status, por: usuario.nome, em: agora() }];
+  const titulo = { executar: "1.2 Requisições a executar", andamento: "1.3 Aguardando resultado — por laboratório", historico: "1.4 Histórico de exames do mês" }[modo];
+  const buscaOk = (x) => { const b = norm(esF.busca); return !b || norm(`${x.paciente} ${x.tutor} ${x.veterinario} ${(x.exames || []).map(descEx).join(" ")}`).includes(b); };
+
+  if (modo === "executar") {
+    v.innerHTML = `<div class="barra"><h2>${titulo}</h2><input id="bEs" placeholder="Buscar paciente, tutor, exame…" value="${esc(esF.busca)}"><a class="btn primary" href="#nova-solicitacao">+ Nova requisição</a></div>
+      <p class="muted small">Passo a passo: 1) clique em <b>Aceitar requisição</b>; 2) marque o ✔ em cada exame que foi coletado/realizado. Quando todos estiverem marcados, a requisição sai daqui e vai para <b>1.3</b> (e para o histórico do mês).</p><div id="esL"></div>`;
+    const des = () => { const L = todos.filter((x) => x.status === "Solicitado" && buscaOk(x)).sort((p, q) => (p.dataColeta || "9").localeCompare(q.dataColeta || "9"));
+      $("#esL").innerHTML = L.map((x) => { const ex = (x.exames || []).map(normEx), g = {}; ex.forEach((e, k) => (g[destinoEx(e)] ||= []).push({ e, k })); const ac = !!x.aceitoPor, nf = ex.filter(feitoEx).length;
+        return `<div class="req-card ${ac ? "aceita" : ""}"><div class="req-topo"><div><b class="req-pac">${esc(x.paciente)}</b> <span class="muted">· ${esc(x.tutor)}</span>${x.prioridade === "Urgente" ? ` <span class="tag critico">Urgente</span>` : ""}
+          <div class="small muted">${esc([x.especie, x.raca, x.idade, x.peso && x.peso + " kg"].filter(Boolean).join(" · "))} · Solicitante: ${esc(x.veterinario || "—")} · Aberta por <b>${esc(x.criadoPor || "—")}</b> em ${fmtTs(x.criadoEm)}${x.dataColeta ? ` · 📅 coleta ${fmtData(x.dataColeta.slice(0, 10))} ${esc(x.dataColeta.slice(11, 16))}` : ""}</div></div>
+          <div class="req-acoes">${ac ? `<span class="tag ok">Aceita por ${esc(x.aceitoPor)}</span> <span class="tag neutro">${nf}/${ex.length} feitos</span>` : `<button class="btn primary" data-ac="${x.id}">✅ Aceitar requisição</button>`}
+          <button class="btn small" data-ed="${x.id}">✏️ Editar</button><button class="btn small" data-pr="${x.id}">🖨 Imprimir</button><button class="btn small" data-st="${x.id}">Status</button></div></div>
+          ${Object.entries(g).map(([d, ls]) => `<div class="req-lab"><div class="req-labnome">${esc(d)}</div>${ls.map(({ e, k }) => `<div class="req-linha ${feitoEx(e) ? "feito" : ""}"><label class="req-chk">${ac ? `<input type="checkbox" data-ck="${x.id}|${k}" ${feitoEx(e) ? "checked" : ""}>` : `<span class="muted">○</span>`}
+            <span><b>${esc(e.nome)}</b>${e.regiao ? ` (${esc(e.regiao)})` : ""} ${bolinhasTubo(e)} <span class="small muted">${e.pagamento === "Convênio" ? esc(e.convenio) : "Particular"}</span></span></label>
+            <span class="small muted">${feitoEx(e) ? "✔ " + esc((e.coleta?.por || e.realizado?.por || "")) + " " + esc(((e.coleta?.coletadoEm || e.realizado?.em || "")).slice(0, 16).replace("T", " ")) : ""}</span></div>`).join("")}</div>`).join("")}</div>`; }).join("") || `<p class="muted">Nenhuma requisição esperando. 👍</p>`; };
+    des(); $("#bEs").oninput = (e) => { esF.busca = e.target.value; des(); };
+    $("#esL").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; const id = b.dataset.ac || b.dataset.ed || b.dataset.pr || b.dataset.st, x = todos.find((y) => y.id === id); if (!x) return;
+      if (b.dataset.ed) return modalExame(x, profs); if (b.dataset.pr) return imprimirExame(x); if (b.dataset.st) return modalStatusExame(x);
+      if (b.dataset.ac) { const ex = (x.exames || []).map(normEx).map((e2) => (!isPrest(e2) && (!e2.coleta || e2.coleta.status === "Aguardando") ? { ...e2, coleta: { status: "Aceita", por: usuario.nome, uid: usuario.uid, aceitoEm: agora() } } : e2));
+        await gravar(x, ex, { aceitoPor: usuario.nome, aceitoUid: usuario.uid, aceitoEm: agora(), historico: hist(x, "Aceita") }); toast("Requisição aceita. Marque cada exame feito."); render(); } };
+    $("#esL").onchange = async (e) => { const c = e.target.closest("[data-ck]"); if (!c) return; const [id, k] = c.dataset.ck.split("|"), x = todos.find((y) => y.id === id), ex = (x.exames || []).map(normEx), e1 = ex[Number(k)];
+      if (c.checked) { if (isPrest(e1)) e1.realizado = quem(); else e1.coleta = { ...(e1.coleta || {}), status: "Coletado", por: usuario.nome, uid: usuario.uid, coletadoEm: agora() }; }
+      else { if (isPrest(e1)) delete e1.realizado; else e1.coleta = { ...(e1.coleta || {}), status: "Aceita", coletadoEm: null }; }
+      const completo = ex.every(feitoEx); await gravar(x, ex, completo ? { status: "Coletado", historico: hist(x, "Coletado") } : {});
+      if (completo) { toast("Todos os exames feitos: a requisição foi para 1.3 e para o histórico."); return render(); } x.exames = ex; des(); };
+    return;
+  }
+
+  if (modo === "andamento") {
+    const linhas = []; todos.filter((x) => ["Coletado", "Enviado ao laboratório", "Resultado disponível"].includes(x.status) && buscaOk(x)).forEach((x) => (x.exames || []).map(normEx).forEach((e, k) => { linhas.push({ x, e, k }); }));
+    const vp = linhas.filter(({ e }) => precisaLaudo(e));
+    const porLab = {}; linhas.filter(({ e }) => !precisaLaudo(e)).forEach((r) => (porLab[destinoEx(r.e)] ||= []).push(r));
+    const nomeBtn = (r) => `${r.x.paciente} - ${r.x.tutor} - ${r.e.nome}`;
+    const tabela = (L, vp2) => `<table class="tab-linhas"><thead><tr><th>Coletado em</th><th>Paciente / tutor</th><th>Exame</th><th>${vp2 ? "Laudo" : "Resultado"}</th><th>Sistema</th><th>Tutor</th></tr></thead><tbody>${L.sort((a, b) => ((a.e.coleta?.coletadoEm || a.e.realizado?.em || "").localeCompare(b.e.coleta?.coletadoEm || b.e.realizado?.em || ""))).map(({ x, e, k }) => `<tr class="${e.recoleta || e.observacaoHist ? "cor-amarelo" : ""}"><td class="small">${esc((e.coleta?.coletadoEm || e.realizado?.em || "").slice(0, 16).replace("T", " "))}<div class="muted">${esc(e.coleta?.por || e.realizado?.por || "")}</div></td>
+      <td><b>${esc(x.paciente)}</b><div class="muted small">${esc(x.tutor || "")}</div></td><td>${esc(e.nome)}${e.regiao ? ` (${esc(e.regiao)})` : ""}</td>
+      <td>${vp2 ? (e.laudo === "SIM" ? `<span class="tag ok">Liberado</span>` : `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>`) : `<label><input type="checkbox" data-rs="${x.id}|${k}" ${e.resultado ? "checked" : ""}> recebido</label>`}</td>
+      ${[["enviadoSistema", "Sistema"], ["enviadoTutor", "Tutor"]].map(([f]) => `<td><input type="checkbox" data-env="${x.id}|${k}|${f}" ${e[f] ? "checked" : ""} title="${e[f] ? esc((e[f + "Por"] || "") + " " + (e[f + "Em"] || "").slice(0, 16).replace("T", " ")) : ""}"></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    v.innerHTML = `<div class="barra"><h2>${titulo}</h2><input id="bEs" placeholder="Buscar paciente, tutor, exame…" value="${esc(esF.busca)}"></div>
+      <p class="muted small">Exames já coletados, separados por quem faz o resultado. Os da <b>VET PLUS</b> (e de imagem) esperam o laudo; os dos outros laboratórios esperam o resultado chegar.</p>
+      <div class="req-lab vp"><div class="req-labnome">🏥 VET PLUS e imagem — laudos a liberar <span class="tag critico">${vp.filter(({ e }) => e.laudo !== "SIM").length}</span></div>${vp.length ? tabela(vp, true) : `<p class="muted small" style="padding:6px">Nada aqui.</p>`}</div>
+      ${Object.entries(porLab).sort().map(([lab, L]) => `<div class="req-lab"><div class="req-labnome">🧫 ${esc(lab)} <span class="tag neutro">${L.filter(({ e }) => !e.resultado).length} aguardando</span></div>${tabela(L, false)}</div>`).join("")}`;
+    $("#bEs").oninput = (e) => { esF.busca = e.target.value; render(); };
+    v.onchange = async (ev) => { const c = ev.target; if (!c.dataset) return; const d = c.dataset.rs || c.dataset.env; if (!d) return; const [id, k, f] = d.split("|"), x = todos.find((y) => y.id === id), ex = (x.exames || []).map(normEx), e1 = ex[Number(k)];
+      if (c.dataset.rs) { if (c.checked) e1.resultado = quem(); else delete e1.resultado; } else { e1[f] = c.checked; e1[f + "Por"] = c.checked ? usuario.nome : ""; e1[f + "Em"] = c.checked ? agora() : ""; }
+      const prontos = ex.every((z) => z.laudo === "SIM" || z.resultado), extra = prontos && x.status === "Coletado" ? { status: "Resultado disponível", historico: hist(x, "Resultado disponível") } : {};
+      await gravar(x, ex, extra); toast("Salvo."); if (extra.status) render(); };
+    return;
+  }
+
+  // histórico do mês
+  const anos = [...new Set(todos.map((x) => (x.criadoEm?.toDate?.().getFullYear?.() || new Date().getFullYear()) + ""))].concat(esF.ano).filter((a, i, A) => A.indexOf(a) === i).sort().reverse();
+  const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  const dtDe = (x, e) => dataDe(e) || x.criadoEm?.toDate?.().toISOString().slice(0, 10) || "";
+  const todasL = []; todos.filter((x) => x.status !== "Solicitado").forEach((x) => (x.exames || []).map(normEx).forEach((e, k) => todasL.push({ x, e, k, d: dtDe(x, e) })));
+  const nomesProf = [...new Set(todasL.map(({ e }) => e.realizadoPor || e.laboratorio || "").filter(Boolean))].sort();
+  v.innerHTML = `<div class="barra"><h2>${titulo}</h2></div>
+    <div class="card" style="padding:8px"><div class="duas"><label>Ano<select id="hA">${opts(anos, esF.ano)}</select></label><label>Mês<select id="hM"><option value="">Todos</option>${MESES.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}" ${esF.mes === String(i + 1).padStart(2, "0") ? "selected" : ""}>${m}</option>`).join("")}</select></label></div>
+    <div class="duas"><label>Dia (opcional)<input type="date" id="hD" value="${esF.dia}"></label><label>Tipo<select id="hT"><option value="">Laboratorial + imagem</option><option value="lab" ${esF.tipo === "lab" ? "selected" : ""}>Só laboratoriais (sangue, fezes, sorologia, PCR, testes rápidos…)</option><option value="img" ${esF.tipo === "img" ? "selected" : ""}>Só imagem (pressão, raio-x, ultrassom, eletro, eco)</option></select></label></div>
+    <div class="duas"><label>Laboratório / profissional<select id="hP"><option value="">Todos</option>${opts(nomesProf, esF.prof)}</select></label><label>Tipo de exame (nome)<input id="hE" value="${esc(esF.exame)}" placeholder="ex.: hemograma, ultrassom"></label></div>
+    <div class="duas"><label>Buscar paciente / tutor<input id="hB" value="${esc(esF.busca)}"></label><label>Cor<select id="hC"><option value="">Todas</option><option value="vermelho" ${esF.cor === "vermelho" ? "selected" : ""}>🔴 Laudo/resultado não liberado</option><option value="azul" ${esF.cor === "azul" ? "selected" : ""}>🔵 Liberado</option><option value="amarelo" ${esF.cor === "amarelo" ? "selected" : ""}>🟡 Com observação / recoleta</option></select></label></div></div>
+    <p class="small"><span class="cor-chip vermelho"></span> não liberado &nbsp; <span class="cor-chip azul"></span> liberado &nbsp; <span class="cor-chip amarelo"></span> observação / alteração / recoleta &nbsp; <span class="muted" id="hN"></span></p>
+    <div class="tabela-wrap"><table class="tab-linhas"><thead><tr><th>Data</th><th>Paciente / tutor</th><th>Exame</th><th>Laboratório / profissional</th><th>Situação</th><th>Comprovante (imagem)</th><th></th></tr></thead><tbody id="hTb"></tbody></table></div>`;
+  const des = () => { const q = norm(esF.busca), ne = norm(esF.exame);
+    const L = todasL.filter(({ x, e, d }) => (!esF.ano || d.startsWith(esF.ano)) && (!esF.mes || d.slice(5, 7) === esF.mes) && (!esF.dia || d === esF.dia) && (!esF.tipo || (esF.tipo === "img") === ehImagemEx(e)) && (!esF.prof || (e.realizadoPor || e.laboratorio) === esF.prof)
+      && (!ne || norm(e.nome).includes(ne)) && (!q || norm(`${x.paciente} ${x.tutor}`).includes(q)) && (!esF.cor || corLinhaEx(e, x) === esF.cor)).sort((a, b) => b.d.localeCompare(a.d));
+    $("#hN").textContent = `${L.length} exame(s)`;
+    $("#hTb").innerHTML = L.map(({ x, e, k, d }) => { const cor = corLinhaEx(e, x), img = ehImagemEx(e);
+      return `<tr class="cor-${cor}"><td>${fmtData(d)}</td><td><b>${esc(x.paciente)}</b><div class="small muted">${esc(x.tutor || "")}</div></td><td>${esc(e.nome)}${e.regiao ? ` (${esc(e.regiao)})` : ""}${e.observacaoHist ? `<div class="small">📝 ${esc(e.observacaoHist)}${e.recoleta ? " — <b>RECOLETAR</b>" : ""}</div>` : ""}</td>
+      <td>${esc(e.realizadoPor || e.laboratorio || "")}</td><td>${cor === "azul" ? "Liberado" : cor === "amarelo" ? "Atenção" : "Aguardando liberação"}</td>
+      <td>${img ? `<input data-cp="${x.id}|${k}" value="${esc(e.comprovante || "")}" placeholder="cole o nº / link do comprovante" style="min-width:170px"> <button class="btn small" data-nm="${x.id}|${k}" title="Copiar nome padrão do comprovante">📋</button>${e.comprovante && /^https?:/i.test(e.comprovante) ? ` <a href="${esc(e.comprovante)}" target="_blank">🔗</a>` : ""}` : `<span class="muted small">—</span>`}</td>
+      <td><button class="btn small" data-ob="${x.id}|${k}">📝 Obs / recoleta</button></td></tr>`; }).join("") || `<tr><td colspan="7" class="muted">Nada neste período.</td></tr>`; };
+  des();
+  [["hA", "ano"], ["hM", "mes"], ["hD", "dia"], ["hT", "tipo"], ["hP", "prof"], ["hC", "cor"]].forEach(([id, k]) => ($("#" + id).onchange = (e) => { esF[k] = e.target.value; des(); }));
+  $("#hE").oninput = (e) => { esF.exame = e.target.value; des(); }; $("#hB").oninput = (e) => { esF.busca = e.target.value; des(); };
+  $("#hTb").onchange = async (e) => { const c = e.target.closest("[data-cp]"); if (!c) return; const [id, k] = c.dataset.cp.split("|"); await salvarCampo(id, Number(k), "comprovante", c.value.trim()); const r = todasL.find((z) => z.x.id === id && z.k === Number(k)); if (r) r.e.comprovante = c.value.trim(); toast("Comprovante salvo."); };
+  $("#hTb").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.nm) { const [id, k] = b.dataset.nm.split("|"), r = todasL.find((z) => z.x.id === id && z.k === Number(k)), txt = `${r.x.paciente} - ${r.x.tutor} - ${r.e.nome}`; try { await navigator.clipboard.writeText(txt); toast("Copiado: " + txt); } catch { prompt("Copie:", txt); } }
+    if (b.dataset.ob) { const [id, k] = b.dataset.ob.split("|"), r = todasL.find((z) => z.x.id === id && z.k === Number(k));
+      abrirModal(`Observação — ${r.e.nome} · ${r.x.paciente}`, `<label>O que aconteceu (alteração, observação, motivo da recoleta…)<textarea name="obs" rows="3">${esc(r.e.observacaoHist || "")}</textarea></label><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="rec" ${r.e.recoleta ? "checked" : ""}> Precisa recoletar</label><p class="muted small">Deixe o texto vazio e desmarque para tirar a cor amarela.</p>`,
+      async (f) => { await salvarCampo(id, Number(k), "observacaoHist", f.obs.trim()); await salvarCampo(id, Number(k), "recoleta", !!f.rec); toast("Observação salva."); render(); }, "Salvar"); } };
 }
 
 let catalogoCache = null;
@@ -2736,13 +2834,13 @@ async function telaProtocolos(v) {
       $("#pcPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
         <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")} · WhatsApp ${esc(p.whatsapp || p.telefone || "—")}</div>
         ${p.semAviso ? `<div class="tag critico" style="margin-top:6px">🚫 Notificações canceladas — ${esc(p.motivoSemAviso || "")}${p.semAvisoEm ? " (desde " + fmtData(p.semAvisoEm) + ")" : ""}</div>` : ""}
-        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcOp">✂️ Pós-operatório (alta)</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
+        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcLem">🔔 Lembrete de retorno / procedimento</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcOp">✂️ Pós-operatório (alta)</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
         <h3>Agenda do paciente</h3>${tabAg(ag, false)}
         <h3>Já realizado (últimos 15)</h3><div class="tabela-wrap"><table><tbody>${feitos.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${ICONE_TIPO[x.tipo || "Vacina"]} ${esc(x.vacina)}${x.categoria ? ` <span class="tag neutro">${esc(x.categoria)}</span>` : ""}</td><td class="muted small">${esc([x.dose, x.produto, x.lote && "lote " + x.lote].filter(Boolean).join(" · "))}</td></tr>`).join("") || `<tr><td class="muted">Nada ainda.</td></tr>`}</tbody></table></div>`;
       $("#pcProto").onclick = () => modalProtocolo(p, hist);
       $("#pcVac").onclick = () => modalVacina(p, { hist });
       $("#pcMed").onclick = () => modalAcompanhamento(p, "Medicação"); $("#pcEx").onclick = () => modalAcompanhamento(p, "Exame");
-      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcOp").onclick = () => modalPosOp(p); $("#pcSer").onclick = () => modalSeriados(p);
+      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcLem").onclick = () => modalLembrete(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcOp").onclick = () => modalPosOp(p); $("#pcSer").onclick = () => modalSeriados(p);
       $("#pcEd").onclick = () => modalPet(p); $("#pcBloq").onclick = () => modalSemAviso(p, hist);
     } else {
       const lim = addDias(30), ag = vacs.filter((x) => x.status === "Agendada" && x.data <= lim).sort((a, b) => a.data.localeCompare(b.data));
@@ -2886,8 +2984,7 @@ function modalQuimio(p) {
     <label>Quimioterápico<select name="drug" id="qtDrug" required><option value="">— escolha —</option><optgroup label="Injetáveis">${inj.map((q) => `<option>${esc(q.nome)}</option>`).join("")}</optgroup><optgroup label="Orais (feitos na clínica)">${ora.map((q) => `<option>${esc(q.nome)}</option>`).join("")}</optgroup><option value="__outro">Outro (digitar)…</option></select></label>
     <label id="qtOutroL" class="hidden">Nome do quimioterápico<input name="outro" id="qtOutro"></label>
     <p class="small" id="qtAviso" style="color:var(--vermelho);margin:0"></p>
-    <div class="duas"><label>Via<input name="via" id="qtVia" placeholder="ex.: IV, oral"></label><label>Dose / protocolo (anotação)<input name="dose" placeholder="ex.: 30 mg/m² — conforme oncologista"></label></div>
-    <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" id="qtData" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
+    <label>Data da 1ª sessão<input type="date" name="data" id="qtData" required value="${hoje()}"></label>
     <b class="small">Como se repete?</b>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0" id="qtRep"><button type="button" class="btn small" data-c="7">Toda semana (7 dias)</button><button type="button" class="btn small" data-c="14">A cada 14 dias</button><button type="button" class="btn small" data-c="21">A cada 21 dias</button><button type="button" class="btn small" data-c="28">A cada 28 dias</button><button type="button" class="btn small" data-c="20">A cada 20 dias</button><button type="button" class="btn small" data-c="30">A cada 30 dias</button><button type="button" class="btn small" data-c="1">Dias seguidos</button><button type="button" class="btn small" data-c="sug" id="qtSug">Intervalo sugerido do remédio</button><button type="button" class="btn small" data-c="var">📅 Dias variados (escolho as datas)</button></div>
     <div class="duas" id="qtAuto"><label>Quantos ciclos (repetições)<input type="number" min="1" name="n" id="qtN" value="4"></label><label>Repetir o ciclo a cada (dias, contando da 1ª aplicação)<input type="number" min="1" name="cada" id="qtCada" value="21"></label></div>
@@ -2901,14 +2998,14 @@ function modalQuimio(p) {
     <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pos"> Marcar hemograma de controle <b>depois</b> de cada sessão — <input type="number" name="posDias" min="1" value="7" style="width:60px"> dia(s) depois</label></div>
     <p class="small" id="qtSeg" style="color:#b25e00;margin:0"></p>
     <label>Observação<input name="obs"></label>
-    <p class="muted small">Intervalo, via e avisos são sugestões — confirme com o oncologista. As datas podem ser mudadas depois (se uma sessão atrasar, as próximas são recalculadas ao concluir). Os avisos ao tutor saem em Mensagens do dia.</p>`,
+    <p class="muted small">Aqui só se registra o <b>nome do medicamento</b> e as datas (sem dose, via ou horário). O intervalo e os avisos são sugestões — confirme com o oncologista. As datas podem ser mudadas depois (se uma sessão atrasar, as próximas são recalculadas ao concluir). Os avisos ao tutor saem em Mensagens do dia.</p>`,
   async (f) => {
     const nome = f.drug === "__outro" ? f.outro.trim() : f.drug; if (!nome) throw new Error("Escolha o quimioterápico.");
     const ds = [...new Set(S.filter(Boolean))].sort(); if (!ds.length) throw new Error("Não há nenhuma sessão: escolha a repetição ou adicione as datas.");
     const n = ds.length, grupo = "qt-" + Date.now();
     for (const [k, data] of ds.entries()) {
       const gapAntes = k === 0 ? 99 : difDias(ds[k - 1], data), gapDepois = k === n - 1 ? 99 : difDias(data, ds[k + 1]); // dias seguidos: sem exame antes e pergunta "como está" só depois da última do bloco
-      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${nome} — sessão ${k + 1}/${n}` : nome, tipo: "Notificação", categoria: "Quimioterapia", via: f.via, dose: f.dose, data, hora: f.hora, obs: f.obs, status: "Agendada", protocoloGrupo: grupo });
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${nome} — sessão ${k + 1}/${n}` : nome, tipo: "Notificação", categoria: "Quimioterapia", data, obs: f.obs, marco: n > 1 ? (k === 0 ? "primeira" : k === n - 1 ? "ultima" : k === n - 2 ? "penultima" : "") : "", ordemSessao: k + 1, totalSessoes: n, status: "Agendada", protocoloGrupo: grupo });
       if (f.pre && gapAntes > 1) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", modelo: "preexame", umaVez: true, data: somaDias(data, -Math.max(1, Number(f.preDias || 3))), sessao: data, obs: `Antes da sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
       if (f.acomp && gapDepois > 1) for (const dd of String(f.acDias || "").split(/[,; ]+/).map(Number).filter((z) => z > 0))
         await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: `Como está o paciente (${dd === 1 ? "24 h" : dd === 3 ? "72 h" : dd + " dias"} após a quimio)`, tipo: "Notificação", categoria: "Pós-quimio", modelo: "posquimio", umaVez: true, data: somaDias(data, dd), sessao: data, obs: `Após a sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
@@ -2936,7 +3033,7 @@ function modalQuimio(p) {
   $("#qtLista").onchange = (e) => { const i = e.target.dataset?.i; if (i !== undefined) { S[Number(i)] = e.target.value; desenha(); } };
   $("#qtLista").onclick = (e) => { const x = e.target.closest("[data-x]"); if (x) { S.splice(Number(x.dataset.x), 1); desenha(); } };
   $("#qtDrug").onchange = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); $("#qtOutroL").classList.toggle("hidden", e.target.value !== "__outro");
-    if (q) { $("#qtCada").value = q.cada; $("#qtVia").value = q.via || ""; } $("#qtAviso").textContent = q?.aviso || ""; gera(); };
+    if (q) { $("#qtCada").value = q.cada; } $("#qtAviso").textContent = q?.aviso || ""; gera(); };
   gera();
 }
 
@@ -2979,6 +3076,30 @@ function modalSeriados(p) {
 }
 
 // Pós-operatório: a partir da alta, mensagens padronizadas ao tutor (como está o paciente e retirada de pontos). Uma vez cada, no dia certo, na lista de Mensagens do dia.
+// Lembrete de retorno / procedimento: escreve só o que o paciente deve fazer e a(s) data(s). Avisos ao tutor: 5 dias antes, no dia, 10 dias e 1 mês de atraso.
+function modalLembrete(p) {
+  const D = [], sug = ["Eletroquimioterapia", "Reavaliação oncológica", "Check-up geral", "Retorno cardiológico", "Retorno para reavaliação", "Exames de controle", "Retirada de pontos", "Limpeza dentária"];
+  const somaMeses = (iso, m) => { const d = new Date(iso + "T12:00:00"); d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); };
+  abrirModal(`Lembrete — ${p.nome}`, `
+    <label>O que o paciente deve fazer?<input name="texto" required list="dlLem" placeholder="ex.: Eletroquimioterapia / Reavaliação oncológica"></label><datalist id="dlLem">${sug.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="card" style="padding:8px;background:#f5f8fd"><b class="small">Quando?</b>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[["+15 dias", "d", 15], ["+1 mês", "m", 1], ["+2 meses", "m", 2], ["+3 meses", "m", 3], ["+6 meses", "m", 6], ["+12 meses", "m", 12]].map(([t, k, n]) => `<button type="button" class="btn small" data-rel="${k}|${n}">${t}</button>`).join("")}</div>
+      <div class="duas"><label>A partir de<input type="date" id="lmBase" value="${hoje()}"></label><label>Ou escolha uma data<input type="date" id="lmData"></label></div><button type="button" class="btn small" id="lmAdd">+ adicionar esta data</button>
+      <div id="lmLista" style="margin-top:6px"></div></div>
+    <label>Observação (opcional)<input name="obs" placeholder="ex.: lembrar do jejum"></label>
+    <p class="muted small">O tutor recebe a mensagem em <b>Mensagens do dia</b>: <b>5 dias antes</b>, <b>no dia</b>, <b>10 dias depois</b> (se atrasar) e <b>1 mês depois</b>. Quando o paciente fizer, marque ✔ Feito na Agenda geral e os avisos param.</p>`,
+  async (f) => { const ds = [...new Set(D)].sort(); if (!ds.length) throw new Error("Escolha pelo menos uma data.");
+    const g = "lm-" + Date.now();
+    for (const data of ds) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: f.texto.trim(), tipo: "Notificação", categoria: "Lembrete", modelo: "lembrete", data, obs: f.obs.trim(), status: "Agendada", lembreteGrupo: g });
+    toast(`${ds.length} lembrete(s) criado(s).`); }, "Criar lembrete");
+  const des = () => { D.sort(); $("#lmLista").innerHTML = D.map((d, i) => `<span class="tag neutro" style="margin:2px">${fmtData(d)} <a href="#" data-x="${i}">✕</a></span>`).join("") || `<span class="muted small">Nenhuma data ainda.</span>`; };
+  $("#modalCorpo").onclick = (e) => { const r = e.target.closest("[data-rel]"), x = e.target.closest("[data-x]");
+    if (r) { const [k, n] = r.dataset.rel.split("|"), b = $("#lmBase").value || hoje(), d = k === "m" ? somaMeses(b, Number(n)) : somaDias(b, Number(n)); if (!D.includes(d)) D.push(d); des(); }
+    if (x) { e.preventDefault(); D.splice(Number(x.dataset.x), 1); des(); } };
+  $("#lmAdd").onclick = () => { const d = $("#lmData").value; if (!d) return toast("Escolha a data."); if (!D.includes(d)) D.push(d); $("#lmData").value = ""; des(); };
+  des();
+}
+
 function modalPosOp(p) {
   const PAD = [{ d: 1, t: "posop", n: "24 h depois da alta — como está o paciente" }, { d: 3, t: "posop", n: "72 h depois — como está o paciente" }, { d: 5, t: "posop", n: "5 dias depois — como está o paciente" }, { d: 10, t: "pontos", n: "10 dias depois — já perto de retirar os pontos" }, { d: 15, t: "pontos2", n: "15 dias depois — hora de retirar os pontos" }];
   abrirModal(`Pós-operatório — ${p.nome}`, `
@@ -3073,7 +3194,7 @@ let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" };
 async function telaAgenda(v) {
   const [pets, vacs, prog] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(collection(db, "programados")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
   const pm = Object.fromEntries(pets.map((p) => [p.id, p]));
-  const cat = (it) => (["Quimioterapia", "Exame pré-quimio", "Pós-quimio"].includes(it.categoria) ? "Quimioterapia" : it.categoria === "Pós-operatório" ? "Pós-operatório" : it.categoria === "Ambulatório" || it.tipo === "Medicação" ? "Medicação" : it.categoria === "Exame seriado" || it.tipo === "Exame" ? "Exame" : (it.tipo || "Vacina") === "Vacina" ? "Vacina" : "Outros");
+  const cat = (it) => it.categoria === "Lembrete" ? "Lembrete / retorno" : (["Quimioterapia", "Exame pré-quimio", "Pós-quimio"].includes(it.categoria) ? "Quimioterapia" : it.categoria === "Pós-operatório" ? "Pós-operatório" : it.categoria === "Ambulatório" || it.tipo === "Medicação" ? "Medicação" : it.categoria === "Exame seriado" || it.tipo === "Exame" ? "Exame" : (it.tipo || "Vacina") === "Vacina" ? "Vacina" : "Outros");
   const A = [
     ...vacs.filter((x) => x.status !== "Cancelada").map((x) => { const p = pm[x.petId] || {}; return { src: "vac", id: x.id, raw: x, data: x.data, hora: x.hora || "", pet: x.petNome || p.nome || "", tutor: p.tutorNome || "", cpf: p.tutorCpf || x.tutorCpf || "", tel: p.whatsapp || p.telefone || "", oque: x.vacina || "", tipo: cat(x), feito: x.status === "Realizada", obs: x.obs || "", prot: x.protocolo || "" }; }),
     ...prog.filter((x) => x.status !== "Cancelado").map((x) => ({ src: "prog", id: x.id, raw: x, data: x.data, hora: x.hora || "", pet: x.petNome || "", tutor: x.tutorNome || "", cpf: x.tutorCpf || "", tel: x.telefone || "", oque: x.descricao || "", tipo: x.tipo === "Medicação" ? "Medicação" : x.tipo === "Exame" ? "Exame" : "Ambulatório · " + (x.tipo || ""), feito: x.status === "Feito", obs: x.obs || "", prot: "" })),
@@ -3088,7 +3209,7 @@ async function telaAgenda(v) {
     <label>Procedimento<select id="agP"><option value="">Todos</option>${opts(TIPOS, agF.proc)}</select></label></div>
     <div class="duas"><label>De<input type="date" id="agDe" value="${agF.de}"></label><label>Até<input type="date" id="agAte" value="${agF.ate}"></label></div></div>
     <div class="tabs">${[["abertos", "A fazer"], ["feitos", "Já feitos"], ["todos", "Todos"]].map(([k, n]) => `<button class="btn ${agF.vista === k ? "ativo" : ""}" data-vi="${k}">${n}</button>`).join("")}
-      <button class="btn small" id="agHoje">Hoje</button><button class="btn small" id="agSem">Próx. 7 dias</button><button class="btn small" id="agLimpa">Limpar</button></div>
+      <button class="btn small" id="agHoje">Hoje</button><button class="btn small" id="agSem">Próx. 7 dias</button><button class="btn small" id="agLimpa">Limpar</button><button class="btn small danger" id="agApaga" title="Apaga só o que ainda não foi feito, de hoje em diante, dentro do filtro atual">🗑 Apagar pendentes de hoje em diante</button></div>
     <div class="tabela-wrap"><table><thead><tr><th>Data / hora</th><th>Procedimento</th><th>Paciente / tutor</th><th>O quê</th><th>Situação</th><th></th></tr></thead><tbody id="agTb"></tbody></table></div><p class="muted small" id="agN"></p>`;
   const des = () => { const L = lista().slice(0, 300), h = hoje();
     $("#agN").textContent = `${lista().length} item(ns)${lista().length > 300 ? " — mostrando os 300 primeiros; use a busca" : ""}.`;
@@ -3101,6 +3222,11 @@ async function telaAgenda(v) {
   $("#agP").onchange = (e) => { agF.proc = e.target.value; des(); }; $("#agDe").onchange = (e) => { agF.de = e.target.value; des(); }; $("#agAte").onchange = (e) => { agF.ate = e.target.value; des(); };
   v.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { agF.vista = b.dataset.vi; render(); }));
   $("#agHoje").onclick = () => { agF.de = agF.ate = hoje(); agF.vista = "abertos"; render(); }; $("#agSem").onclick = () => { agF.de = hoje(); agF.ate = addDias(7); agF.vista = "abertos"; render(); };
+  $("#agApaga").onclick = async () => { const h = hoje(), L = lista().filter((a) => !a.feito && a.data >= h);
+    if (!L.length) return toast("Não há nada pendente de hoje em diante neste filtro.");
+    const pets2 = [...new Set(L.map((a) => a.pet))]; if (!agF.q && !agF.proc) { if (!confirm(`Você NÃO escolheu paciente nem procedimento: isso apaga ${L.length} item(ns) de ${pets2.length} paciente(s). Continuar?`)) return; }
+    if (!confirm(`Apagar ${L.length} item(ns) que ainda não foram feitos, de hoje em diante?\n\nPaciente(s): ${pets2.slice(0, 8).join(", ")}${pets2.length > 8 ? "…" : ""}\n\nO que já foi feito (histórico) NÃO é apagado.`)) return;
+    for (const a of L) await deleteDoc(doc(db, a.src === "vac" ? "vacinacoes" : "programados", a.id)); toast(`${L.length} item(ns) apagado(s).`); render(); };
   $("#agLimpa").onclick = () => { agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" }; render(); };
   $("#agTb").onclick = (e) => { const b = e.target.closest("[data-ok]"); if (!b) return; const a = A.find((x) => x.id === b.dataset.ok); modalConcluir(a.raw); };
 }
@@ -3117,7 +3243,7 @@ async function telaMensagens(v) {
   const ultimo = {}; av.docs.forEach((d) => { const x = d.data(), id = String(x.chave || "").split("|")[0]; if (x.em && (!ultimo[id] || x.em > ultimo[id])) ultimo[id] = x.em; });
   const faixaOk = (r) => msgFaixa === "atrasados" ? r > 0 : msgFaixa === "hoje" ? r === 0 : msgFaixa === "prox3" ? r < 0 && r >= -3 : msgFaixa === "demais" ? r < -3 && r >= -30 : msgFaixa === "tudo30" ? r >= -30 : r >= -3;
   const todos = msgModo === "tudo"
-    ? vacs.filter((it) => it.status === "Agendada" && it.data).map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const real = difDias(it.data, hoje()); if (!it.umaVez && !faixaOk(real)) return null;
+    ? vacs.filter((it) => it.status === "Agendada" && it.data).map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const real = difDias(it.data, hoje()); if (it.categoria === "Lembrete") { const o = lembreteDevido(it, hoje(), enviados); return o === null ? null : { it, pet, off: o, real }; } if (!it.umaVez && !faixaOk(real)) return null;
         if (it.umaVez) { if (real < 0 || real > 3 || ultimo[it.id]) return null; return { it, pet, off: real, real }; } // contatos pós-quimio/cirurgia e aviso de exame: só no dia (até 3 dias depois) e uma vez
         const u = ultimo[it.id]; if (u && (u === hoje() || (real > 0 && difDias(u, hoje()) < 3))) return null; // já avisado hoje (atrasados: não repete por 3 dias)
         return { it, pet, off: real, real }; }).filter(Boolean)
@@ -3340,7 +3466,7 @@ async function telaAmbPaciente(v) {
   const lista = () => { const b = ambBusca.toLowerCase().trim(), bd = soDig(ambBusca);
     const ach = b ? pets.filter((x) => `${x.nome} ${x.tutorNome}`.toLowerCase().includes(b) || (bd && (x.tutorCpf?.includes(bd) || soDig(x.telefone || "").includes(bd) || soDig(x.whatsapp || "").includes(bd)))).slice(0, 15) : [];
     $("#apLista").innerHTML = ach.length ? `<div class="card" style="padding:8px;display:flex;flex-wrap:wrap;gap:6px">${ach.map((x) => `<button class="btn small ${x.id === ambPet ? "primary" : ""}" data-pet="${x.id}">${esc(x.nome)} <span class="muted">· ${esc(x.tutorNome || "")}</span></button>`).join("")}</div>` : b ? `<p class="muted">Ninguém encontrado. Use “+ Novo paciente”.</p>` : ""; };
-  const meds = (arr) => `<div class="tabela-wrap"><table><thead><tr><th>Data</th><th>Medicação</th><th>Concentração · dose · via</th><th>Situação</th><th></th></tr></thead><tbody>${arr.map((x) => `<tr class="${x.status === "Agendada" && x.data < hoje() ? "linha-alerta" : ""}"><td><b>${fmtData(x.data)}</b>${x.hora ? " " + esc(x.hora) : ""}</td><td>💊 <b>${esc(x.vacina)}</b></td><td class="small">${esc([x.concentracao, x.dose, x.via].filter(Boolean).join(" · ") || "—")}${x.obs ? `<div class="muted">${esc(x.obs)}</div>` : ""}</td>
+  const meds = (arr) => `<div class="tabela-wrap"><table><thead><tr><th>Data</th><th>Medicação</th><th>Observação</th><th>Situação</th><th></th></tr></thead><tbody>${arr.map((x) => `<tr class="${x.status === "Agendada" && x.data < hoje() ? "linha-alerta" : ""}"><td><b>${fmtData(x.data)}</b>${x.hora ? " " + esc(x.hora) : ""}</td><td>💊 <b>${esc(x.vacina)}</b></td><td class="small">${x.obs ? "" : "—"}${x.obs ? `<div class="muted">${esc(x.obs)}</div>` : ""}</td>
     <td>${x.status === "Agendada" ? (x.data < hoje() ? `<span class="tag critico">Atrasada</span>` : x.data === hoje() ? `<span class="tag alerta">Hoje</span>` : `<span class="tag neutro">Agendada</span>`) : `<span class="tag ${x.status === "Realizada" ? "ok" : "neutro"}">${esc(x.status)}</span>${x.feitoPor ? `<div class="small muted">${esc(x.feitoPor)}</div>` : ""}`}</td>
     <td class="acoes-linha">${x.status === "Agendada" ? `<button class="btn small primary" data-feito="${x.id}">✔ Feito</button><button class="btn small" data-data="${x.id}">Mudar data</button><button class="btn small" data-canc="${x.id}">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nada aqui.</td></tr>`}</tbody></table></div>`;
   const painel = async () => {
@@ -3362,11 +3488,11 @@ async function telaAmbPaciente(v) {
     ].filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d));
     $("#apPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
       <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")}</div>
-      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apOp">✂️ Pós-operatório (alta)</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
+      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apLem">🔔 Lembrete de retorno / procedimento</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apOp">✂️ Pós-operatório (alta)</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
       <h3>💊 Medicações programadas <span class="muted small">(${ag.length})</span></h3>${meds(ag)}
       <h3>📚 Histórico do paciente <span class="muted small">(vacinas, medicações feitas, atendimentos e exames)</span></h3>
       <div class="tabela-wrap"><table><thead><tr><th>Data</th><th>O que</th><th>Detalhes</th><th>Quem</th></tr></thead><tbody>${linhas.map((x) => `<tr><td>${fmtData(x.d)}</td><td>${x.ic} ${esc(x.t)}</td><td class="small muted">${esc(x.s)}</td><td class="small">${esc(x.q)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem histórico ainda.</td></tr>`}</tbody></table></div>`;
-    $("#apRx").onclick = () => modalPrescricao(p); $("#apQt").onclick = () => modalQuimio(p); $("#apOp").onclick = () => modalPosOp(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
+    $("#apRx").onclick = () => modalPrescricao(p); $("#apLem").onclick = () => modalLembrete(p); $("#apQt").onclick = () => modalQuimio(p); $("#apOp").onclick = () => modalPosOp(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
     $("#apPrint") && ($("#apPrint").onclick = () => fichaMedicacoes(p, hist.filter((x) => x.prescricaoId)));
   };
   lista(); painel();
@@ -3383,7 +3509,7 @@ async function telaAmbPaciente(v) {
 function fichaMedicacoes(p, itens) {
   const gr = {}; itens.filter((x) => x.status !== "Cancelada").forEach((x) => (gr[x.prescricaoId + "|" + x.vacina] ??= []).push(x));
   docImpressao(`<div class="cab"><b>${esc(CLINICA.nome)}</b></div><h1>Ficha de medicações — ${esc(p.nome)}</h1><p>Tutor: ${esc(p.tutorNome || "")} · ${esc([p.especie, p.raca].filter(Boolean).join(" · "))}</p>
-    ${Object.values(gr).map((l) => { l.sort((a, b) => a.data.localeCompare(b.data)); const x = l[0]; return `<h3>💊 ${esc(x.vacina)} <small>${esc([x.concentracao, x.dose, x.via].filter(Boolean).join(" · "))}</small></h3>
+    ${Object.values(gr).map((l) => { l.sort((a, b) => a.data.localeCompare(b.data)); const x = l[0]; return `<h3>💊 ${esc(x.vacina)} </h3>
       <table border="1" cellpadding="4" style="border-collapse:collapse;width:100%"><thead><tr><th>#</th><th>Data</th><th>Hora</th><th>Feito (✔)</th><th>Por</th></tr></thead><tbody>${l.map((y, i) => `<tr><td>${i + 1}</td><td>${fmtData(y.data)}</td><td>${esc(y.hora || "")}</td><td style="text-align:center">${y.status === "Realizada" ? "✔" : "☐"}</td><td>${esc(y.feitoPor || "")}</td></tr>`).join("")}</tbody></table>`; }).join("")}`, "a4", `Ficha de medicações — ${p.nome}`);
 }
 
@@ -3401,7 +3527,7 @@ async function modalPrescricao(p) {
     const id = "rx-" + Date.now(); let n = 0;
     for (const [i, m] of M.entries()) { const nome = m.nome.trim(); if (!nome) throw new Error(`Medicação ${i + 1}: falta o nome.`); if (!m.dias.length) throw new Error(`${nome}: escolha pelo menos um dia.`); }
     for (const m of M) for (const data of [...m.dias].sort()) { const feito = f.feitoHoje && data === hoje();
-      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: m.nome.trim(), tipo: "Medicação", categoria: "Ambulatório", concentracao: m.conc.trim(), dose: m.dose.trim(), via: m.via, hora: m.hora, obs: m.obs.trim(), data, prescricaoId: id, prescritoPor: usuario.nome, ...(f.avisar ? {} : { semLembrete: true }),
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: m.nome.trim(), tipo: "Medicação", categoria: "Ambulatório", obs: m.obs.trim(), data, prescricaoId: id, prescritoPor: usuario.nome, ...(f.avisar ? {} : { semLembrete: true }),
         status: feito ? "Realizada" : "Agendada", ...(feito ? { realizadoEm: hoje(), feitoPor: usuario.nome, veterinario: usuario.nome } : {}) }); n++; }
     toast(`${n} dia(s) de medicação programados.`);
   }, "Salvar prescrição");
@@ -3409,9 +3535,7 @@ async function modalPrescricao(p) {
   const chips = (m) => m.dias.length ? [...m.dias].sort().map((d) => `<span class="tag neutro" style="margin:2px">${fmtData(d)} <a href="#" data-rmd="${d}">✕</a></span>`).join("") : `<span class="muted small">Nenhum dia ainda — use “Gerar dias” ou “+ dia”.</span>`;
   const desenha = () => { $("#rxMeds").innerHTML = M.map((m, i) => `<div class="card" data-i="${i}" style="margin:8px 0;padding:10px;border-left:5px solid #2f6fd0">
       <div class="barra" style="margin:0 0 4px"><b>💊 Medicação ${i + 1}</b>${M.length > 1 ? `<button type="button" class="btn small danger" data-del="${i}">Remover</button>` : ""}</div>
-      <div class="duas"><label>Medicação<input data-k="nome" list="dlMedProd" value="${esc(m.nome)}" placeholder="ex.: Dexametasona"></label><label>Concentração<input data-k="conc" value="${esc(m.conc)}" placeholder="ex.: 2 mg/mL"></label></div>
-      <div class="duas"><label>Dose / quantidade<input data-k="dose" value="${esc(m.dose)}" placeholder="ex.: 0,5 mL"></label><label>Via<input data-k="via" list="dlVias" value="${esc(m.via)}"></label></div>
-      <div class="duas"><label>Horário (opcional)<input type="time" data-k="hora" value="${esc(m.hora)}"></label><label>Observação<input data-k="obs" value="${esc(m.obs)}" placeholder="ex.: em jejum, diluir em soro"></label></div>
+      <div class="duas"><label>Medicação (só o nome)<input data-k="nome" list="dlMedProd" value="${esc(m.nome)}" placeholder="ex.: Dexametasona"></label><label>Observação (opcional)<input data-k="obs" value="${esc(m.obs)}" placeholder="ex.: em jejum"></label></div>
       <h4 style="margin:8px 0 4px">Dias da medicação</h4>
       <div class="card" style="padding:8px;background:#f5f8fd"><div class="small muted" style="margin-bottom:4px">Gerar vários dias de uma vez (opcional):</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${[[1, "Todo dia"], [2, "Dia sim, dia não"], [3, "A cada 3 dias"], [7, "1× por semana"]].map(([n, t]) => `<button type="button" class="btn small ${m.cada === n ? "primary" : ""}" data-cada="${n}">${t}</button>`).join("")}</div>
