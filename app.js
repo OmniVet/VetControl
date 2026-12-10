@@ -193,6 +193,7 @@ const SETORES = [
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
+  { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda de tudo (buscar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos"], ["mensagens", "Mensagens do dia"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["amb-paciente", "Paciente e prescrição de medicações"], ["ambulatorio", "Roteiro programado"]] },
   { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["servicos", "8.3 Banco de serviços"], ["pacotes", "Pacotes"]] },
@@ -221,7 +222,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaExames(v, "executar"), "exames-andamento": (v) => telaExames(v, "andamento"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, agenda: telaAgenda, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -2888,8 +2889,9 @@ function modalQuimio(p) {
     <div class="duas"><label>Via<input name="via" id="qtVia" placeholder="ex.: IV, oral"></label><label>Dose / protocolo (anotação)<input name="dose" placeholder="ex.: 30 mg/m² — conforme oncologista"></label></div>
     <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" id="qtData" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
     <b class="small">Como se repete?</b>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0" id="qtRep"><button type="button" class="btn small" data-c="7">Toda semana (7 dias)</button><button type="button" class="btn small" data-c="14">A cada 14 dias</button><button type="button" class="btn small" data-c="20">A cada 20 dias</button><button type="button" class="btn small" data-c="30">A cada 30 dias</button><button type="button" class="btn small" data-c="1">Dias seguidos</button><button type="button" class="btn small" data-c="sug" id="qtSug">Intervalo sugerido do remédio</button><button type="button" class="btn small" data-c="var">📅 Dias variados (escolho as datas)</button></div>
-    <div class="duas" id="qtAuto"><label>Quantas sessões<input type="number" min="1" name="n" id="qtN" value="4"></label><label>A cada (dias)<input type="number" min="1" name="cada" id="qtCada" value="21"></label></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0" id="qtRep"><button type="button" class="btn small" data-c="7">Toda semana (7 dias)</button><button type="button" class="btn small" data-c="14">A cada 14 dias</button><button type="button" class="btn small" data-c="21">A cada 21 dias</button><button type="button" class="btn small" data-c="28">A cada 28 dias</button><button type="button" class="btn small" data-c="20">A cada 20 dias</button><button type="button" class="btn small" data-c="30">A cada 30 dias</button><button type="button" class="btn small" data-c="1">Dias seguidos</button><button type="button" class="btn small" data-c="sug" id="qtSug">Intervalo sugerido do remédio</button><button type="button" class="btn small" data-c="var">📅 Dias variados (escolho as datas)</button></div>
+    <div class="duas" id="qtAuto"><label>Quantos ciclos (repetições)<input type="number" min="1" name="n" id="qtN" value="4"></label><label>Repetir o ciclo a cada (dias, contando da 1ª aplicação)<input type="number" min="1" name="cada" id="qtCada" value="21"></label></div>
+    <label id="qtBlocoL">Dias seguidos em cada ciclo (1 = só um dia; 2, 3, 4, 5… = aplicação em dias seguidos)<input type="number" min="1" max="14" id="qtBloco" value="1"></label>
     <label id="qtSnapL" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="qtSnap" checked> Marcar sempre em <b>quarta ou sexta-feira</b> (dias de quimioterapia da clínica) — desmarque para usar as datas exatas</label>
     <div id="qtVarL" class="hidden duas"><label>Adicionar uma data<input type="date" id="qtVarD"></label><button type="button" class="btn" id="qtVarB" style="align-self:end">+ data</button></div>
     <div class="card" style="padding:8px;margin:6px 0"><b class="small">Sessões que serão criadas</b> <span class="muted small" id="qtCont"></span> <span class="muted small">— você pode ajustar cada data:</span><div id="qtLista"></div></div>
@@ -2921,13 +2923,15 @@ function modalQuimio(p) {
     $("#qtCont").textContent = `(${S.length})`; $("#qtSeg").textContent = seg ? "Há sessões em dias seguidos: não pede exame antes dessas sessões; as perguntas “como está” saem só depois da última do bloco." : "";
     $("#qtLista").innerHTML = S.map((d, i) => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><b style="width:28px">${i + 1}ª</b><input type="date" value="${esc(d)}" data-i="${i}" style="width:auto"> <span class="small ${ehQS(d) ? "" : "muted"}" style="min-width:70px">${DS[dow(d)]}${ehQS(d) ? " ✔" : ""}</span><button type="button" class="btn small danger" data-x="${i}">✕</button></div>`).join("") || `<p class="muted small">Nenhuma sessão ainda.</p>`; };
   const gera = () => { if (variados) return desenha(); const d0 = $("#qtData").value; if (!d0) return; const cada = Math.max(1, Number($("#qtCada").value || 1)), n = Math.min(60, Math.max(1, Number($("#qtN").value || 1)));
-    S = sessoes(d0, n, cada).map((d, i) => ($("#qtSnap").checked && cada > 1 ? encaixa(d) : d)); desenha(); };
-  const modo = (v2) => { variados = v2; $("#qtAuto").classList.toggle("hidden", v2); $("#qtSnapL").classList.toggle("hidden", v2); $("#qtVarL").classList.toggle("hidden", !v2); if (v2) S = []; gera(); };
+    const bl = Math.max(1, Math.min(14, Number($("#qtBloco").value || 1))); S = [];
+    for (let c = 0; c < n; c++) { const ini = $("#qtSnap").checked && cada > 1 && bl === 1 ? encaixa(somaDias(d0, c * cada)) : somaDias(d0, c * cada); for (let b = 0; b < bl; b++) S.push(somaDias(ini, b)); }
+    S = [...new Set(S)]; desenha(); };
+  const modo = (v2) => { variados = v2; $("#qtAuto").classList.toggle("hidden", v2); $("#qtSnapL").classList.toggle("hidden", v2); $("#qtBlocoL").classList.toggle("hidden", v2); $("#qtVarL").classList.toggle("hidden", !v2); if (v2) S = []; gera(); };
   $("#qtRep").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const c = b.dataset.c;
     if (c === "var") return modo(true); if (variados) modo(false);
     if (c === "sug") { const q = QUIMIOTERAPICOS.find((x) => x.nome === $("#qtDrug").value); if (!q) return toast("Escolha o quimioterápico primeiro."); $("#qtCada").value = q.cada; } else $("#qtCada").value = c;
     gera(); };
-  ["qtData", "qtN", "qtCada"].forEach((id) => ($("#" + id).oninput = gera)); $("#qtSnap").onchange = gera;
+  ["qtData", "qtN", "qtCada", "qtBloco"].forEach((id) => ($("#" + id).oninput = gera)); $("#qtSnap").onchange = gera;
   $("#qtVarB").onclick = () => { const d = $("#qtVarD").value; if (!d) return toast("Escolha a data."); if (!S.includes(d)) S.push(d); $("#qtVarD").value = ""; desenha(); };
   $("#qtLista").onchange = (e) => { const i = e.target.dataset?.i; if (i !== undefined) { S[Number(i)] = e.target.value; desenha(); } };
   $("#qtLista").onclick = (e) => { const x = e.target.closest("[data-x]"); if (x) { S.splice(Number(x.dataset.x), 1); desenha(); } };
@@ -3060,6 +3064,45 @@ function modalConcluir(it) {
   async (f) => { const dif = difDias(it.data, f.data);
     await updateDoc(doc(db, "vacinacoes", it.id), { status: "Realizada", data: f.data, dataPrevista: it.data, atrasoDias: Math.max(0, dif), realizadoEm: f.data, atualizadoPor: usuario.nome });
     const n = await deslocarSeguintes(it, f.data); toast(n ? `Concluído. ${n} data(s) seguinte(s) recalculada(s).` : "Concluído."); }, "Concluir");
+}
+
+
+/* ================= AGENDA GERAL ================= */
+// Junta tudo que está marcado (vacinas, medicações, quimio, exames de acompanhamento, pós-operatório, roteiro do ambulatório) em uma lista só, com busca.
+let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" };
+async function telaAgenda(v) {
+  const [pets, vacs, prog] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(collection(db, "programados")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  const pm = Object.fromEntries(pets.map((p) => [p.id, p]));
+  const cat = (it) => (["Quimioterapia", "Exame pré-quimio", "Pós-quimio"].includes(it.categoria) ? "Quimioterapia" : it.categoria === "Pós-operatório" ? "Pós-operatório" : it.categoria === "Ambulatório" || it.tipo === "Medicação" ? "Medicação" : it.categoria === "Exame seriado" || it.tipo === "Exame" ? "Exame" : (it.tipo || "Vacina") === "Vacina" ? "Vacina" : "Outros");
+  const A = [
+    ...vacs.filter((x) => x.status !== "Cancelada").map((x) => { const p = pm[x.petId] || {}; return { src: "vac", id: x.id, raw: x, data: x.data, hora: x.hora || "", pet: x.petNome || p.nome || "", tutor: p.tutorNome || "", cpf: p.tutorCpf || x.tutorCpf || "", tel: p.whatsapp || p.telefone || "", oque: x.vacina || "", tipo: cat(x), feito: x.status === "Realizada", obs: x.obs || "", prot: x.protocolo || "" }; }),
+    ...prog.filter((x) => x.status !== "Cancelado").map((x) => ({ src: "prog", id: x.id, raw: x, data: x.data, hora: x.hora || "", pet: x.petNome || "", tutor: x.tutorNome || "", cpf: x.tutorCpf || "", tel: x.telefone || "", oque: x.descricao || "", tipo: x.tipo === "Medicação" ? "Medicação" : x.tipo === "Exame" ? "Exame" : "Ambulatório · " + (x.tipo || ""), feito: x.status === "Feito", obs: x.obs || "", prot: "" })),
+  ];
+  const TIPOS = [...new Set(A.map((a) => a.tipo))].sort();
+  const lista = () => { const q = norm(agF.q), qd = soDig(agF.q);
+    return A.filter((a) => (agF.vista === "todos" || (agF.vista === "feitos" ? a.feito : !a.feito)) && (!agF.proc || a.tipo === agF.proc) && (!agF.de || a.data >= agF.de) && (!agF.ate || a.data <= agF.ate)
+      && (!q || norm(`${a.pet} ${a.tutor} ${a.oque} ${a.tipo} ${a.prot} ${a.obs}`).includes(q) || (qd.length >= 3 && soDig(`${a.cpf} ${a.tel}`).includes(qd))))
+      .sort((x, y) => (agF.vista === "feitos" ? y.data.localeCompare(x.data) : x.data.localeCompare(y.data)) || (x.hora || "").localeCompare(y.hora || "")); };
+  v.innerHTML = `<div class="barra"><h2>Agenda geral</h2></div>
+    <div class="card" style="padding:8px"><div class="duas"><label>🔎 Buscar por paciente, tutor, CPF, telefone ou procedimento<input id="agQ" value="${esc(agF.q)}" placeholder="ex.: Bob, Rita, 123.456…, quimio, vacina"></label>
+    <label>Procedimento<select id="agP"><option value="">Todos</option>${opts(TIPOS, agF.proc)}</select></label></div>
+    <div class="duas"><label>De<input type="date" id="agDe" value="${agF.de}"></label><label>Até<input type="date" id="agAte" value="${agF.ate}"></label></div></div>
+    <div class="tabs">${[["abertos", "A fazer"], ["feitos", "Já feitos"], ["todos", "Todos"]].map(([k, n]) => `<button class="btn ${agF.vista === k ? "ativo" : ""}" data-vi="${k}">${n}</button>`).join("")}
+      <button class="btn small" id="agHoje">Hoje</button><button class="btn small" id="agSem">Próx. 7 dias</button><button class="btn small" id="agLimpa">Limpar</button></div>
+    <div class="tabela-wrap"><table><thead><tr><th>Data / hora</th><th>Procedimento</th><th>Paciente / tutor</th><th>O quê</th><th>Situação</th><th></th></tr></thead><tbody id="agTb"></tbody></table></div><p class="muted small" id="agN"></p>`;
+  const des = () => { const L = lista().slice(0, 300), h = hoje();
+    $("#agN").textContent = `${lista().length} item(ns)${lista().length > 300 ? " — mostrando os 300 primeiros; use a busca" : ""}.`;
+    $("#agTb").innerHTML = L.map((a) => `<tr class="${!a.feito && a.data < h ? "linha-alerta" : ""}"><td><b>${fmtData(a.data)}</b> ${esc(a.hora)}<div class="small muted">${a.data ? ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(a.data + "T12:00:00").getDay()] : ""}</div></td><td>${esc(a.tipo)}</td>
+      <td><b>${esc(a.pet)}</b><div class="muted small">${esc(a.tutor)} ${a.tel ? "· " + esc(a.tel) : ""}${a.cpf ? " · CPF " + esc(a.cpf) : ""}</div></td><td>${esc(a.oque)}${a.obs ? `<div class="muted small">${esc(a.obs)}</div>` : ""}</td>
+      <td>${a.feito ? `<span class="tag ok">Feito</span>` : a.data < h ? `<span class="tag critico">Atrasado</span>` : a.data === h ? `<span class="tag alerta">Hoje</span>` : `<span class="tag neutro">Agendado</span>`}</td>
+      <td class="acoes-linha">${!a.feito && a.src === "vac" ? `<button class="btn small primary" data-ok="${a.id}">✔ Feito</button>` : ""}${a.tel && !a.feito ? `<a class="btn small" target="_blank" href="${waLink(a.tel, `Olá, ${(a.tutor || "").split(" ")[0]}! Lembrete da ${CLINICA.nome} 🐾: ${a.oque} do(a) *${a.pet}* em ${fmtData(a.data)}${a.hora ? " às " + a.hora : ""}.`)}">WhatsApp</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nada encontrado.</td></tr>`; };
+  des();
+  $("#agQ").oninput = (e) => { agF.q = e.target.value; des(); };
+  $("#agP").onchange = (e) => { agF.proc = e.target.value; des(); }; $("#agDe").onchange = (e) => { agF.de = e.target.value; des(); }; $("#agAte").onchange = (e) => { agF.ate = e.target.value; des(); };
+  v.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { agF.vista = b.dataset.vi; render(); }));
+  $("#agHoje").onclick = () => { agF.de = agF.ate = hoje(); agF.vista = "abertos"; render(); }; $("#agSem").onclick = () => { agF.de = hoje(); agF.ate = addDias(7); agF.vista = "abertos"; render(); };
+  $("#agLimpa").onclick = () => { agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" }; render(); };
+  $("#agTb").onclick = (e) => { const b = e.target.closest("[data-ok]"); if (!b) return; const a = A.find((x) => x.id === b.dataset.ok); modalConcluir(a.raw); };
 }
 
 /* ---------- Mensagens do dia (lembretes para os tutores) ---------- */
