@@ -111,9 +111,16 @@ export function corpoLembrete(it, pet, off) {
       : off === 0 ? `🩸 Hoje é o último dia (48 h antes da sessão de ${ses}) para o hemograma e a bioquímica do(a) *${pn}*. Já foi feito? Pode nos enviar o resultado.`
       : `🩸 O hemograma e a bioquímica do(a) *${pn}* ainda não foram registrados e a sessão de ${ses} depende deles. Podemos ajudar a agendar?`;
   } else if (it.categoria === "Quimioterapia") {
-    c = off < 0 ? `💙 ${quando[0].toUpperCase() + quando.slice(1)} é a sessão de quimioterapia (*${v}*) do(a) *${pn}*, dia ${d}. Traga os resultados do hemograma e da bioquímica.`
-      : off === 0 ? `💙 Hoje é a sessão de quimioterapia (*${v}*) do(a) *${pn}*. Estamos esperando vocês!`
-      : `💙 A sessão (*${v}*) do(a) *${pn}* estava prevista para ${d} e ainda não foi realizada (${atraso} dia(s)). Vamos reagendar?`;
+    const med = String(v || "").replace(/\s*—\s*sessão.*$/i, ""), marco = it.marco || "";
+    if (marco === "ultima" && off <= 0) c = off < 0 ? `🎉 O(a) *${pn}* está de parabéns! Chegamos à última sessão deste protocolo e estamos muito felizes por realizarmos esta última administração (*${med}*). Estamos aguardando vocês no dia *${d}*.`
+      : `🎉 Hoje é a última sessão deste protocolo do(a) *${pn}*! Parabéns, estamos muito felizes por realizarmos esta última administração (*${med}*). Estamos esperando vocês!`;
+    else {
+      c = off < 0 ? `💙 ${quando[0].toUpperCase() + quando.slice(1)} é o dia da *${med}* do(a) *${pn}*, dia ${d}. Traga os resultados do hemograma e da bioquímica.`
+        : off === 0 ? `💙 Hoje é o dia da *${med}* do(a) *${pn}*. Estamos esperando vocês!`
+        : `💙 A *${med}* do(a) *${pn}* estava prevista para ${d} e ainda não foi realizada (${atraso} dia(s)). Vamos reagendar?`;
+      if (off <= 0 && marco === "primeira") c += `\n\nÉ importante nos mantermos informados neste primeiro momento. É normal surgirem dúvidas: estamos aqui para esclarecer e você pode contar com o nosso apoio durante todo o tratamento.`;
+      if (off <= 0 && marco === "penultima") c += `\n\nO(a) *${pn}* está chegando próximo ao final das sessões de quimioterapia. Seguimos firmes para completarmos este ciclo de tratamento! 💪`;
+    }
   } else if (t === "Vacina") {
     c = off < 0 ? `💉 A vacina *${v}* do(a) *${pn}* ${off === -1 ? "será amanhã" : `vence em ${-off} dias`} (${d}). Vamos agendar?`
       : off === 0 ? `💉 Hoje é o dia da vacina *${v}* do(a) *${pn}*. Esperamos vocês!`

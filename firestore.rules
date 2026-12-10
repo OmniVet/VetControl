@@ -132,7 +132,7 @@ service cloud.firestore {
     match /vacinacoes/{id} {
       allow read: if ativo() || (logado() && resource.data.tutorUid == request.auth.uid);
       allow create, update: if ativo();
-      allow delete: if master();
+      allow delete: if master() || (ativo() && resource.data.status == "Agendada"); // apagar só o que ainda não foi feito
     }
     // Só a versão do login, indexada pelo hash do CPF: dá para consultar um, nunca listar
     match /acessos/{hash} {
