@@ -2886,8 +2886,13 @@ function modalQuimio(p) {
     <label id="qtOutroL" class="hidden">Nome do quimioterápico<input name="outro" id="qtOutro"></label>
     <p class="small" id="qtAviso" style="color:var(--vermelho);margin:0"></p>
     <div class="duas"><label>Via<input name="via" id="qtVia" placeholder="ex.: IV, oral"></label><label>Dose / protocolo (anotação)<input name="dose" placeholder="ex.: 30 mg/m² — conforme oncologista"></label></div>
-    <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
-    <div class="duas"><label>Quantas sessões<input type="number" min="1" name="n" value="4"></label><label>A cada (dias)<input type="number" min="0" name="cada" id="qtCada" value="21"></label></div>
+    <div class="duas"><label>Data da 1ª sessão<input type="date" name="data" id="qtData" required value="${hoje()}"></label><label>Hora<input type="time" name="hora"></label></div>
+    <b class="small">Como se repete?</b>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0" id="qtRep"><button type="button" class="btn small" data-c="7">Toda semana (7 dias)</button><button type="button" class="btn small" data-c="14">A cada 14 dias</button><button type="button" class="btn small" data-c="20">A cada 20 dias</button><button type="button" class="btn small" data-c="30">A cada 30 dias</button><button type="button" class="btn small" data-c="1">Dias seguidos</button><button type="button" class="btn small" data-c="sug" id="qtSug">Intervalo sugerido do remédio</button><button type="button" class="btn small" data-c="var">📅 Dias variados (escolho as datas)</button></div>
+    <div class="duas" id="qtAuto"><label>Quantas sessões<input type="number" min="1" name="n" id="qtN" value="4"></label><label>A cada (dias)<input type="number" min="1" name="cada" id="qtCada" value="21"></label></div>
+    <label id="qtSnapL" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="qtSnap" checked> Marcar sempre em <b>quarta ou sexta-feira</b> (dias de quimioterapia da clínica) — desmarque para usar as datas exatas</label>
+    <div id="qtVarL" class="hidden duas"><label>Adicionar uma data<input type="date" id="qtVarD"></label><button type="button" class="btn" id="qtVarB" style="align-self:end">+ data</button></div>
+    <div class="card" style="padding:8px;margin:6px 0"><b class="small">Sessões que serão criadas</b> <span class="muted small" id="qtCont"></span> <span class="muted small">— você pode ajustar cada data:</span><div id="qtLista"></div></div>
     <div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="pre" id="qtPre" checked> 🩸 Avisar o tutor para fazer hemograma + bioquímica <b>antes</b> de cada sessão — <select name="preDias" style="width:auto"><option value="3">aviso 72 h antes (fazer entre 72 e 48 h)</option><option value="2">aviso 48 h antes</option></select></label>
     <p class="small muted" id="qtPreNota" style="margin:0 0 6px">Mensagem: lembrar os exames de sangue e enviar o resultado à recepção; se precisar de nova requisição, pedir antes.</p>
     <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="acomp" checked> 💬 Perguntar ao tutor <b>como o paciente está</b> depois de cada sessão — dias depois: <input name="acDias" value="1, 3, 7" style="width:110px"> <span class="small muted">(1 = 24 h, 3 = 72 h, 7 = uma semana)</span></label>
@@ -2897,20 +2902,38 @@ function modalQuimio(p) {
     <p class="muted small">Intervalo, via e avisos são sugestões — confirme com o oncologista. As datas podem ser mudadas depois (se uma sessão atrasar, as próximas são recalculadas ao concluir). Os avisos ao tutor saem em Mensagens do dia.</p>`,
   async (f) => {
     const nome = f.drug === "__outro" ? f.outro.trim() : f.drug; if (!nome) throw new Error("Escolha o quimioterápico.");
-    const n = Math.max(1, Number(f.n || 1)), ds = sessoes(f.data, n, Number(f.cada || 0)), grupo = "qt-" + Date.now();
+    const ds = [...new Set(S.filter(Boolean))].sort(); if (!ds.length) throw new Error("Não há nenhuma sessão: escolha a repetição ou adicione as datas.");
+    const n = ds.length, grupo = "qt-" + Date.now();
     for (const [k, data] of ds.entries()) {
+      const gapAntes = k === 0 ? 99 : difDias(ds[k - 1], data), gapDepois = k === n - 1 ? 99 : difDias(data, ds[k + 1]); // dias seguidos: sem exame antes e pergunta "como está" só depois da última do bloco
       await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: n > 1 ? `${nome} — sessão ${k + 1}/${n}` : nome, tipo: "Notificação", categoria: "Quimioterapia", via: f.via, dose: f.dose, data, hora: f.hora, obs: f.obs, status: "Agendada", protocoloGrupo: grupo });
-      if (f.pre && Number(f.cada || 0) > 1) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", modelo: "preexame", umaVez: true, data: somaDias(data, -Math.max(1, Number(f.preDias || 3))), sessao: data, obs: `Antes da sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
-      if (f.acomp && (Number(f.cada || 0) > 1 || k === ds.length - 1)) for (const dd of String(f.acDias || "").split(/[,; ]+/).map(Number).filter((z) => z > 0)) // dias seguidos: só depois da última sessão
+      if (f.pre && gapAntes > 1) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: "Hemograma + bioquímica (pré-quimio)", tipo: "Exame", categoria: "Exame pré-quimio", modelo: "preexame", umaVez: true, data: somaDias(data, -Math.max(1, Number(f.preDias || 3))), sessao: data, obs: `Antes da sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
+      if (f.acomp && gapDepois > 1) for (const dd of String(f.acDias || "").split(/[,; ]+/).map(Number).filter((z) => z > 0))
         await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: `Como está o paciente (${dd === 1 ? "24 h" : dd === 3 ? "72 h" : dd + " dias"} após a quimio)`, tipo: "Notificação", categoria: "Pós-quimio", modelo: "posquimio", umaVez: true, data: somaDias(data, dd), sessao: data, obs: `Após a sessão ${k + 1} (${nome})`, status: "Agendada", protocoloGrupo: grupo });
       if (f.pos) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: `Hemograma de controle (após ${nome})`, tipo: "Exame", categoria: "Exame de acompanhamento", data: somaDias(data, Math.max(1, Number(f.posDias || 7))), sessao: data, obs: `Depois da sessão ${k + 1}`, status: "Agendada", protocoloGrupo: grupo });
     }
     toast(`${n} sessão(ões) de quimioterapia na agenda.`);
   }, "Criar na agenda");
-  const seg = () => { const sg = Number($("#qtCada").value || 0) <= 1; $("#qtPre").disabled = sg; if (sg) $("#qtPre").checked = false; $("#qtSeg").textContent = sg ? "Sessões em dias seguidos: não pede exame antes de cada sessão; as perguntas “como está” saem só depois da última." : ""; };
-  $("#qtCada").oninput = seg; seg();
+  const DS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], dow = (d) => new Date(d + "T12:00:00").getDay(), ehQS = (d) => [3, 5].includes(dow(d));
+  const encaixa = (d) => { for (const o of [0, 1, -1, 2, -2, 3, -3]) { const c = somaDias(d, o); if (ehQS(c)) return c; } return d; }; // quarta ou sexta mais próxima
+  let S = [], variados = false, base = null;
+  const desenha = () => { S.sort(); const seg = S.some((d, i) => i && difDias(S[i - 1], d) <= 1);
+    $("#qtCont").textContent = `(${S.length})`; $("#qtSeg").textContent = seg ? "Há sessões em dias seguidos: não pede exame antes dessas sessões; as perguntas “como está” saem só depois da última do bloco." : "";
+    $("#qtLista").innerHTML = S.map((d, i) => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><b style="width:28px">${i + 1}ª</b><input type="date" value="${esc(d)}" data-i="${i}" style="width:auto"> <span class="small ${ehQS(d) ? "" : "muted"}" style="min-width:70px">${DS[dow(d)]}${ehQS(d) ? " ✔" : ""}</span><button type="button" class="btn small danger" data-x="${i}">✕</button></div>`).join("") || `<p class="muted small">Nenhuma sessão ainda.</p>`; };
+  const gera = () => { if (variados) return desenha(); const d0 = $("#qtData").value; if (!d0) return; const cada = Math.max(1, Number($("#qtCada").value || 1)), n = Math.min(60, Math.max(1, Number($("#qtN").value || 1)));
+    S = sessoes(d0, n, cada).map((d, i) => ($("#qtSnap").checked && cada > 1 ? encaixa(d) : d)); desenha(); };
+  const modo = (v2) => { variados = v2; $("#qtAuto").classList.toggle("hidden", v2); $("#qtSnapL").classList.toggle("hidden", v2); $("#qtVarL").classList.toggle("hidden", !v2); if (v2) S = []; gera(); };
+  $("#qtRep").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const c = b.dataset.c;
+    if (c === "var") return modo(true); if (variados) modo(false);
+    if (c === "sug") { const q = QUIMIOTERAPICOS.find((x) => x.nome === $("#qtDrug").value); if (!q) return toast("Escolha o quimioterápico primeiro."); $("#qtCada").value = q.cada; } else $("#qtCada").value = c;
+    gera(); };
+  ["qtData", "qtN", "qtCada"].forEach((id) => ($("#" + id).oninput = gera)); $("#qtSnap").onchange = gera;
+  $("#qtVarB").onclick = () => { const d = $("#qtVarD").value; if (!d) return toast("Escolha a data."); if (!S.includes(d)) S.push(d); $("#qtVarD").value = ""; desenha(); };
+  $("#qtLista").onchange = (e) => { const i = e.target.dataset?.i; if (i !== undefined) { S[Number(i)] = e.target.value; desenha(); } };
+  $("#qtLista").onclick = (e) => { const x = e.target.closest("[data-x]"); if (x) { S.splice(Number(x.dataset.x), 1); desenha(); } };
   $("#qtDrug").onchange = (e) => { const q = QUIMIOTERAPICOS.find((x) => x.nome === e.target.value); $("#qtOutroL").classList.toggle("hidden", e.target.value !== "__outro");
-    if (q) { $("#qtCada").value = q.cada; $("#qtVia").value = q.via || ""; } $("#qtAviso").textContent = q?.aviso || ""; seg(); };
+    if (q) { $("#qtCada").value = q.cada; $("#qtVia").value = q.via || ""; } $("#qtAviso").textContent = q?.aviso || ""; gera(); };
+  gera();
 }
 
 // Exames seriados: um roteiro com vários exames (ou o mesmo exame várias vezes), cada um com sua data. Dá para gerar uma repetição e/ou adicionar linha por linha.
