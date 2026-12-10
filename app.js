@@ -17,7 +17,7 @@ import { resolverCombinacoes } from "./busca-exames.js";
 import { montarBusca } from "./busca-catalogo.js";
 import { IMAGEM_TABELA, LAB_VETPLUS } from "./servicos-tabela.js";
 import { chave } from "./busca-catalogo.js";
-import { EXECUTORES_IMAGEM, EXAMES_IMAGEM, EMAIL_ATENDIMENTO, LABS_PLANO } from "./firebase-config.js";
+import { EXECUTORES_IMAGEM, PROFISSIONAIS_IMAGEM, EXAMES_IMAGEM, EMAIL_ATENDIMENTO, LABS_PLANO } from "./firebase-config.js";
 import { firebaseConfig, MASTER_EMAIL, DISTRIBUIDORAS, MEDIDAS, SALAS, DIAS_ALERTA_VALIDADE, EXAMES, STATUS_EXAME, STATUS_REPOSICAO, INV_CATEGORIAS, INV_LOCAIS, INV_ESTADO, LABORATORIOS, CONVENIOS, ORIGENS, CLINICA, DIAS_SEM_USO, VACINAS, VACINAS_COMERCIAIS, DIAS_A_VENCER, DOMINIO_TUTOR, TIPOS_AMBULATORIO, TABELAS_PRECO, CATEGORIAS_SERVICO, VALIDADE_ORCAMENTO_DIAS, CATALOGO_INICIAL, GEMINI_API_KEY, GEMINI_MODEL, DIAS_ANALISE, DIAS_COBERTURA_MINIMO, DIAS_COBERTURA_IDEAL, GOOGLE_CSE_KEY, GOOGLE_CSE_CX, QUIMIOTERAPICOS } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
@@ -1646,8 +1646,13 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       <p id="pgAviso" class="small hidden" style="color:#b25e00">Plano de saúde geralmente não aceita perfil: este perfil será lançado <b>exame por exame</b> (${(c.composicao || []).length} exames).</p>
       <div class="barra"><button type="button" class="btn primary" id="pgOk">Adicionar à requisição</button><button type="button" class="btn" id="pgNao">Cancelar</button></div>`;
     const sug = isPrest(c) ? profDoOrcamento(c.nome) : null; if (sug) bx.insertAdjacentHTML("beforeend", `<p class="small" style="color:#0b6b3a">💡 Pelo orçamento nº ${esc(sug.numero)}, este serviço é de <b>${esc(sug.prof)}</b> (já escolhido abaixo).</p>`);
-    const profSel = () => { if (!isPrest(c)) return; const pl = $("#pgTipo").value === "Plano", cur = $("#pgProf").value;
-      $("#pgProf").innerHTML = `<option value="">— escolha —</option>` + (c.profs?.length ? c.profs : nomesProf.map((p) => ({ p }))).map((x) => `<option value="${esc(x.p)}" ${x.p === (cur || sug?.prof) ? "selected" : ""}>${esc(x.p)}${x.valor && !pl ? " — " + brl(x.valor) : ""}</option>`).join("") + (sug && !(c.profs?.length ? c.profs.map((x) => x.p) : nomesProf).includes(sug.prof) ? `<option selected>${esc(sug.prof)}</option>` : ""); };
+    const tipoImg = (n) => { n = norm(n); if (/cardio|eletro|pressao arterial|\becg\b/.test(n)) return "cardio"; if (/ultra|elastograf|ecograf/.test(n)) return "ultrassom"; if (/raio|\brx\b/.test(n)) return "raio-x"; return ""; };
+    const valProf = (p) => { const t = c.profs?.find((x) => x.p === p); if (t) return t.valor; const vs = [...new Set((c.profs || []).map((x) => x.valor))]; return vs.length === 1 ? vs[0] : undefined; };
+    const profSel = () => { if (!isPrest(c)) return; const pl = $("#pgTipo").value === "Plano", cur = $("#pgProf").value || sug?.prof || "", T = tipoImg(c.nome);
+      const fixos = PROFISSIONAIS_IMAGEM.filter((f) => !T || f.faz.includes(T)).map((f) => f.nome), todosFixos = PROFISSIONAIS_IMAGEM.map((f) => f.nome);
+      const lista = T ? fixos : (c.profs?.length ? c.profs.map((x) => x.p) : nomesProf), outros = T ? (c.profs || []).map((x) => x.p).filter((p) => !todosFixos.includes(p)) : [];
+      const op = (p) => { const v = valProf(p); return `<option value="${esc(p)}" ${p === cur ? "selected" : ""}>${esc(p)}${v && !pl ? " — " + brl(v) : ""}</option>`; };
+      $("#pgProf").innerHTML = `<option value="">— escolha o profissional —</option>` + lista.map(op).join("") + (outros.length ? `<optgroup label="Outros da tabela">${outros.map(op).join("")}</optgroup>` : "") + (cur && ![...lista, ...outros].includes(cur) ? `<option selected>${esc(cur)}</option>` : ""); };
     const mudou = () => { const pl = $("#pgTipo").value === "Plano"; $("#pgPlanoBox").classList.toggle("hidden", !pl); $("#pgAviso").classList.toggle("hidden", !(pl && ehPerfil)); profSel(); };
     $("#pgTipo").onchange = mudou; mudou(); bx.scrollIntoView({ block: "nearest" });
     $("#pgNao").onclick = () => { pend = null; bx.classList.add("hidden"); };
@@ -1659,7 +1664,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
         const indiv = cat.filter((k) => !isPrest(k) && k.tipo === "individual");
         c.composicao.forEach((nm) => { const ch = chave(nm), ok = indiv.filter((k) => chave(k.nome) === ch); const k = ok.find((z) => z.laboratorio === c.laboratorio) || [...ok].sort((p, q) => p.valor - q.valor)[0];
           if (k) itens.push(base(k, { obsPerfil: c.nome })); else faltou.push(nm); });
-      } else { const v = c.profs?.find((x) => x.p === prof)?.valor; itens.push(base(k0, v ? { valor: v } : {})); }
+      } else { const v = isPrest(c) ? valProf(prof) : undefined; itens.push(base(k0, v ? { valor: v } : {})); }
       if (pl && LABS_PLANO?.length) itens.forEach((e) => { if (e.pagamento === "Convênio" && !isPrest(e) && !LABS_PLANO.includes(e.laboratorio)) e.laboratorio = LABS_PLANO[0]; });
       pend = null; bx.classList.add("hidden"); $("#addCat").value = ""; buscar(); desenhar();
       toast(faltou.length ? `Incluído. Sem exame avulso para: ${faltou.join(", ")} — inclua à mão.` : "Exame incluído. Pode escolher o próximo."); };
