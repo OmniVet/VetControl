@@ -136,7 +136,15 @@ export const CARGOS = [
 ];
 
 // Quem pode aparecer como "Realizado por" nos exames de imagem (médicos ou empresas). Edite à vontade.
-export const EXECUTORES_IMAGEM = ["João Paulo", "Alisson", "Dhyego", "Rodrigo Noronha", "Martiniano Edwirgns", "Hernani Bezerra", "Inpulse"];
+export const EXECUTORES_IMAGEM = ["Dr. João Paulo", "Dr. Alisson", "Dr. Dheygo", "Dr. Rodrigo Noronha", "Dr. Martiniano", "Hernani Bezerra", "Inpulse"];
+// Quem realiza exame de imagem na clínica e o que faz (ultrassom, raio-x, cardio). Na Requisição, ao escolher o exame, só aparecem os que fazem aquele tipo. Edite à vontade.
+export const PROFISSIONAIS_IMAGEM = [
+  { nome: "Dr. Rodrigo Noronha", faz: ["ultrassom"] },
+  { nome: "Dr. Dheygo", faz: ["ultrassom"] },
+  { nome: "Dr. Alisson", faz: ["raio-x"] },
+  { nome: "Dr. João Paulo", faz: ["raio-x"] },
+  { nome: "Dr. Martiniano", faz: ["cardio"] }
+];
 // Exames de imagem disponíveis no início (a lista pode crescer depois no Catálogo de exames)
 // Exames de imagem detalhados que aparecem na lista da Requisição (um para cada profissional). Edite à vontade.
 export const EXAMES_IMAGEM_DETALHE = ["Ultrassom abdominal", "Ultrassom gestacional", "Raio-X tórax", "Raio-X laringe", "Raio-X abdome", "Raio-X coluna", "Raio-X membros", "Elastografia"];

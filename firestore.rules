@@ -156,6 +156,9 @@ service cloud.firestore {
     match /listaCompras/{id} {
       allow read, write: if ativo();
     }
+    // Protocolos de vacina criados pela clínica
+    match /protocolosVacina/{id} { allow read, write: if ativo(); }
+
     // Fornecedores por categoria (preços e comparação): todos os ativos leem; master/estoquista alteram
     match /fornCat/{id} { allow read: if ativo(); allow write: if estoquista(); }
     match /fornLista/{id} { allow read: if ativo(); allow write: if estoquista(); }

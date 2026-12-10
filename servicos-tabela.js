@@ -179,35 +179,35 @@ export const IMAGEM_TABELA = [
 {
 "codigo": "VUSG021",
 "exame": "Ultrassom Gestacional",
-"profissional": "Dr. Dyego",
+"profissional": "Dr. Dheygo",
 "valor": 280,
 "interno": false
 },
 {
 "codigo": "VUSG022",
 "exame": "Ultrassom por Região",
-"profissional": "Dr. Dyego",
+"profissional": "Dr. Dheygo",
 "valor": 300,
 "interno": false
 },
 {
 "codigo": "VUSG023",
 "exame": "Ultrassom Musculoesquelético",
-"profissional": "Dr. Dyego",
+"profissional": "Dr. Dheygo",
 "valor": 400,
 "interno": false
 },
 {
 "codigo": "VUSG024",
 "exame": "Elastografia",
-"profissional": "Dr. Dyego",
+"profissional": "Dr. Dheygo",
 "valor": 400,
 "interno": false
 },
 {
 "codigo": "VUSG025",
 "exame": "Elastografia + Biópsia",
-"profissional": "Dr. Dyego",
+"profissional": "Dr. Dheygo",
 "valor": 560,
 "interno": false
 },
@@ -277,7 +277,7 @@ export const IMAGEM_TABELA = [
 {
 "codigo": "VRXR004",
 "exame": "Raio-X por Estudo",
-"profissional": "Dr. Allyson",
+"profissional": "Dr. Alisson",
 "valor": 360,
 "interno": false
 },
