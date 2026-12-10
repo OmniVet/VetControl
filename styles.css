@@ -192,3 +192,5 @@ table.ficha input[type=number]{width:90px}
 tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor-amarelo td{background:#fff3b8}
 .cor-chip{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;border:1px solid #999}
 .cor-chip.vermelho{background:#ffc9c9}.cor-chip.azul{background:#bcd8ff}.cor-chip.amarelo{background:#ffe680}
+
+.fc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
