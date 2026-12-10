@@ -2834,13 +2834,13 @@ async function telaProtocolos(v) {
       $("#pcPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
         <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")} · WhatsApp ${esc(p.whatsapp || p.telefone || "—")}</div>
         ${p.semAviso ? `<div class="tag critico" style="margin-top:6px">🚫 Notificações canceladas — ${esc(p.motivoSemAviso || "")}${p.semAvisoEm ? " (desde " + fmtData(p.semAvisoEm) + ")" : ""}</div>` : ""}
-        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcOp">✂️ Pós-operatório (alta)</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
+        <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="pcProto">📋 Aplicar protocolo</button><button class="btn" id="pcVac">💉 Vacina avulsa</button><button class="btn" id="pcLem">🔔 Lembrete de retorno / procedimento</button><button class="btn" id="pcMed">💊 Medicação (agendar / repetir)</button><button class="btn" id="pcEx">🧪 Exame / acompanhamento</button><button class="btn" id="pcQt">🧬 Quimioterapia</button><button class="btn" id="pcOp">✂️ Pós-operatório (alta)</button><button class="btn" id="pcSer">🧪 Exames seriados (roteiro com datas)</button><button class="btn" id="pcNot">🔔 Notificação avulsa (teste, retorno…)</button><button class="btn" id="pcEd">Editar paciente</button><button class="btn" id="pcBloq">${p.semAviso ? "✅ Reativar notificações" : "🚫 Cancelar notificações"}</button></div></div>
         <h3>Agenda do paciente</h3>${tabAg(ag, false)}
         <h3>Já realizado (últimos 15)</h3><div class="tabela-wrap"><table><tbody>${feitos.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${ICONE_TIPO[x.tipo || "Vacina"]} ${esc(x.vacina)}${x.categoria ? ` <span class="tag neutro">${esc(x.categoria)}</span>` : ""}</td><td class="muted small">${esc([x.dose, x.produto, x.lote && "lote " + x.lote].filter(Boolean).join(" · "))}</td></tr>`).join("") || `<tr><td class="muted">Nada ainda.</td></tr>`}</tbody></table></div>`;
       $("#pcProto").onclick = () => modalProtocolo(p, hist);
       $("#pcVac").onclick = () => modalVacina(p, { hist });
       $("#pcMed").onclick = () => modalAcompanhamento(p, "Medicação"); $("#pcEx").onclick = () => modalAcompanhamento(p, "Exame");
-      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcOp").onclick = () => modalPosOp(p); $("#pcSer").onclick = () => modalSeriados(p);
+      $("#pcNot").onclick = () => modalNotificacao(p); $("#pcLem").onclick = () => modalLembrete(p); $("#pcQt").onclick = () => modalQuimio(p); $("#pcOp").onclick = () => modalPosOp(p); $("#pcSer").onclick = () => modalSeriados(p);
       $("#pcEd").onclick = () => modalPet(p); $("#pcBloq").onclick = () => modalSemAviso(p, hist);
     } else {
       const lim = addDias(30), ag = vacs.filter((x) => x.status === "Agendada" && x.data <= lim).sort((a, b) => a.data.localeCompare(b.data));
@@ -3076,6 +3076,30 @@ function modalSeriados(p) {
 }
 
 // Pós-operatório: a partir da alta, mensagens padronizadas ao tutor (como está o paciente e retirada de pontos). Uma vez cada, no dia certo, na lista de Mensagens do dia.
+// Lembrete de retorno / procedimento: escreve só o que o paciente deve fazer e a(s) data(s). Avisos ao tutor: 5 dias antes, no dia, 10 dias e 1 mês de atraso.
+function modalLembrete(p) {
+  const D = [], sug = ["Eletroquimioterapia", "Reavaliação oncológica", "Check-up geral", "Retorno cardiológico", "Retorno para reavaliação", "Exames de controle", "Retirada de pontos", "Limpeza dentária"];
+  const somaMeses = (iso, m) => { const d = new Date(iso + "T12:00:00"); d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); };
+  abrirModal(`Lembrete — ${p.nome}`, `
+    <label>O que o paciente deve fazer?<input name="texto" required list="dlLem" placeholder="ex.: Eletroquimioterapia / Reavaliação oncológica"></label><datalist id="dlLem">${sug.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="card" style="padding:8px;background:#f5f8fd"><b class="small">Quando?</b>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[["+15 dias", "d", 15], ["+1 mês", "m", 1], ["+2 meses", "m", 2], ["+3 meses", "m", 3], ["+6 meses", "m", 6], ["+12 meses", "m", 12]].map(([t, k, n]) => `<button type="button" class="btn small" data-rel="${k}|${n}">${t}</button>`).join("")}</div>
+      <div class="duas"><label>A partir de<input type="date" id="lmBase" value="${hoje()}"></label><label>Ou escolha uma data<input type="date" id="lmData"></label></div><button type="button" class="btn small" id="lmAdd">+ adicionar esta data</button>
+      <div id="lmLista" style="margin-top:6px"></div></div>
+    <label>Observação (opcional)<input name="obs" placeholder="ex.: lembrar do jejum"></label>
+    <p class="muted small">O tutor recebe a mensagem em <b>Mensagens do dia</b>: <b>5 dias antes</b>, <b>no dia</b>, <b>10 dias depois</b> (se atrasar) e <b>1 mês depois</b>. Quando o paciente fizer, marque ✔ Feito na Agenda geral e os avisos param.</p>`,
+  async (f) => { const ds = [...new Set(D)].sort(); if (!ds.length) throw new Error("Escolha pelo menos uma data.");
+    const g = "lm-" + Date.now();
+    for (const data of ds) await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: f.texto.trim(), tipo: "Notificação", categoria: "Lembrete", modelo: "lembrete", data, obs: f.obs.trim(), status: "Agendada", lembreteGrupo: g });
+    toast(`${ds.length} lembrete(s) criado(s).`); }, "Criar lembrete");
+  const des = () => { D.sort(); $("#lmLista").innerHTML = D.map((d, i) => `<span class="tag neutro" style="margin:2px">${fmtData(d)} <a href="#" data-x="${i}">✕</a></span>`).join("") || `<span class="muted small">Nenhuma data ainda.</span>`; };
+  $("#modalCorpo").onclick = (e) => { const r = e.target.closest("[data-rel]"), x = e.target.closest("[data-x]");
+    if (r) { const [k, n] = r.dataset.rel.split("|"), b = $("#lmBase").value || hoje(), d = k === "m" ? somaMeses(b, Number(n)) : somaDias(b, Number(n)); if (!D.includes(d)) D.push(d); des(); }
+    if (x) { e.preventDefault(); D.splice(Number(x.dataset.x), 1); des(); } };
+  $("#lmAdd").onclick = () => { const d = $("#lmData").value; if (!d) return toast("Escolha a data."); if (!D.includes(d)) D.push(d); $("#lmData").value = ""; des(); };
+  des();
+}
+
 function modalPosOp(p) {
   const PAD = [{ d: 1, t: "posop", n: "24 h depois da alta — como está o paciente" }, { d: 3, t: "posop", n: "72 h depois — como está o paciente" }, { d: 5, t: "posop", n: "5 dias depois — como está o paciente" }, { d: 10, t: "pontos", n: "10 dias depois — já perto de retirar os pontos" }, { d: 15, t: "pontos2", n: "15 dias depois — hora de retirar os pontos" }];
   abrirModal(`Pós-operatório — ${p.nome}`, `
@@ -3170,7 +3194,7 @@ let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" };
 async function telaAgenda(v) {
   const [pets, vacs, prog] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(collection(db, "programados")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
   const pm = Object.fromEntries(pets.map((p) => [p.id, p]));
-  const cat = (it) => (["Quimioterapia", "Exame pré-quimio", "Pós-quimio"].includes(it.categoria) ? "Quimioterapia" : it.categoria === "Pós-operatório" ? "Pós-operatório" : it.categoria === "Ambulatório" || it.tipo === "Medicação" ? "Medicação" : it.categoria === "Exame seriado" || it.tipo === "Exame" ? "Exame" : (it.tipo || "Vacina") === "Vacina" ? "Vacina" : "Outros");
+  const cat = (it) => it.categoria === "Lembrete" ? "Lembrete / retorno" : (["Quimioterapia", "Exame pré-quimio", "Pós-quimio"].includes(it.categoria) ? "Quimioterapia" : it.categoria === "Pós-operatório" ? "Pós-operatório" : it.categoria === "Ambulatório" || it.tipo === "Medicação" ? "Medicação" : it.categoria === "Exame seriado" || it.tipo === "Exame" ? "Exame" : (it.tipo || "Vacina") === "Vacina" ? "Vacina" : "Outros");
   const A = [
     ...vacs.filter((x) => x.status !== "Cancelada").map((x) => { const p = pm[x.petId] || {}; return { src: "vac", id: x.id, raw: x, data: x.data, hora: x.hora || "", pet: x.petNome || p.nome || "", tutor: p.tutorNome || "", cpf: p.tutorCpf || x.tutorCpf || "", tel: p.whatsapp || p.telefone || "", oque: x.vacina || "", tipo: cat(x), feito: x.status === "Realizada", obs: x.obs || "", prot: x.protocolo || "" }; }),
     ...prog.filter((x) => x.status !== "Cancelado").map((x) => ({ src: "prog", id: x.id, raw: x, data: x.data, hora: x.hora || "", pet: x.petNome || "", tutor: x.tutorNome || "", cpf: x.tutorCpf || "", tel: x.telefone || "", oque: x.descricao || "", tipo: x.tipo === "Medicação" ? "Medicação" : x.tipo === "Exame" ? "Exame" : "Ambulatório · " + (x.tipo || ""), feito: x.status === "Feito", obs: x.obs || "", prot: "" })),
@@ -3219,7 +3243,7 @@ async function telaMensagens(v) {
   const ultimo = {}; av.docs.forEach((d) => { const x = d.data(), id = String(x.chave || "").split("|")[0]; if (x.em && (!ultimo[id] || x.em > ultimo[id])) ultimo[id] = x.em; });
   const faixaOk = (r) => msgFaixa === "atrasados" ? r > 0 : msgFaixa === "hoje" ? r === 0 : msgFaixa === "prox3" ? r < 0 && r >= -3 : msgFaixa === "demais" ? r < -3 && r >= -30 : msgFaixa === "tudo30" ? r >= -30 : r >= -3;
   const todos = msgModo === "tudo"
-    ? vacs.filter((it) => it.status === "Agendada" && it.data).map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const real = difDias(it.data, hoje()); if (!it.umaVez && !faixaOk(real)) return null;
+    ? vacs.filter((it) => it.status === "Agendada" && it.data).map((it) => { const pet = pets.find((p) => p.id === it.petId); if (!pet) return null; const real = difDias(it.data, hoje()); if (it.categoria === "Lembrete") { const o = lembreteDevido(it, hoje(), enviados); return o === null ? null : { it, pet, off: o, real }; } if (!it.umaVez && !faixaOk(real)) return null;
         if (it.umaVez) { if (real < 0 || real > 3 || ultimo[it.id]) return null; return { it, pet, off: real, real }; } // contatos pós-quimio/cirurgia e aviso de exame: só no dia (até 3 dias depois) e uma vez
         const u = ultimo[it.id]; if (u && (u === hoje() || (real > 0 && difDias(u, hoje()) < 3))) return null; // já avisado hoje (atrasados: não repete por 3 dias)
         return { it, pet, off: real, real }; }).filter(Boolean)
@@ -3464,11 +3488,11 @@ async function telaAmbPaciente(v) {
     ].filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d));
     $("#apPainel").innerHTML = `<div class="card" style="padding:12px;margin-top:8px"><h3 style="margin:0">${esc(p.nome)} <span class="muted small">${esc([p.especie, p.raca, p.sexo, idadeDe(p.nascimento)].filter(Boolean).join(" · "))}</span></h3>
       <div class="muted">Tutor: <b>${esc(p.tutorNome || "")}</b> · CPF ${fmtCpf(p.tutorCpf)} · Tel. ${esc(p.telefone || "—")}</div>
-      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apOp">✂️ Pós-operatório (alta)</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
+      <div class="acoes-linha" style="margin-top:8px"><button class="btn primary" id="apRx">💊 Nova prescrição de medicações</button><button class="btn" id="apLem">🔔 Lembrete de retorno / procedimento</button><button class="btn" id="apQt">🧬 Quimioterapia</button><button class="btn" id="apOp">✂️ Pós-operatório (alta)</button><button class="btn" id="apSer">🧪 Exames seriados</button><button class="btn" id="apProg">🩺 Programar atendimento</button><button class="btn" id="apEd">✏ Editar cadastro</button>${grupos.length ? `<button class="btn" id="apPrint">🖨 Ficha de medicações</button>` : ""}</div></div>
       <h3>💊 Medicações programadas <span class="muted small">(${ag.length})</span></h3>${meds(ag)}
       <h3>📚 Histórico do paciente <span class="muted small">(vacinas, medicações feitas, atendimentos e exames)</span></h3>
       <div class="tabela-wrap"><table><thead><tr><th>Data</th><th>O que</th><th>Detalhes</th><th>Quem</th></tr></thead><tbody>${linhas.map((x) => `<tr><td>${fmtData(x.d)}</td><td>${x.ic} ${esc(x.t)}</td><td class="small muted">${esc(x.s)}</td><td class="small">${esc(x.q)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem histórico ainda.</td></tr>`}</tbody></table></div>`;
-    $("#apRx").onclick = () => modalPrescricao(p); $("#apQt").onclick = () => modalQuimio(p); $("#apOp").onclick = () => modalPosOp(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
+    $("#apRx").onclick = () => modalPrescricao(p); $("#apLem").onclick = () => modalLembrete(p); $("#apQt").onclick = () => modalQuimio(p); $("#apOp").onclick = () => modalPosOp(p); $("#apSer").onclick = () => modalSeriados(p); $("#apEd").onclick = () => modalPet(p); $("#apProg").onclick = () => modalProgramar([p]);
     $("#apPrint") && ($("#apPrint").onclick = () => fichaMedicacoes(p, hist.filter((x) => x.prescricaoId)));
   };
   lista(); painel();

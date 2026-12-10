@@ -79,6 +79,7 @@ export const REGUAS = {
   Vacina: [-15, -7, -3, 0, 7, 15, 30, 90],
   "Medicação": [-2, 1, 2, 3], Exame: [-2, 1, 2, 3], "Notificação": [-2, 0, 1, 3],
   Quimioterapia: [-1, 0, 1, 3],
+  Lembrete: [-5, 0, 10, 30], // retornos e procedimentos: 5 dias antes, no dia, 10 dias e 1 mês de atraso
   "Exame pré-quimio": [-1, 0, 1], // data do item = 48 h antes da sessão; -1 = 72 h antes
 };
 export const reguaDe = (it) => (it.umaVez ? [0] : REGUAS[it.categoria]) || REGUAS[it.tipo || "Vacina"] || [-2, 0];
@@ -100,6 +101,10 @@ export function corpoLembrete(it, pet, off) {
   const pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
   const quando = off === -1 ? "amanhã" : `em ${-off} dias`;
   let c;
+  if (it.modelo === "lembrete") return off < 0 ? `🔔 Olá, tudo bem? Passando para lembrar que o(a) *${pn}* deve realizar *${v}* no dia *${d}*. Vamos agendar? Manter esse acompanhamento em dia é muito importante.`
+    : off === 0 ? `🔔 Hoje é o dia de *${v}* do(a) *${pn}*. Estamos esperando vocês!`
+    : off >= 30 ? `🔔 Olá! Já faz mais de 1 mês que o(a) *${pn}* deveria ter realizado *${v}* (previsto para ${d}). Esse acompanhamento é importante para a saúde dele(a). Vamos agendar o quanto antes?`
+    : `🔔 Olá! O(a) *${pn}* deveria ter realizado *${v}* no dia ${d} e ainda não registramos. Vamos agendar? É importante manter o acompanhamento em dia.`;
   if (it.modelo === "posquimio") return `💙 Olá, tudo bem? Estamos passando para saber como o(a) *${pn}* está após a sessão de quimioterapia. Qualquer dúvida, estamos à disposição.`;
   if (it.modelo === "preexame") return `🩸 Lembre-se de realizar os exames de sangue (hemograma e bioquímico) do(a) *${pn}* antes da sessão de quimioterapia${it.sessao ? " de " + br(it.sessao) : ""} e enviar o resultado para a recepção. Caso seja necessária uma nova requisição, peça com antecedência.`;
   if (it.modelo === "posop") return `🐾 Olá, tudo bem? Estamos passando para saber como o(a) *${pn}* está após o procedimento${it.procedimento ? " (" + it.procedimento + ")" : ""}. Qualquer dúvida, estamos à disposição.`;
