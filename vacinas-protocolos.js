@@ -81,7 +81,7 @@ export const REGUAS = {
   Quimioterapia: [-1, 0, 1, 3],
   "Exame pré-quimio": [-1, 0, 1], // data do item = 48 h antes da sessão; -1 = 72 h antes
 };
-export const reguaDe = (it) => REGUAS[it.categoria] || REGUAS[it.tipo || "Vacina"] || [-2, 0];
+export const reguaDe = (it) => (it.umaVez ? [0] : REGUAS[it.categoria]) || REGUAS[it.tipo || "Vacina"] || [-2, 0];
 const dif = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
 const br = (i) => (i ? i.split("-").reverse().join("/") : "");
 
@@ -89,6 +89,7 @@ const br = (i) => (i ? i.split("-").reverse().join("/") : "");
 export function lembreteDevido(it, hojeIso, enviados) {
   if (it.status !== "Agendada") return null;
   const d = dif(hojeIso, it.data), regua = [...reguaDe(it)].sort((a, b) => a - b);
+  if (it.umaVez && d > 3) return null; // contato pós-quimio/cirurgia e aviso de exame: só no dia (ou até 3 dias depois), uma vez
   if (d > regua[regua.length - 1] + 14) return null;
   const cand = regua.filter((o) => o <= d).pop();
   if (cand === undefined || enviados.has(`${it.id}|${cand}`)) return null;
@@ -99,6 +100,11 @@ export function corpoLembrete(it, pet, off) {
   const pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
   const quando = off === -1 ? "amanhã" : `em ${-off} dias`;
   let c;
+  if (it.modelo === "posquimio") return `💙 Olá, tudo bem? Estamos passando para saber como o(a) *${pn}* está após a sessão de quimioterapia. Qualquer dúvida, estamos à disposição.`;
+  if (it.modelo === "preexame") return `🩸 Lembre-se de realizar os exames de sangue (hemograma e bioquímico) do(a) *${pn}* antes da sessão de quimioterapia${it.sessao ? " de " + br(it.sessao) : ""} e enviar o resultado para a recepção. Caso seja necessária uma nova requisição, peça com antecedência.`;
+  if (it.modelo === "posop") return `🐾 Olá, tudo bem? Estamos passando para saber como o(a) *${pn}* está após o procedimento${it.procedimento ? " (" + it.procedimento + ")" : ""}. Qualquer dúvida, estamos à disposição.`;
+  if (it.modelo === "pontos") return `✂️ O(a) *${pn}* já deve estar próximo do período de retirar os pontos${it.procedimento ? " (" + it.procedimento + ")" : ""}. É importante retirar no prazo certo. Vamos agendar o retorno?`;
+  if (it.modelo === "pontos2") return `✂️ Chegou o momento de retirar os pontos do(a) *${pn}*${it.procedimento ? " (" + it.procedimento + ")" : ""}. Podemos agendar o retorno?`;
   if (it.categoria === "Exame pré-quimio") {
     const ses = br(it.sessao || it.data);
     c = off < 0 ? `🩸 Está na hora do exame pré-quimioterapia do(a) *${pn}*: hemograma e bioquímica devem ser coletados entre *${br(somaDias(it.data, -1))} e ${d}* (48 a 72 horas antes da sessão de ${ses}). Já conseguiu agendar a coleta?`
