@@ -182,7 +182,7 @@ onAuthStateChanged(auth, async (u) => {
 window.addEventListener("hashchange", render);
 // Setores do Início (quadrados grandes). abas: [rota, nome]
 const SETORES = [
-  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames-executar", "1.2 A executar"], ["exames-andamento", "1.3 Em andamento (aguardando resultado)"], ["exames-concluidas", "1.4 Concluídas / consultar"], ["busca-exames", "1.5 Busca inteligente (menor preço)"]] },
+  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames-executar", "1.2 Requisições a executar"], ["exames-andamento", "1.3 Aguardando resultado (por laboratório)"], ["exames-historico", "1.4 Histórico do mês (cores)"], ["exames-concluidas", "1.5 Todas as requisições (tabela)"], ["busca-exames", "1.6 Busca inteligente (menor preço)"]] },
   { id: "laudos", mod: "exames", n: "2", titulo: "Laudos", icone: "📝", abas: [["laudos-pendentes", "2.1 Liberar laudos"], ["modelos", "2.2 Modelos de laudos"], ["laudos-liberados", "2.3 Consultar laudos liberados"]] },
   { id: "historico", mod: "exames", n: "3", titulo: "Histórico de exames", icone: "📊", abas: [["planilha", "Exames laboratoriais"], ["prestadores", "Imagem e prestadores"], ["producao", "Produção por médico (semana)"], ["comparativo", "Comparativo com laboratório"], ["exportar-exames", "Exportar relatórios de exames"]] },
   { id: "compras", mod: "estoque", n: "4", titulo: "Solicitação de compras", icone: "🛒", abas: [["solicitacoes", "Pedir algo ao estoquista"]] },
@@ -221,7 +221,7 @@ async function render() {
     <div class="setor-abas">${sec.abas.map(([r, n]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}">${n}</a>`).join("")}</div>` : "";
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
-  const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaExames(v, "executar"), "exames-andamento": (v) => telaExames(v, "andamento"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
+  const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
     ...TIME, ...ENTREVISTA, ...REUNIOES, agenda: telaAgenda, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
@@ -1380,6 +1380,100 @@ async function telaExames(v, modo) {
     if (b.dataset.ed) modalExame(x, profs);
     if (b.dataset.dx && confirm("Excluir requisição de exames?")) { await deleteDoc(doc(db, "exames", id)); render(); }
   };
+}
+
+
+/* ================= ESTEIRA DE REQUISIÇÕES (1.2 a executar · 1.3 aguardando resultado · 1.4 histórico do mês) ================= */
+const feitoEx = (e) => e.coleta?.status === "Coletado" || !!e.realizado;
+const ehImagemEx = (e) => isPrest(e) || /^(raio|rx|radiograf|ultra|us\b|eletro|ecg|ecocardio|eco\b|press[aã]o)/i.test(e.nome || "");
+const corLinhaEx = (e, x) => (e.recoleta || e.observacaoHist ? "amarelo" : (precisaLaudo(e) ? false : (e.resultado || ["Resultado disponível", "Entregue ao tutor"].includes(x.status))) || e.laudo === "SIM" ? "azul" : "vermelho");
+let esF = { busca: "", ano: String(new Date().getFullYear()), mes: String(new Date().getMonth() + 1).padStart(2, "0"), dia: "", tipo: "", prof: "", exame: "", cor: "" };
+async function telaEsteira(v, modo) {
+  const todos = (await getDocs(query(collection(db, "exames"), orderBy("criadoEm", "desc")))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.status !== "Cancelado");
+  const profs = await carregarProfissionais();
+  const agora = () => new Date().toISOString(), quem = () => ({ por: usuario.nome, uid: usuario.uid, em: agora() });
+  const gravar = async (x, ex, extra = {}) => { await updateDoc(doc(db, "exames", x.id), { exames: ex, ...extra }); };
+  const hist = (x, status) => [...(x.historico || []), { status, por: usuario.nome, em: agora() }];
+  const titulo = { executar: "1.2 Requisições a executar", andamento: "1.3 Aguardando resultado — por laboratório", historico: "1.4 Histórico de exames do mês" }[modo];
+  const buscaOk = (x) => { const b = norm(esF.busca); return !b || norm(`${x.paciente} ${x.tutor} ${x.veterinario} ${(x.exames || []).map(descEx).join(" ")}`).includes(b); };
+
+  if (modo === "executar") {
+    v.innerHTML = `<div class="barra"><h2>${titulo}</h2><input id="bEs" placeholder="Buscar paciente, tutor, exame…" value="${esc(esF.busca)}"><a class="btn primary" href="#nova-solicitacao">+ Nova requisição</a></div>
+      <p class="muted small">Passo a passo: 1) clique em <b>Aceitar requisição</b>; 2) marque o ✔ em cada exame que foi coletado/realizado. Quando todos estiverem marcados, a requisição sai daqui e vai para <b>1.3</b> (e para o histórico do mês).</p><div id="esL"></div>`;
+    const des = () => { const L = todos.filter((x) => x.status === "Solicitado" && buscaOk(x)).sort((p, q) => (p.dataColeta || "9").localeCompare(q.dataColeta || "9"));
+      $("#esL").innerHTML = L.map((x) => { const ex = (x.exames || []).map(normEx), g = {}; ex.forEach((e, k) => (g[destinoEx(e)] ||= []).push({ e, k })); const ac = !!x.aceitoPor, nf = ex.filter(feitoEx).length;
+        return `<div class="req-card ${ac ? "aceita" : ""}"><div class="req-topo"><div><b class="req-pac">${esc(x.paciente)}</b> <span class="muted">· ${esc(x.tutor)}</span>${x.prioridade === "Urgente" ? ` <span class="tag critico">Urgente</span>` : ""}
+          <div class="small muted">${esc([x.especie, x.raca, x.idade, x.peso && x.peso + " kg"].filter(Boolean).join(" · "))} · Solicitante: ${esc(x.veterinario || "—")} · Aberta por <b>${esc(x.criadoPor || "—")}</b> em ${fmtTs(x.criadoEm)}${x.dataColeta ? ` · 📅 coleta ${fmtData(x.dataColeta.slice(0, 10))} ${esc(x.dataColeta.slice(11, 16))}` : ""}</div></div>
+          <div class="req-acoes">${ac ? `<span class="tag ok">Aceita por ${esc(x.aceitoPor)}</span> <span class="tag neutro">${nf}/${ex.length} feitos</span>` : `<button class="btn primary" data-ac="${x.id}">✅ Aceitar requisição</button>`}
+          <button class="btn small" data-ed="${x.id}">✏️ Editar</button><button class="btn small" data-pr="${x.id}">🖨 Imprimir</button><button class="btn small" data-st="${x.id}">Status</button></div></div>
+          ${Object.entries(g).map(([d, ls]) => `<div class="req-lab"><div class="req-labnome">${esc(d)}</div>${ls.map(({ e, k }) => `<div class="req-linha ${feitoEx(e) ? "feito" : ""}"><label class="req-chk">${ac ? `<input type="checkbox" data-ck="${x.id}|${k}" ${feitoEx(e) ? "checked" : ""}>` : `<span class="muted">○</span>`}
+            <span><b>${esc(e.nome)}</b>${e.regiao ? ` (${esc(e.regiao)})` : ""} ${bolinhasTubo(e)} <span class="small muted">${e.pagamento === "Convênio" ? esc(e.convenio) : "Particular"}</span></span></label>
+            <span class="small muted">${feitoEx(e) ? "✔ " + esc((e.coleta?.por || e.realizado?.por || "")) + " " + esc(((e.coleta?.coletadoEm || e.realizado?.em || "")).slice(0, 16).replace("T", " ")) : ""}</span></div>`).join("")}</div>`).join("")}</div>`; }).join("") || `<p class="muted">Nenhuma requisição esperando. 👍</p>`; };
+    des(); $("#bEs").oninput = (e) => { esF.busca = e.target.value; des(); };
+    $("#esL").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; const id = b.dataset.ac || b.dataset.ed || b.dataset.pr || b.dataset.st, x = todos.find((y) => y.id === id); if (!x) return;
+      if (b.dataset.ed) return modalExame(x, profs); if (b.dataset.pr) return imprimirExame(x); if (b.dataset.st) return modalStatusExame(x);
+      if (b.dataset.ac) { const ex = (x.exames || []).map(normEx).map((e2) => (!isPrest(e2) && (!e2.coleta || e2.coleta.status === "Aguardando") ? { ...e2, coleta: { status: "Aceita", por: usuario.nome, uid: usuario.uid, aceitoEm: agora() } } : e2));
+        await gravar(x, ex, { aceitoPor: usuario.nome, aceitoUid: usuario.uid, aceitoEm: agora(), historico: hist(x, "Aceita") }); toast("Requisição aceita. Marque cada exame feito."); render(); } };
+    $("#esL").onchange = async (e) => { const c = e.target.closest("[data-ck]"); if (!c) return; const [id, k] = c.dataset.ck.split("|"), x = todos.find((y) => y.id === id), ex = (x.exames || []).map(normEx), e1 = ex[Number(k)];
+      if (c.checked) { if (isPrest(e1)) e1.realizado = quem(); else e1.coleta = { ...(e1.coleta || {}), status: "Coletado", por: usuario.nome, uid: usuario.uid, coletadoEm: agora() }; }
+      else { if (isPrest(e1)) delete e1.realizado; else e1.coleta = { ...(e1.coleta || {}), status: "Aceita", coletadoEm: null }; }
+      const completo = ex.every(feitoEx); await gravar(x, ex, completo ? { status: "Coletado", historico: hist(x, "Coletado") } : {});
+      if (completo) { toast("Todos os exames feitos: a requisição foi para 1.3 e para o histórico."); return render(); } x.exames = ex; des(); };
+    return;
+  }
+
+  if (modo === "andamento") {
+    const linhas = []; todos.filter((x) => ["Coletado", "Enviado ao laboratório", "Resultado disponível"].includes(x.status) && buscaOk(x)).forEach((x) => (x.exames || []).map(normEx).forEach((e, k) => { linhas.push({ x, e, k }); }));
+    const vp = linhas.filter(({ e }) => precisaLaudo(e));
+    const porLab = {}; linhas.filter(({ e }) => !precisaLaudo(e)).forEach((r) => (porLab[destinoEx(r.e)] ||= []).push(r));
+    const nomeBtn = (r) => `${r.x.paciente} - ${r.x.tutor} - ${r.e.nome}`;
+    const tabela = (L, vp2) => `<table class="tab-linhas"><thead><tr><th>Coletado em</th><th>Paciente / tutor</th><th>Exame</th><th>${vp2 ? "Laudo" : "Resultado"}</th><th>Sistema</th><th>Tutor</th></tr></thead><tbody>${L.sort((a, b) => ((a.e.coleta?.coletadoEm || a.e.realizado?.em || "").localeCompare(b.e.coleta?.coletadoEm || b.e.realizado?.em || ""))).map(({ x, e, k }) => `<tr class="${e.recoleta || e.observacaoHist ? "cor-amarelo" : ""}"><td class="small">${esc((e.coleta?.coletadoEm || e.realizado?.em || "").slice(0, 16).replace("T", " "))}<div class="muted">${esc(e.coleta?.por || e.realizado?.por || "")}</div></td>
+      <td><b>${esc(x.paciente)}</b><div class="muted small">${esc(x.tutor || "")}</div></td><td>${esc(e.nome)}${e.regiao ? ` (${esc(e.regiao)})` : ""}</td>
+      <td>${vp2 ? (e.laudo === "SIM" ? `<span class="tag ok">Liberado</span>` : `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>`) : `<label><input type="checkbox" data-rs="${x.id}|${k}" ${e.resultado ? "checked" : ""}> recebido</label>`}</td>
+      ${[["enviadoSistema", "Sistema"], ["enviadoTutor", "Tutor"]].map(([f]) => `<td><input type="checkbox" data-env="${x.id}|${k}|${f}" ${e[f] ? "checked" : ""} title="${e[f] ? esc((e[f + "Por"] || "") + " " + (e[f + "Em"] || "").slice(0, 16).replace("T", " ")) : ""}"></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    v.innerHTML = `<div class="barra"><h2>${titulo}</h2><input id="bEs" placeholder="Buscar paciente, tutor, exame…" value="${esc(esF.busca)}"></div>
+      <p class="muted small">Exames já coletados, separados por quem faz o resultado. Os da <b>VET PLUS</b> (e de imagem) esperam o laudo; os dos outros laboratórios esperam o resultado chegar.</p>
+      <div class="req-lab vp"><div class="req-labnome">🏥 VET PLUS e imagem — laudos a liberar <span class="tag critico">${vp.filter(({ e }) => e.laudo !== "SIM").length}</span></div>${vp.length ? tabela(vp, true) : `<p class="muted small" style="padding:6px">Nada aqui.</p>`}</div>
+      ${Object.entries(porLab).sort().map(([lab, L]) => `<div class="req-lab"><div class="req-labnome">🧫 ${esc(lab)} <span class="tag neutro">${L.filter(({ e }) => !e.resultado).length} aguardando</span></div>${tabela(L, false)}</div>`).join("")}`;
+    $("#bEs").oninput = (e) => { esF.busca = e.target.value; render(); };
+    v.onchange = async (ev) => { const c = ev.target; if (!c.dataset) return; const d = c.dataset.rs || c.dataset.env; if (!d) return; const [id, k, f] = d.split("|"), x = todos.find((y) => y.id === id), ex = (x.exames || []).map(normEx), e1 = ex[Number(k)];
+      if (c.dataset.rs) { if (c.checked) e1.resultado = quem(); else delete e1.resultado; } else { e1[f] = c.checked; e1[f + "Por"] = c.checked ? usuario.nome : ""; e1[f + "Em"] = c.checked ? agora() : ""; }
+      const prontos = ex.every((z) => z.laudo === "SIM" || z.resultado), extra = prontos && x.status === "Coletado" ? { status: "Resultado disponível", historico: hist(x, "Resultado disponível") } : {};
+      await gravar(x, ex, extra); toast("Salvo."); if (extra.status) render(); };
+    return;
+  }
+
+  // histórico do mês
+  const anos = [...new Set(todos.map((x) => (x.criadoEm?.toDate?.().getFullYear?.() || new Date().getFullYear()) + ""))].concat(esF.ano).filter((a, i, A) => A.indexOf(a) === i).sort().reverse();
+  const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  const dtDe = (x, e) => dataDe(e) || x.criadoEm?.toDate?.().toISOString().slice(0, 10) || "";
+  const todasL = []; todos.filter((x) => x.status !== "Solicitado").forEach((x) => (x.exames || []).map(normEx).forEach((e, k) => todasL.push({ x, e, k, d: dtDe(x, e) })));
+  const nomesProf = [...new Set(todasL.map(({ e }) => e.realizadoPor || e.laboratorio || "").filter(Boolean))].sort();
+  v.innerHTML = `<div class="barra"><h2>${titulo}</h2></div>
+    <div class="card" style="padding:8px"><div class="duas"><label>Ano<select id="hA">${opts(anos, esF.ano)}</select></label><label>Mês<select id="hM"><option value="">Todos</option>${MESES.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}" ${esF.mes === String(i + 1).padStart(2, "0") ? "selected" : ""}>${m}</option>`).join("")}</select></label></div>
+    <div class="duas"><label>Dia (opcional)<input type="date" id="hD" value="${esF.dia}"></label><label>Tipo<select id="hT"><option value="">Laboratorial + imagem</option><option value="lab" ${esF.tipo === "lab" ? "selected" : ""}>Só laboratoriais (sangue, fezes, sorologia, PCR, testes rápidos…)</option><option value="img" ${esF.tipo === "img" ? "selected" : ""}>Só imagem (pressão, raio-x, ultrassom, eletro, eco)</option></select></label></div>
+    <div class="duas"><label>Laboratório / profissional<select id="hP"><option value="">Todos</option>${opts(nomesProf, esF.prof)}</select></label><label>Tipo de exame (nome)<input id="hE" value="${esc(esF.exame)}" placeholder="ex.: hemograma, ultrassom"></label></div>
+    <div class="duas"><label>Buscar paciente / tutor<input id="hB" value="${esc(esF.busca)}"></label><label>Cor<select id="hC"><option value="">Todas</option><option value="vermelho" ${esF.cor === "vermelho" ? "selected" : ""}>🔴 Laudo/resultado não liberado</option><option value="azul" ${esF.cor === "azul" ? "selected" : ""}>🔵 Liberado</option><option value="amarelo" ${esF.cor === "amarelo" ? "selected" : ""}>🟡 Com observação / recoleta</option></select></label></div></div>
+    <p class="small"><span class="cor-chip vermelho"></span> não liberado &nbsp; <span class="cor-chip azul"></span> liberado &nbsp; <span class="cor-chip amarelo"></span> observação / alteração / recoleta &nbsp; <span class="muted" id="hN"></span></p>
+    <div class="tabela-wrap"><table class="tab-linhas"><thead><tr><th>Data</th><th>Paciente / tutor</th><th>Exame</th><th>Laboratório / profissional</th><th>Situação</th><th>Comprovante (imagem)</th><th></th></tr></thead><tbody id="hTb"></tbody></table></div>`;
+  const des = () => { const q = norm(esF.busca), ne = norm(esF.exame);
+    const L = todasL.filter(({ x, e, d }) => (!esF.ano || d.startsWith(esF.ano)) && (!esF.mes || d.slice(5, 7) === esF.mes) && (!esF.dia || d === esF.dia) && (!esF.tipo || (esF.tipo === "img") === ehImagemEx(e)) && (!esF.prof || (e.realizadoPor || e.laboratorio) === esF.prof)
+      && (!ne || norm(e.nome).includes(ne)) && (!q || norm(`${x.paciente} ${x.tutor}`).includes(q)) && (!esF.cor || corLinhaEx(e, x) === esF.cor)).sort((a, b) => b.d.localeCompare(a.d));
+    $("#hN").textContent = `${L.length} exame(s)`;
+    $("#hTb").innerHTML = L.map(({ x, e, k, d }) => { const cor = corLinhaEx(e, x), img = ehImagemEx(e);
+      return `<tr class="cor-${cor}"><td>${fmtData(d)}</td><td><b>${esc(x.paciente)}</b><div class="small muted">${esc(x.tutor || "")}</div></td><td>${esc(e.nome)}${e.regiao ? ` (${esc(e.regiao)})` : ""}${e.observacaoHist ? `<div class="small">📝 ${esc(e.observacaoHist)}${e.recoleta ? " — <b>RECOLETAR</b>" : ""}</div>` : ""}</td>
+      <td>${esc(e.realizadoPor || e.laboratorio || "")}</td><td>${cor === "azul" ? "Liberado" : cor === "amarelo" ? "Atenção" : "Aguardando liberação"}</td>
+      <td>${img ? `<input data-cp="${x.id}|${k}" value="${esc(e.comprovante || "")}" placeholder="cole o nº / link do comprovante" style="min-width:170px"> <button class="btn small" data-nm="${x.id}|${k}" title="Copiar nome padrão do comprovante">📋</button>${e.comprovante && /^https?:/i.test(e.comprovante) ? ` <a href="${esc(e.comprovante)}" target="_blank">🔗</a>` : ""}` : `<span class="muted small">—</span>`}</td>
+      <td><button class="btn small" data-ob="${x.id}|${k}">📝 Obs / recoleta</button></td></tr>`; }).join("") || `<tr><td colspan="7" class="muted">Nada neste período.</td></tr>`; };
+  des();
+  [["hA", "ano"], ["hM", "mes"], ["hD", "dia"], ["hT", "tipo"], ["hP", "prof"], ["hC", "cor"]].forEach(([id, k]) => ($("#" + id).onchange = (e) => { esF[k] = e.target.value; des(); }));
+  $("#hE").oninput = (e) => { esF.exame = e.target.value; des(); }; $("#hB").oninput = (e) => { esF.busca = e.target.value; des(); };
+  $("#hTb").onchange = async (e) => { const c = e.target.closest("[data-cp]"); if (!c) return; const [id, k] = c.dataset.cp.split("|"); await salvarCampo(id, Number(k), "comprovante", c.value.trim()); const r = todasL.find((z) => z.x.id === id && z.k === Number(k)); if (r) r.e.comprovante = c.value.trim(); toast("Comprovante salvo."); };
+  $("#hTb").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.nm) { const [id, k] = b.dataset.nm.split("|"), r = todasL.find((z) => z.x.id === id && z.k === Number(k)), txt = `${r.x.paciente} - ${r.x.tutor} - ${r.e.nome}`; try { await navigator.clipboard.writeText(txt); toast("Copiado: " + txt); } catch { prompt("Copie:", txt); } }
+    if (b.dataset.ob) { const [id, k] = b.dataset.ob.split("|"), r = todasL.find((z) => z.x.id === id && z.k === Number(k));
+      abrirModal(`Observação — ${r.e.nome} · ${r.x.paciente}`, `<label>O que aconteceu (alteração, observação, motivo da recoleta…)<textarea name="obs" rows="3">${esc(r.e.observacaoHist || "")}</textarea></label><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="rec" ${r.e.recoleta ? "checked" : ""}> Precisa recoletar</label><p class="muted small">Deixe o texto vazio e desmarque para tirar a cor amarela.</p>`,
+      async (f) => { await salvarCampo(id, Number(k), "observacaoHist", f.obs.trim()); await salvarCampo(id, Number(k), "recoleta", !!f.rec); toast("Observação salva."); render(); }, "Salvar"); } };
 }
 
 let catalogoCache = null;

@@ -172,3 +172,23 @@ table.ficha input[type=number]{width:90px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
 .cards .card{border:1px solid #d6e0ef;background:#fff;border-radius:10px;padding:10px 12px;font:inherit}
 .cards .card.ativo{outline:2px solid #1f6feb}
+
+/* esteira de requisições */
+.req-card{background:#fff;border:1px solid var(--borda);border-left:8px solid #c9d3e3;border-radius:12px;margin:0 0 22px;box-shadow:0 2px 6px rgba(20,40,80,.10);overflow:hidden}
+.req-card.aceita{border-left-color:#1f9d55}
+.req-topo{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;background:#eaf1fb;border-bottom:2px solid #c9d3e3}
+.req-card.aceita .req-topo{background:#e6f6ec}
+.req-pac{font-size:1.15rem}
+.req-acoes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.req-lab{margin:0 0 14px;border:1px solid var(--borda);border-radius:8px;overflow:hidden;background:#fff}
+.req-card .req-lab{margin:8px 12px;border-radius:6px}
+.req-labnome{background:#dde7f5;font-weight:700;padding:6px 10px}
+.req-lab.vp .req-labnome{background:#ffe3e3}
+.req-linha{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-top:1px solid #eef1f6}
+.req-linha.feito{background:#f0faf3}
+.req-chk{display:flex;gap:10px;align-items:center;flex-direction:row;cursor:pointer;font-size:1.02rem}
+.req-chk input{width:22px;height:22px}
+.tab-linhas td,.tab-linhas th{padding:6px 8px;border-bottom:1px solid #e3e8f0}
+tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor-amarelo td{background:#fff3b8}
+.cor-chip{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;border:1px solid #999}
+.cor-chip.vermelho{background:#ffc9c9}.cor-chip.azul{background:#bcd8ff}.cor-chip.amarelo{background:#ffe680}
