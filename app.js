@@ -2559,7 +2559,7 @@ function imprimirOrcamentoHtml(o) {
 
 /* ---------- Emitidos ---------- */
 async function telaOrcamentos(v) {
-  const os = (await getDocs(query(collection(db, "orcamentos"), orderBy("criadoEm", "desc")))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const os = (await getDocs(query(collection(db, "orcamentos"), orderBy("criadoEm", "desc")))).docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.dataLaudo || "").localeCompare(a.dataLaudo || "") || (b.liberadoEm?.seconds || 0) - (a.liberadoEm?.seconds || 0));
   let busca = "";
   v.innerHTML = `<div class="barra"><h2>Orçamentos emitidos</h2><input id="obB" placeholder="Buscar pet, tutor, título…"><a class="btn primary" href="#orcamento">+ Novo orçamento</a></div>
   <div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>Emissão</th><th>Pet / tutor</th><th>Orçamento</th><th>Peso</th><th>Total</th><th>Validade</th><th>Por</th><th></th></tr></thead><tbody id="obTb"></tbody></table></div>`;
@@ -3718,13 +3718,14 @@ function anexarLaudoPdf({ x, e, k }, profs) {
     <label>Arquivo PDF (até 700 KB)<input type="file" name="pdf" accept="application/pdf"></label>
     <p class="muted small">PDF maior? Salve no Google Drive, copie o link de compartilhamento e cole abaixo.</p>
     <label>…ou link do PDF<input name="link" placeholder="https://drive.google.com/…"></label>
+    <label>Data da liberação do laudo<input type="date" name="dataLaudo" value="${hoje()}" required></label>
     <label>Profissional responsável<select name="prof"><option value="">—</option>${laud.map((p) => `<option value="${p.id}" ${p.nome === (e.laudoPor || e.realizadoPor) ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>`,
   async (f, form) => {
     const arq = form.pdf.files[0]; let pdf = "";
     if (arq) { if (arq.size > 700 * 1024) throw new Error("PDF maior que 700 KB: use o link do Google Drive."); pdf = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(arq); }); }
     if (!pdf && !f.link.trim()) throw new Error("Escolha o PDF ou cole o link.");
     const p = laud.find((p) => p.id === f.prof);
-    const ref = await addDoc(collection(db, "laudos"), { exameId: x.id, k, paciente: x.paciente, tutor: x.tutor, exame: e.nome, pdf, pdfLink: f.link.trim(), nomeArquivo: arq?.name || "",
+    const ref = await addDoc(collection(db, "laudos"), { exameId: x.id, k, paciente: x.paciente, tutor: x.tutor, exame: e.nome, pdf, pdfLink: f.link.trim(), nomeArquivo: arq?.name || "", dataLaudo: f.dataLaudo,
       profissional: p?.nome || "", crmv: p?.crmv || "", liberadoPor: usuario.nome, liberadoUid: usuario.uid, liberadoEm: serverTimestamp() });
     await salvarCampo(x.id, k, "laudoId", ref.id); await salvarCampo(x.id, k, "laudo", "SIM");
     toast("Laudo anexado e liberado.");
@@ -3744,7 +3745,7 @@ async function telaLaudosLiberados(v) {
   v.innerHTML = `<div class="barra"><h2>Laudos liberados</h2><input id="lbB" placeholder="Buscar paciente, tutor, exame, profissional…"></div>
     <div class="tabela-wrap"><table><thead><tr><th>Liberado em</th><th>Paciente / tutor</th><th>Exame</th><th>Profissional</th><th>Formato</th><th></th></tr></thead><tbody id="lbTb"></tbody></table></div>`;
   const des = () => { const b = busca.toLowerCase();
-    $("#lbTb").innerHTML = ls.filter((l) => !b || `${l.paciente} ${l.tutor} ${l.exame} ${l.profissional}`.toLowerCase().includes(b)).map((l) => `<tr><td>${fmtTs(l.liberadoEm)}</td>
+    $("#lbTb").innerHTML = ls.filter((l) => !b || `${l.paciente} ${l.tutor} ${l.exame} ${l.profissional}`.toLowerCase().includes(b)).map((l) => `<tr><td>${l.dataLaudo ? fmtData(l.dataLaudo) : fmtTs(l.liberadoEm)}</td>
       <td><b>${esc(l.paciente)}</b><div class="muted small">${esc(l.tutor || "")}</div></td><td>${esc(l.exame)}</td><td>${esc(l.profissional || "")}<div class="muted small">por ${esc(l.liberadoPor || "")}</div></td>
       <td>${l.pdf || l.pdfLink ? `<span class="tag neutro">PDF</span>` : `<span class="tag ok">Modelo</span>`}</td><td class="acoes-linha"><button class="btn small primary" data-v="${l.id}">Abrir</button>${l.liberadoUid === usuario.uid && !(l.pdf || l.pdfLink) ? `<button class="btn small" data-ed="${l.id}">✏️ Editar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nenhum laudo.</td></tr>`; };
   des(); $("#lbB").oninput = (e) => { busca = e.target.value; des(); };
