@@ -73,8 +73,9 @@ export function iniciarFornCat(c) {
       <div class="duas"><label>Contato (pessoa)<input name="contato" value="${esc(f.contato || "")}"></label><label>Telefone / WhatsApp<input name="telefone" value="${esc(f.telefone || "")}"></label></div>
       <div class="duas"><label>Nota de confiança / atendimento<select name="nota"><option value="0">Sem nota</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${f.nota === n ? "selected" : ""}>${"★".repeat(n)} (${n})</option>`).join("")}</select></label>
       <label style="flex-direction:row;gap:8px;align-items:center;align-self:end"><input type="checkbox" name="importante" ${f.importante ? "checked" : ""}> ⭐ Fornecedor importante na rotina</label></div>
+      <label>Recebe cobrança de laudo de (laboratório ou médico, como aparece na requisição; vários separados por vírgula)<input name="vinculo" value="${esc(f.vinculo || "")}" placeholder="Ex.: LIAN, TECSA  ou  Dr. Dheygo"></label>
       <label>Observações<textarea name="obs" rows="2">${esc(f.obs || "")}</textarea></label>`,
-      async (d) => { const dados = { catId: d.catId, nome: d.nome.trim(), contato: d.contato.trim(), telefone: d.telefone.trim(), nota: Number(d.nota || 0), importante: !!d.importante, obs: d.obs.trim() };
+      async (d) => { const dados = { catId: d.catId, nome: d.nome.trim(), contato: d.contato.trim(), telefone: d.telefone.trim(), nota: Number(d.nota || 0), importante: !!d.importante, vinculo: (d.vinculo || "").trim(), obs: d.obs.trim() };
         f.id ? await updateDoc(doc(db, "fornLista", f.id), dados) : await addDoc(collection(db, "fornLista"), { ...dados, itens: [], criadoEm: serverTimestamp(), criadoPor: eu().nome });
         toast("Fornecedor salvo."); render(); });
     $("#fcNF") && ($("#fcNF").onclick = () => (cats.length ? formForn() : toast("Crie uma categoria primeiro.")));

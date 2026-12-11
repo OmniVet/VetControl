@@ -171,3 +171,13 @@ export const QUIMIOTERAPICOS = [
   // Orais (feitos/entregues na clínica)
   { nome: "Lomustina (CCNU)", cada: 21, via: "Oral" }, { nome: "Clorambucil", cada: 14, via: "Oral" }
 ];
+
+// Prazo (em dias corridos, contados da coleta ou da realização) para o laudo/resultado ficar pronto. A primeira linha que casar com o nome do exame vale.
+// Exame que não casar com nenhuma linha não entra na cobrança. Edite à vontade (termos = pedaços do nome do exame).
+export const PRAZOS_LAUDO = [
+  { nome: "Histopatológico", dias: 12, termos: ["histopat", "anatomopat", "biopsia"] },
+  { nome: "Raio-X", dias: 2, termos: ["raio", "rx", "radiograf"] },
+  { nome: "Ultrassom", dias: 2, termos: ["ultrass", "usg", "elastograf", "ecografia"] },
+  { nome: "Sorologia", dias: 5, termos: ["sorolog", "anticorpo", "igg", "igm", "titula", "elisa", "leishman", "ehrlic", "erliq", "cinomose", "leptospir", "brucel", "toxoplas", "neospor", "babes", "felv", "fiv", "4dx", "snap"] },
+  { nome: "Hemograma, bioquímica e sangue", dias: 2, termos: ["hemograma", "bioquim", "ureia", "creatinina", "alt", "tgp", "ast", "tgo", "fosfatase", "ggt", "glicose", "colesterol", "trigliceride", "albumina", "proteina", "bilirrub", "amilase", "lipase", "cpk", "calcio", "fosforo", "sodio", "potassio", "magnesio", "gasometria", "perfil", "coagul", "leucograma", "plaqueta", "eletrolito", "uréia"] }
+];

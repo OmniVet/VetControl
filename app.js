@@ -18,7 +18,7 @@ import { resolverCombinacoes } from "./busca-exames.js";
 import { montarBusca } from "./busca-catalogo.js";
 import { IMAGEM_TABELA, LAB_VETPLUS } from "./servicos-tabela.js";
 import { chave } from "./busca-catalogo.js";
-import { EXECUTORES_IMAGEM, PROFISSIONAIS_IMAGEM, EXAMES_IMAGEM, EMAIL_ATENDIMENTO, LABS_PLANO } from "./firebase-config.js";
+import { PRAZOS_LAUDO, EXECUTORES_IMAGEM, PROFISSIONAIS_IMAGEM, EXAMES_IMAGEM, EMAIL_ATENDIMENTO, LABS_PLANO } from "./firebase-config.js";
 import { firebaseConfig, MASTER_EMAIL, DISTRIBUIDORAS, MEDIDAS, SALAS, DIAS_ALERTA_VALIDADE, EXAMES, STATUS_EXAME, STATUS_REPOSICAO, INV_CATEGORIAS, INV_LOCAIS, INV_ESTADO, LABORATORIOS, CONVENIOS, ORIGENS, CLINICA, DIAS_SEM_USO, VACINAS, VACINAS_COMERCIAIS, DIAS_A_VENCER, DOMINIO_TUTOR, TIPOS_AMBULATORIO, TABELAS_PRECO, CATEGORIAS_SERVICO, VALIDADE_ORCAMENTO_DIAS, CATALOGO_INICIAL, GEMINI_API_KEY, GEMINI_MODEL, DIAS_ANALISE, DIAS_COBERTURA_MINIMO, DIAS_COBERTURA_IDEAL, GOOGLE_CSE_KEY, GOOGLE_CSE_CX, QUIMIOTERAPICOS } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
@@ -199,7 +199,7 @@ const SETORES = [
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
-  { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda geral (buscar, editar, apagar)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"]] },
+  { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda geral (buscar, editar, apagar)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"]] },
   { id: "tutores", mod: "ambul", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
@@ -229,7 +229,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -3336,6 +3336,52 @@ async function telaRelatorioDia(v) {
     const linhas = [["data_envio", "tutor", "telefone", "paciente", "assunto", "mensagem_do_tutor"], ...lista.flatMap((l) => l.g.map((x, k) => [relDia, l.pet.tutorNome || "", l.zap || "", x.pet.nome, assunto(x), k === 0 ? l.texto : "(junto na mensagem acima)"]))];
     const blob = new Blob(["﻿" + linhas.map((r) => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `avisos_${relDia}.csv`; a.click(); };
   $("#rdImp").onclick = () => docImpressao(`<h1>Avisos do dia — ${fmtData(relDia)}</h1><table style="width:100%;border-collapse:collapse" border="1" cellpadding="5"><tr><th>✔</th><th>Tutor / WhatsApp</th><th>Avisos</th></tr>${lista.map((l) => `<tr><td>☐</td><td><b>${esc(l.pet.tutorNome || "")}</b><br>${esc(l.zap || "sem número")}</td><td>${l.g.map((x) => `${esc(x.pet.nome)}: ${esc(x.it.vacina)} (${fmtData(x.it.data)})`).join("<br>")}</td></tr>`).join("")}</table>`);
+}
+
+
+/* ================= COBRANÇA DE LAUDOS (lembretes para profissionais e laboratórios) ================= */
+// Exame já coletado/realizado cujo laudo/resultado passou do prazo (PRAZOS_LAUDO). Uma mensagem por paciente para cada profissional/laboratório.
+// O WhatsApp de quem recebe vem de Fornecedores → campo "Recebe cobrança de laudo de" (nome do laboratório ou do médico).
+let cobMostra = "atrasados";
+function prazoLaudo(e) {
+  const n = " " + norm(e.nome) + " ";
+  return PRAZOS_LAUDO.find((p) => p.termos.some((t) => { const T = norm(t); return T.length <= 3 ? n.includes(" " + T + " ") : n.includes(" " + T); })) || null;
+}
+async function telaCobrancaLaudos(v) {
+  const [exs, forn, av] = await Promise.all([getDocs(query(collection(db, "exames"), orderBy("criadoEm", "desc"), limit(1500))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), getDocs(collection(db, "fornLista")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => []), getDocs(query(collection(db, "avisosVacina"), where("em", ">=", hoje()))).then((s) => new Set(s.docs.map((d) => d.data().chave)))]);
+  const limpa = (t) => norm(t).replace(/^(DRA?|DOUTORA?) /, "").trim();
+  const contatos = forn.flatMap((f) => String(f.vinculo || "").split(/[,;\n]/).map((n) => limpa(n)).filter(Boolean).map((n) => ({ n, f })));
+  const achaContato = (dest) => { const d = limpa(dest); return d ? contatos.find((c) => c.n === d || c.n.includes(d) || d.includes(c.n))?.f : null; };
+  const h = hoje(), itens = [];
+  exs.filter((x) => x.status !== "Cancelado").forEach((x) => (x.exames || []).map(normEx).forEach((e, k) => {
+    if (!feitoEx(e) || e.recoleta) return;
+    if (precisaLaudo(e) ? e.laudo === "SIM" : !!e.resultado) return;
+    const base = String(e.coleta?.coletadoEm || e.realizado?.em || "").slice(0, 10), pz = prazoLaudo(e); if (!base || !pz) return;
+    const vence = somaDias(base, pz.dias), atraso = difDias(vence, h); if (atraso < (cobMostra === "atrasados" ? 1 : -1)) return;
+    const img = isPrest(e) || ehImagemEx(e), dest = img ? (e.realizadoPor || e.laboratorio || "") : (e.laboratorio || ""), interno = /vet ?plus/i.test(dest) || !dest, f = interno ? null : achaContato(dest);
+    const oQue = img || pz.nome === "Histopatológico" ? "laudo" : "resultado", exNome = e.nome + (e.regiao ? ` (${e.regiao})` : "");
+    const situ = atraso > 0 ? `O prazo era ${fmtData(vence)} (${atraso} dia${atraso > 1 ? "s" : ""} de atraso).` : atraso === 0 ? `O prazo vence hoje (${fmtData(vence)}).` : `O prazo vence em ${fmtData(vence)}.`;
+    const texto = `Olá, ${img && /^dra?\b/i.test(dest) ? dest : "equipe " + dest}! Lembrete da ${CLINICA.nome}: o ${oQue} do exame *${exNome}* do paciente *${x.paciente}* (tutor: ${x.tutor || "—"}), realizado em ${fmtData(base)}, ainda não chegou. ${situ} Pode nos enviar, por favor? Obrigado(a)!`;
+    itens.push({ x, e, k, dest: dest || "(sem laboratório/profissional)", interno, f, zap: f?.telefone || "", base, vence, atraso, pz, texto, chave: `laudo|${x.id}|${k}|${h}`, exNome }); }));
+  const grupos = {}; itens.forEach((i) => (grupos[i.dest] ??= []).push(i));
+  const ordem = Object.entries(grupos).sort((a, b) => (a[1][0].interno - b[1][0].interno) || a[0].localeCompare(b[0], "pt"));
+  ordem.forEach(([, l]) => l.sort((a, b) => b.atraso - a.atraso));
+  const envia = itens.filter((i) => !i.interno), semZap = new Set(envia.filter((i) => !i.zap).map((i) => i.dest));
+  v.innerHTML = `<div class="barra"><h2>Lembretes para profissionais — laudos atrasados</h2><select id="cbM"><option value="atrasados" ${cobMostra === "atrasados" ? "selected" : ""}>Só atrasados</option><option value="venc" ${cobMostra !== "atrasados" ? "selected" : ""}>Atrasados + vencem hoje/amanhã</option></select>
+      <button class="btn" id="cbCopia">📋 Copiar tudo</button><button class="btn" id="cbCsv">⬇ Baixar planilha (CSV)</button></div>
+    <p class="muted small">Prazos usados (contados da coleta/realização): ${PRAZOS_LAUDO.map((p) => `<b>${esc(p.nome)}</b> ${p.dias} dias`).join(" · ")}. Exame que não se encaixa nesses tipos (ex.: ecocardiograma, citologia) não entra aqui. Para o WhatsApp de cada profissional ou laboratório aparecer, cadastre-o em <a href="#forn-cat">Fornecedores</a> e preencha <b>“Recebe cobrança de laudo de”</b>.</p>
+    <p><b>${envia.length}</b> exame(s) em atraso para cobrar${itens.length > envia.length ? ` · ${itens.length - envia.length} da própria clínica (liberar em Laudos)` : ""}${semZap.size ? ` · <span class="erro">sem WhatsApp: ${[...semZap].map(esc).join(", ")}</span>` : ""}</p>
+    ${ordem.map(([dest, l]) => `<div class="req-lab ${l[0].interno ? "vp" : ""}"><div class="req-labnome">${l[0].interno ? "🏥" : "📨"} ${esc(dest)} <span class="tag critico">${l.length}</span> <span class="small muted">${l[0].interno ? "feito na clínica — liberar o laudo em Laudos" : l[0].zap ? esc(l[0].zap) : "sem WhatsApp cadastrado"}</span></div>
+      <table class="tab-linhas"><thead><tr><th>Paciente / tutor</th><th>Exame</th><th>Feito em</th><th>Prazo</th><th>Atraso</th><th></th></tr></thead><tbody>${l.map((i) => `<tr><td><b>${esc(i.x.paciente)}</b><div class="muted small">${esc(i.x.tutor || "")}</div></td><td>${esc(i.exNome)}<div class="muted small">${esc(i.pz.nome)}</div></td><td class="small">${fmtData(i.base)}</td><td class="small">${fmtData(i.vence)}</td>
+        <td>${i.atraso > 0 ? `<span class="tag critico">${i.atraso} dia(s)</span>` : `<span class="tag alerta">${i.atraso === 0 ? "vence hoje" : "amanhã"}</span>`}</td>
+        <td class="acoes-linha">${i.interno ? `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>` : i.zap ? `<a class="btn small ${av.has(i.chave) ? "" : "primary"}" target="_blank" data-wa="${esc(i.chave)}" href="${waLink(i.zap, i.texto)}">${av.has(i.chave) ? "✔ enviado hoje · reenviar" : "WhatsApp"}</a>` : `<span class="tag critico">sem número</span>`}</td></tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">Nenhum laudo atrasado. 🎉</p>`}`;
+  $("#cbM").onchange = (e) => { cobMostra = e.target.value; render(); };
+  v.onclick = async (ev) => { const b = ev.target.closest("[data-wa]"); if (!b) return; const i = itens.find((z) => z.chave === b.dataset.wa); if (!i || av.has(i.chave)) return;
+    await addDoc(collection(db, "avisosVacina"), { chave: i.chave, tipo: "laudo", destino: i.dest, paciente: i.x.paciente, exame: i.e.nome, por: usuario.nome, em: h }); av.add(i.chave); b.classList.remove("primary"); b.textContent = "✔ enviado hoje · reenviar"; };
+  $("#cbCopia").onclick = async () => { const t = ordem.filter(([, l]) => !l[0].interno).map(([d, l]) => `${d} — ${l[0].zap || "sem número"}\n` + l.map((i) => i.texto).join("\n\n")).join("\n\n----------\n\n"); try { await navigator.clipboard.writeText(t || "Nada atrasado."); toast("Copiado."); } catch { prompt("Copie:", t); } };
+  $("#cbCsv").onclick = () => { const q = (t) => `"${String(t ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+    const linhas = [["data_envio", "destinatario", "telefone", "paciente", "tutor", "exame", "realizado_em", "prazo", "dias_atraso", "mensagem"], ...envia.map((i) => [h, i.dest, i.zap, i.x.paciente, i.x.tutor || "", i.exNome, i.base, i.vence, i.atraso, i.texto])];
+    const blob = new Blob(["\ufeff" + linhas.map((r) => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `cobranca_laudos_${h}.csv`; a.click(); };
 }
 
 
