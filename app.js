@@ -10,6 +10,7 @@ import { slugId, lerCatalogo, prazoDe, tubosPorLab, tipoOutro, COR_TUBO } from "
 import { iniciarEntrevista } from "./entrevista.js";
 import { iniciarReunioes } from "./reunioes.js";
 import { iniciarFornCat } from "./fornecedores-cat.js";
+import { iniciarBanco } from "./banco-servicos.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
 import { GRUPOS_MERCADO } from "./equivalencias-mercado.js";
 import { lerPlanilhaClinica, COLUNAS_MODELO, COLUNAS_SALAS, NOME_ABA } from "./importar-planilha.js";
@@ -124,6 +125,7 @@ const ENTREVISTA = iniciarEntrevista({ db, fb: { collection, doc, getDocs, addDo
 const REUNIOES = iniciarReunioes({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome });
 
 const FORNCAT = iniciarFornCat({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, render: () => render(), norm: (t) => norm(t) });
+const BANCO = iniciarBanco({ db, fb: { collection, doc, getDocs, writeBatch, setDoc, deleteDoc }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, render: () => render(), norm: (t) => norm(t), carregarXLSX: () => carregarXLSX() });
 
 /* ================= AUTENTICAÇÃO ================= */
 $("#loginForm").onsubmit = async (e) => {
@@ -201,7 +203,7 @@ const SETORES = [
   { id: "tutores", mod: "ambul", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
-  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["servicos", "8.3 Banco de serviços"], ["pacotes", "Pacotes"]] },
+  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["banco-servicos", "8.3 Banco de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"], ["pacotes", "Pacotes"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
   { id: "reunioes", mod: "time", n: "", titulo: "Reuniões", icone: "🤝", entrevista: true, abas: [["reunioes", "Reuniões, combinados e prazos"]] },
   { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
@@ -227,7 +229,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -1501,7 +1503,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   if (!cat.length) { toast("Cadastre o catálogo de exames primeiro (aba Catálogo de exames)."); location.hash = "#catalogo"; return; }
   let itens = (x.exames || []).map(normEx).map((e) => ({ ...e }));
   const imgBase = new Map(); [...EXAMES_IMAGEM, ...cat.filter(isPrest).map((c) => c.nome)].forEach((n) => { if (!imgBase.has(norm(n))) imgBase.set(norm(n), n); });
-  const porExame = new Map(); IMAGEM_TABELA.forEach((t) => { const k = norm(t.exame); if (!porExame.has(k)) porExame.set(k, { nome: t.exame, profs: [] }); porExame.get(k).profs.push({ p: t.profissional, valor: t.valor }); });
+  const imgTab = BANCO.imagemDoBanco(await BANCO.carregarBanco().catch(() => []), IMAGEM_TABELA);
+  const porExame = new Map(); imgTab.forEach((t) => { const k = norm(t.exame); if (!porExame.has(k)) porExame.set(k, { nome: t.exame, profs: [] }); porExame.get(k).profs.push({ p: t.profissional, valor: t.valor }); });
   const listaImg = [...porExame.values()].sort((p, q) => p.nome.localeCompare(q.nome, "pt")).map((g) => ({ id: "img|" + g.nome, catId: slugId(g.nome, "imagem"), nome: g.nome, grupo: "Imagem", realizadoPor: "", tipo: "", profs: g.profs }))
     .concat([...imgBase.values()].filter((n) => !porExame.has(norm(n))).map((n) => { const c0 = cat.find((c) => isPrest(c) && norm(c.nome) === norm(n)) || {}; return { ...c0, id: "img|" + n, catId: c0.id || slugId(n, "imagem"), nome: n, grupo: "Imagem", realizadoPor: "", tipo: "", profs: [] }; }));
   const listaVP = LAB_VETPLUS.map((t) => ({ id: "vp|" + t.codigo, catId: slugId(t.nome, "vetplus"), nome: t.nome, laboratorio: "VETPLUS", categoria: t.categoria, tipo: "individual", grupo: "Laboratorial", valor: t.valor, tubos: null, analitos: 0, prazo: "feito na clínica", composicao: [] }));
@@ -1522,7 +1525,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     return null; };
   let modoAdd = null, pend = null, tipoReq = "Laboratorial";
   const pag0 = itens[0] ? { pagamento: itens[0].pagamento, convenio: itens[0].convenio } : { pagamento: "Particular", convenio: "" };
-  const nomesProf = [...new Set([...EXECUTORES_IMAGEM, ...IMAGEM_TABELA.map((t) => t.profissional), ...profs.map((p) => p.nome)])], vetIni = x.veterinario || meuProfissional(profs)?.nome || "";
+  const nomesProf = [...new Set([...EXECUTORES_IMAGEM, ...imgTab.map((t) => t.profissional), ...profs.map((p) => p.nome)])], vetIni = x.veterinario || meuProfissional(profs)?.nome || "";
   abrirModal(x.id ? "Editar requisição de exames" : "Nova requisição de exames", `
     <h3 style="margin:4px 0">1. Dados do paciente</h3>
     <label>Prioridade<select name="prioridade">${opts(["Rotina", "Urgente"], x.prioridade)}</select></label>
@@ -1647,11 +1650,11 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       <div class="barra"><button type="button" class="btn primary" id="pgOk">Adicionar à requisição</button><button type="button" class="btn" id="pgNao">Cancelar</button></div>`;
     const sug = isPrest(c) ? profDoOrcamento(c.nome) : null; if (sug) bx.insertAdjacentHTML("beforeend", `<p class="small" style="color:#0b6b3a">💡 Pelo orçamento nº ${esc(sug.numero)}, este serviço é de <b>${esc(sug.prof)}</b> (já escolhido abaixo).</p>`);
     const tipoImg = (n) => { n = norm(n); if (/cardio|eletro|pressao arterial|\becg\b/.test(n)) return "cardio"; if (/ultra|elastograf|ecograf/.test(n)) return "ultrassom"; if (/raio|\brx\b/.test(n)) return "raio-x"; return ""; };
-    const valProf = (p) => { const t = c.profs?.find((x) => x.p === p); if (t) return t.valor; const vs = [...new Set((c.profs || []).map((x) => x.valor))]; return vs.length === 1 ? vs[0] : undefined; };
+    const valProf = (p) => c.profs?.find((x) => x.p === p)?.valor;
     const profSel = () => { if (!isPrest(c)) return; const pl = $("#pgTipo").value === "Plano", cur = $("#pgProf").value || sug?.prof || "", T = tipoImg(c.nome);
       const fixos = PROFISSIONAIS_IMAGEM.filter((f) => !T || f.faz.includes(T)).map((f) => f.nome), todosFixos = PROFISSIONAIS_IMAGEM.map((f) => f.nome);
       const lista = T ? fixos : (c.profs?.length ? c.profs.map((x) => x.p) : nomesProf), outros = T ? (c.profs || []).map((x) => x.p).filter((p) => !todosFixos.includes(p)) : [];
-      const op = (p) => { const v = valProf(p); return `<option value="${esc(p)}" ${p === cur ? "selected" : ""}>${esc(p)}${v && !pl ? " — " + brl(v) : ""}</option>`; };
+      const op = (p) => { const v = valProf(p); return `<option value="${esc(p)}" ${p === cur ? "selected" : ""}>${esc(p)}${pl ? "" : v ? " — " + brl(v) : T ? " (sem valor no banco)" : ""}</option>`; };
       $("#pgProf").innerHTML = `<option value="">— escolha o profissional —</option>` + lista.map(op).join("") + (outros.length ? `<optgroup label="Outros da tabela">${outros.map(op).join("")}</optgroup>` : "") + (cur && ![...lista, ...outros].includes(cur) ? `<option selected>${esc(cur)}</option>` : ""); };
     const mudou = () => { const pl = $("#pgTipo").value === "Plano"; $("#pgPlanoBox").classList.toggle("hidden", !pl); $("#pgAviso").classList.toggle("hidden", !(pl && ehPerfil)); profSel(); };
     $("#pgTipo").onchange = mudou; mudou(); bx.scrollIntoView({ block: "nearest" });
@@ -2533,9 +2536,10 @@ async function telaPacotes(v) {
 /* ---------- Novo orçamento ---------- */
 let orcRascunho = null;
 async function telaOrcamento(v) {
-  const [svs, pcs, profsO] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarProfissionais()]);
-  const nomesProfO = [...new Set([...EXECUTORES_IMAGEM, ...IMAGEM_TABELA.map((t) => t.profissional), ...profsO.map((p) => p.nome)])].filter(Boolean);
-  if (!svs.length) return (v.innerHTML = `<p>Cadastre ou importe a <a href="#servicos">Tabela de serviços</a> primeiro.</p>`);
+  const [svsAntigos, pcs, profsO, banco] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarProfissionais(), BANCO.carregarBanco().catch(() => [])]);
+  const svsBanco = banco.filter((r) => r.preco != null).map(BANCO.comoServico), svs = [...svsAntigos, ...svsBanco], imgTabO = BANCO.imagemDoBanco(banco, IMAGEM_TABELA);
+  const nomesProfO = [...new Set([...EXECUTORES_IMAGEM, ...imgTabO.map((t) => t.profissional), ...profsO.map((p) => p.nome)])].filter(Boolean);
+  if (!svs.length) return (v.innerHTML = `<p>Importe o <a href="#banco-servicos">Banco de serviços VetPlus</a> primeiro.</p>`);
   const o = orcRascunho || (orcRascunho = { pet: "", tutor: "", telefone: "", especie: "Canina", raca: "", idade: "", peso: "", titulo: "", tabelas: ["PARTICULAR"], itens: [], desconto: "", obs: "" });
   v.innerHTML = `<div class="barra"><h2>Novo orçamento</h2><button class="btn" id="oLimpar">Limpar</button></div>
   <div class="grid" style="grid-template-columns:1fr 1.4fr;align-items:start">
@@ -2548,7 +2552,7 @@ async function telaOrcamento(v) {
     <p class="small"><b>Tabela(s) de preço</b> — marque mais de uma para um <b>orçamento comparativo</b>:</p>
     <div class="barra">${TABELAS_PRECO.map((t) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="oTab" value="${t}" ${o.tabelas.includes(t) ? "checked" : ""}>${t}</label>`).join("")}</div>
     <label>Nome do orçamento<input id="oTit" value="${esc(o.titulo)}" placeholder="Ex.: Orçamento de castração — plano Petlove"></label>
-    <label>Adicionar serviço avulso<input list="dlSv2" id="oAdd" placeholder="Digite o serviço…"></label><datalist id="dlSv2">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
+    <label>Adicionar serviço do banco VetPlus (digite parte do nome ou o código)<input list="dlSv2" id="oAdd" placeholder="Ex.: ultrassom gestacional, castração…"></label><datalist id="dlSv2">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
     <div class="duas"><label>Desconto (R$)<input id="oDesc" value="${esc(o.desconto)}"></label><label>Observações no PDF<input id="oObs" value="${esc(o.obs)}"></label></div>
   </div>
   <div><div id="oPrev"></div>
@@ -2580,7 +2584,7 @@ async function telaOrcamento(v) {
   v.querySelectorAll("input,select").forEach((el) => el.id !== "oAdd" && el.id !== "oPac" && el.addEventListener("change", prev));
   $("#oTit").addEventListener("input", () => (o._autoTit = false));
   $("#oPac").onchange = (e) => { const p = pcs.find((p) => p.id === e.target.value); if (!p) return; o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; o.itens = p.itens.map((i) => ({ ...i })); prev(); };
-  $("#oAdd").onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1 }); e.target.value = ""; prev(); } };
+  $("#oAdd").onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "" }); e.target.value = ""; prev(); } };
   $("#oLimpar").onclick = () => { orcRascunho = null; render(); };
   $("#oGerar").onclick = async () => {
     sync(); const r = calc();
