@@ -27,6 +27,19 @@ export function iniciarBanco(c) {
   }
   // Serviço do banco no formato do Novo orçamento (um preço só, tabela PARTICULAR)
   const comoServico = (r) => ({ id: "b|" + r.id, nome: r.nome, categoria: r.grupo || "Outros", especie: "Ambas", porPeso: false, faixas: [{ de: 0, ate: 999, precos: { PARTICULAR: r.preco } }], ativo: true, doBanco: true, profBanco: partirNome(r.nome).prof });
+
+  // Agrupa as linhas do banco que só mudam a faixa de peso ("Dipirona 0 a 5KG", "… 5,1 a 10KG", "… <50KG" = acima de 50 kg) em UM serviço com faixas, como o orçamento espera.
+  function servicosDoBanco(rows) {
+    const RX = /\s*(?:(\d+(?:[.,]\d+)?)\s*a\s*(\d+(?:[.,]\d+)?)|<\s*(\d+(?:[.,]\d+)?))\s*KG\s*$/i, n = (t) => Number(String(t).replace(",", ".")), grupos = new Map(), avulsos = [];
+    rows.filter((r) => r.preco != null).forEach((r) => { const m = String(r.nome).match(RX); if (!m) return avulsos.push(r); const base = String(r.nome).replace(RX, "").trim(), k = norm(base) + "|" + norm(r.grupo || "");
+      if (!grupos.has(k)) grupos.set(k, { base, grupo: r.grupo, linhas: [] }); grupos.get(k).linhas.push({ r, de: m[1] != null ? n(m[1]) : null, ate: m[2] != null ? n(m[2]) : null, acima: m[3] != null ? n(m[3]) : null }); });
+    const out = avulsos.map(comoServico);
+    grupos.forEach((g, k) => { if (g.linhas.length < 2) return g.linhas.forEach((l) => out.push(comoServico(l.r)));
+      const fx = g.linhas.filter((l) => l.ate != null).sort((a, b) => a.ate - b.ate).map((l) => ({ de: l.de, ate: l.ate, precos: { PARTICULAR: l.r.preco }, codigo: l.r.codigo }));
+      const maxAte = fx.length ? fx[fx.length - 1].ate : 0; g.linhas.filter((l) => l.acima != null).forEach((l) => fx.push({ de: Math.max(maxAte, l.acima) + 0.1, ate: 999, precos: { PARTICULAR: l.r.preco }, codigo: l.r.codigo }));
+      const p0 = partirNome(g.base); out.push({ id: "b|g|" + idDe(norm(g.base) + "_" + norm(g.grupo || "")), nome: g.base, categoria: g.grupo || "Outros", especie: "Ambas", porPeso: true, faixas: fx, ativo: true, doBanco: true, profBanco: p0.prof }); });
+    return out.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+  }
   // Junta a tabela de imagem pronta com o que está no banco (o banco manda no valor; serviços novos entram)
   function imagemDoBanco(rows, base) {
     const lista = base.map((t) => ({ ...t })), chave = (e, p) => norm(e) + "|" + norm(p), idx = new Map(lista.map((t, i) => [chave(t.exame, t.profissional), i]));
@@ -106,5 +119,5 @@ export function iniciarBanco(c) {
     }, "Importar");
   }
 
-  return { telas: { "banco-servicos": tela }, carregarBanco, imagemDoBanco, comoServico, partirNome };
+  return { telas: { "banco-servicos": tela }, carregarBanco, imagemDoBanco, comoServico, servicosDoBanco, partirNome };
 }

@@ -199,6 +199,7 @@ const SETORES = [
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
+  { id: "taxas", mod: "ambul", n: "", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "Maquininhas, taxas e regras"]] },
   { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda geral (buscar, editar, apagar)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
   { id: "tutores", mod: "ambul", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
@@ -229,7 +230,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, taxas: telaTaxas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -2414,7 +2415,7 @@ const numBR = (v) => (v === "" || v == null ? null : Number(String(v).includes("
 async function carregarServicos() { return (await getDocs(query(collection(db, "servicos"), orderBy("nome")))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => s.ativo !== false); }
 function faixaDe(sv, peso) {
   if (!sv.porPeso) return sv.faixas?.[0];
-  return (sv.faixas || []).find((f) => peso >= Number(f.de) && peso <= Number(f.ate));
+  return (sv.faixas || []).find((f) => peso >= Number(f.de) && peso <= Number(f.ate)) || (peso > 0 ? (sv.faixas || []).find((f) => peso <= Number(f.ate)) : null); // tolera o "buraco" entre 5 e 5,1 kg
 }
 // Regra: preço da tabela escolhida; se o plano não cobre (sem preço), cobra PARTICULAR e marca "por fora".
 function precoServico(sv, tabela, peso) {
@@ -2510,9 +2511,9 @@ function modalImportarServicos() {
 
 /* ---------- Pacotes (ex.: Castração) ---------- */
 async function telaPacotes(v) {
-  const [pcs, svs] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarServicos()]);
+  const [pcs, svsA, bancoP] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarServicos(), BANCO.carregarBanco().catch(() => [])]), svs = [...svsA, ...BANCO.servicosDoBanco(bancoP)];
   v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2>${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button>` : ""}</div>
-  <p class="muted small">Um pacote é a lista de serviços de um procedimento (ex.: Castração = consulta pré, exames pré, anestesia, cirurgia, medicação). No orçamento você escolhe o pacote e a tabela (Petlove, Social, Particular…), e os preços saem pelo peso do pet.</p>
+  <p class="muted small">Os serviços vêm do <a href="#banco-servicos">Banco de serviços VetPlus</a> (com o preço certo para o peso do pet). Um pacote é a lista de serviços de um procedimento (ex.: Castração = consulta pré, exames pré, anestesia, cirurgia, medicação). No orçamento você escolhe o pacote e a tabela (Petlove, Social, Particular…), e os preços saem pelo peso do pet.</p>
   <table><thead><tr><th>Pacote</th><th>Serviços</th><th></th></tr></thead><tbody>
   ${pcs.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td class="small">${p.itens.map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)")}`).join(" · ")}</td>
     <td>${isMaster() ? `<button class="btn small" data-e="${p.id}">Editar</button><button class="btn small danger" data-x="${p.id}">Excluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Nenhum pacote.</td></tr>`}</tbody></table>`;
@@ -2537,7 +2538,7 @@ async function telaPacotes(v) {
 let orcRascunho = null;
 async function telaOrcamento(v) {
   const [svsAntigos, pcs, profsO, banco] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarProfissionais(), BANCO.carregarBanco().catch(() => [])]);
-  const svsBanco = banco.filter((r) => r.preco != null).map(BANCO.comoServico), svs = [...svsAntigos, ...svsBanco], imgTabO = BANCO.imagemDoBanco(banco, IMAGEM_TABELA);
+  const svsBanco = BANCO.servicosDoBanco(banco), svs = [...svsAntigos, ...svsBanco], imgTabO = BANCO.imagemDoBanco(banco, IMAGEM_TABELA);
   const nomesProfO = [...new Set([...EXECUTORES_IMAGEM, ...imgTabO.map((t) => t.profissional), ...profsO.map((p) => p.nome)])].filter(Boolean);
   if (!svs.length) return (v.innerHTML = `<p>Importe o <a href="#banco-servicos">Banco de serviços VetPlus</a> primeiro.</p>`);
   const o = orcRascunho || (orcRascunho = { pet: "", tutor: "", telefone: "", especie: "Canina", raca: "", idade: "", peso: "", titulo: "", tabelas: ["PARTICULAR"], itens: [], desconto: "", obs: "" });
@@ -3382,6 +3383,44 @@ async function telaCobrancaLaudos(v) {
   $("#cbCsv").onclick = () => { const q = (t) => `"${String(t ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
     const linhas = [["data_envio", "destinatario", "telefone", "paciente", "tutor", "exame", "realizado_em", "prazo", "dias_atraso", "mensagem"], ...envia.map((i) => [h, i.dest, i.zap, i.x.paciente, i.x.tutor || "", i.exNome, i.base, i.vence, i.atraso, i.texto])];
     const blob = new Blob(["\ufeff" + linhas.map((r) => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `cobranca_laudos_${h}.csv`; a.click(); };
+}
+
+
+/* ================= TAXAS DE MAQUININHA (taxas, quem assume e desconto máximo) ================= */
+// Coleção `taxasPagamento`: um doc por maquininha {nome, ativa, taxas{pix,debito,c1..c12 em %}, obs} + doc "_regras" {mod{<chave>:{quem:"Clínica"|"Cliente", descMax:%}}}.
+const MOD_PAG = [["pix", "Pix"], ["debito", "Débito"], ...Array.from({ length: 12 }, (_, i) => ["c" + (i + 1), i ? `Crédito ${i + 1}x` : "Crédito à vista"])];
+async function telaTaxas(v) {
+  const docs = (await getDocs(collection(db, "taxasPagamento"))).docs.map((d) => ({ id: d.id, ...d.data() })), maqs = docs.filter((d) => d.id !== "_regras").sort((p, q) => (p.nome || "").localeCompare(q.nome || "", "pt")), regras = docs.find((d) => d.id === "_regras")?.mod || {}, edit = podeGerente();
+  const pct = (n) => (n == null || n === "" ? "—" : String(n).replace(".", ",") + "%");
+  v.innerHTML = `<div class="barra"><h2>Taxas de maquininha e regras</h2>${edit ? `<button class="btn primary" id="txNova">+ Nova maquininha</button><button class="btn" id="txReg">⚙️ Regras (quem assume e desconto máximo)</button>` : ""}</div>
+    <p class="muted small">Cadastre cada maquininha com a taxa de cada forma de pagamento. Nas <b>regras</b> você diz, para cada forma, se a <b>clínica assume</b> a taxa ou se ela é <b>repassada ao cliente</b>, e quanto de <b>desconto</b> pode dar. A calculadora abaixo usa tudo isso.${edit ? "" : " Só Master e Gerente editam."}</p>
+    <div class="card"><h3 style="margin-top:0">🧮 Calculadora</h3><div class="duas"><label>Valor do serviço (R$)<input id="txV" placeholder="Ex.: 450,00" style="font-size:1.1rem;font-weight:700"></label><label>Maquininha<select id="txM">${maqs.filter((m) => m.ativa !== false).map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join("") || "<option value=''>— cadastre uma maquininha —</option>"}</select></label></div>
+      <label>Forma de pagamento<select id="txF">${MOD_PAG.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label><div id="txR" class="small" style="margin-top:8px"></div></div>
+    <h3>Maquininhas cadastradas</h3><div class="tabela-wrap"><table class="tab-linhas"><thead><tr><th>Maquininha</th>${MOD_PAG.map(([, n]) => `<th class="small">${n.replace("Crédito ", "C ").replace("à vista", "1x")}</th>`).join("")}<th></th></tr></thead><tbody>
+      ${maqs.map((m) => `<tr class="${m.ativa === false ? "muted" : ""}"><td><b>${esc(m.nome)}</b>${m.ativa === false ? ` <span class="tag neutro">inativa</span>` : ""}${m.obs ? `<div class="small muted">${esc(m.obs)}</div>` : ""}</td>${MOD_PAG.map(([k]) => `<td class="small">${pct(m.taxas?.[k])}</td>`).join("")}<td>${edit ? `<button class="btn small" data-e="${m.id}">Editar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="${MOD_PAG.length + 2}" class="muted">Nenhuma maquininha ainda.</td></tr>`}</tbody></table></div>
+    <h3>Regras por forma de pagamento</h3><div class="tabela-wrap"><table class="tab-linhas"><thead><tr><th>Forma</th><th>Quem assume a taxa</th><th>Desconto máximo</th></tr></thead><tbody>${MOD_PAG.map(([k, n]) => `<tr><td>${n}</td><td>${esc(regras[k]?.quem || "— (não definido)")}</td><td>${regras[k]?.descMax != null && regras[k]?.descMax !== "" ? pct(regras[k].descMax) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  const calc = () => { const val = numBR($("#txV").value), m = maqs.find((x) => x.id === $("#txM").value), k = $("#txF").value, t = m?.taxas?.[k], rg = regras[k] || {};
+    if (!val || !m) return ($("#txR").innerHTML = `<span class="muted">Digite o valor e escolha a maquininha.</span>`);
+    if (t == null || t === "") return ($("#txR").innerHTML = `<span class="erro">Esta maquininha não tem taxa cadastrada para essa forma de pagamento.</span>`);
+    const taxa = Number(t) / 100, repassa = rg.quem === "Cliente", cobrar = repassa ? val / (1 - taxa) : val, taxaRs = cobrar * taxa, liquido = cobrar - taxaRs, parc = Number(k.replace(/^c/, "")) || 1, minimo = rg.descMax != null && rg.descMax !== "" ? val * (1 - Number(rg.descMax) / 100) : null;
+    $("#txR").innerHTML = `<table class="tab-linhas"><tbody><tr><td>Taxa (${pct(t)})</td><td><b>${brl(taxaRs)}</b></td></tr><tr><td>Quem assume</td><td>${rg.quem ? `<span class="tag ${repassa ? "alerta" : "ok"}">${repassa ? "Cliente (repassa)" : "Clínica (assume)"}</span>` : `<span class="muted">regra não definida — tratado como a clínica assume</span>`}</td></tr>
+      <tr><td>Cobrar do cliente</td><td><b style="font-size:1.15rem">${brl(cobrar)}</b>${k.startsWith("c") && parc > 1 ? ` <span class="muted">(${parc}× de ${brl(cobrar / parc)})</span>` : ""}</td></tr><tr><td>A clínica recebe (líquido)</td><td><b>${brl(liquido)}</b></td></tr>
+      ${minimo != null ? `<tr><td>Desconto máximo (${pct(rg.descMax)})</td><td>não vender abaixo de <b>${brl(minimo)}</b></td></tr>` : ""}</tbody></table>`; };
+  ["txV", "txM", "txF"].forEach((id) => ($("#" + id).oninput = $("#" + id).onchange = calc)); calc();
+  $("#txNova") && ($("#txNova").onclick = () => modalMaq({}));
+  v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modalMaq(maqs.find((m) => m.id === b.dataset.e))));
+  $("#txReg") && ($("#txReg").onclick = () => abrirModal("Regras por forma de pagamento", `<p class="small">Para cada forma: quem paga a taxa da maquininha e quanto de desconto pode ser dado.</p>
+    <table class="tab-linhas"><thead><tr><th>Forma</th><th>Quem assume</th><th>Desconto máx. (%)</th></tr></thead><tbody>${MOD_PAG.map(([k, n]) => `<tr><td>${n}</td><td><select data-q="${k}"><option value="">— não definido —</option><option ${regras[k]?.quem === "Clínica" ? "selected" : ""}>Clínica</option><option ${regras[k]?.quem === "Cliente" ? "selected" : ""}>Cliente</option></select></td><td><input data-d="${k}" style="width:70px" value="${regras[k]?.descMax ?? ""}"></td></tr>`).join("")}</tbody></table>`,
+    async () => { const mod = {}; MOD_PAG.forEach(([k]) => { const q = $(`[data-q="${k}"]`).value, d = numBR($(`[data-d="${k}"]`).value); if (q || d != null) mod[k] = { quem: q, descMax: d }; }); await setDoc(doc(db, "taxasPagamento", "_regras"), { mod }); toast("Regras salvas."); render(); }));
+}
+function modalMaq(m) {
+  abrirModal(m.id ? "Editar maquininha" : "Nova maquininha", `<label>Nome (ex.: Stone, Rede, Cielo)<input name="nome" required value="${esc(m.nome || "")}"></label>
+    <p class="small">Taxa de cada forma, em % (deixe em branco se não existe):</p><div class="grid" style="grid-template-columns:repeat(4,1fr);gap:6px">${MOD_PAG.map(([k, n]) => `<label class="small">${n}<input data-t="${k}" value="${m.taxas?.[k] ?? ""}"></label>`).join("")}</div>
+    <label>Observações<input name="obs" value="${esc(m.obs || "")}" placeholder="ex.: recebe em 1 dia útil"></label>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="ativa" ${m.ativa === false ? "" : "checked"}> Maquininha em uso</label>${m.id ? `<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="apagar"> Apagar esta maquininha</label>` : ""}`,
+  async (f) => { if (m.id && f.apagar) { if (!confirm("Apagar esta maquininha?")) throw new Error("Cancelado."); await deleteDoc(doc(db, "taxasPagamento", m.id)); toast("Apagada."); return render(); }
+    const taxas = {}; MOD_PAG.forEach(([k]) => { const x = numBR($(`[data-t="${k}"]`).value); if (x != null) taxas[k] = x; });
+    const dados = { nome: f.nome.trim(), taxas, obs: f.obs || "", ativa: !!f.ativa }; m.id ? await updateDoc(doc(db, "taxasPagamento", m.id), dados) : await addDoc(collection(db, "taxasPagamento"), dados); toast("Maquininha salva."); render(); });
 }
 
 

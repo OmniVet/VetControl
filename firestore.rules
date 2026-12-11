@@ -164,6 +164,8 @@ service cloud.firestore {
     match /bancoServicos/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
     match /bancoCustos/{id} { allow read, write: if master() || gerente(); }
 
+    match /taxasPagamento/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
+
     match /lembretesForn/{id} { allow read, create, update, delete: if ativo(); }
 
     match /fornCat/{id} { allow read: if ativo(); allow write: if estoquista(); }
