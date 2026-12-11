@@ -204,7 +204,7 @@ const SETORES = [
   { id: "tutores", mod: "ambul", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
-  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["banco-servicos", "8.3 Banco de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"], ["pacotes", "Pacotes"]] },
+  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["banco-servicos", "8.3 Banco de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
   { id: "reunioes", mod: "time", n: "", titulo: "Reuniões", icone: "🤝", entrevista: true, abas: [["reunioes", "Reuniões, combinados e prazos"]] },
   { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
@@ -230,7 +230,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, taxas: telaTaxas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, taxas: telaTaxas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -2511,33 +2511,41 @@ function modalImportarServicos() {
 
 /* ---------- Pacotes (ex.: Castração) ---------- */
 async function telaPacotes(v) {
-  const [pcs, svsA, bancoP] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarServicos(), BANCO.carregarBanco().catch(() => [])]), svs = [...svsA, ...BANCO.servicosDoBanco(bancoP)];
-  v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2>${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button>` : ""}</div>
-  <p class="muted small">Os serviços vêm do <a href="#banco-servicos">Banco de serviços VetPlus</a> (com o preço certo para o peso do pet). Um pacote é a lista de serviços de um procedimento (ex.: Castração = consulta pré, exames pré, anestesia, cirurgia, medicação). No orçamento você escolhe o pacote e a tabela (Petlove, Social, Particular…), e os preços saem pelo peso do pet.</p>
-  <table><thead><tr><th>Pacote</th><th>Serviços</th><th></th></tr></thead><tbody>
-  ${pcs.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td class="small">${p.itens.map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)")}`).join(" · ")}</td>
-    <td>${isMaster() ? `<button class="btn small" data-e="${p.id}">Editar</button><button class="btn small danger" data-x="${p.id}">Excluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Nenhum pacote.</td></tr>`}</tbody></table>`;
-  const modal = (p = { itens: [] }) => {
-    let itens = p.itens.map((i) => ({ ...i }));
-    abrirModal(p.id ? "Editar pacote" : "Novo pacote", `<label>Nome<input name="nome" required value="${esc(p.nome)}" placeholder="Ex.: Castração"></label>
-      <label>Adicionar serviço<input list="dlSv" id="pkAdd" placeholder="Digite o serviço…"></label><datalist id="dlSv">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist><div id="pkIt"></div>`,
-    async (f) => { if (!itens.length) throw new Error("Adicione serviços."); const d = { nome: f.nome.trim(), itens };
-      p.id ? await updateDoc(doc(db, "pacotes", p.id), d) : await addDoc(collection(db, "pacotes"), d); toast("Pacote salvo."); });
-    const des = () => { $("#pkIt").innerHTML = `<table>${itens.map((i, k) => `<tr><td>${esc(svs.find((s) => s.id === i.servicoId)?.nome || "?")}</td><td><input type="number" min="1" value="${i.qtd}" data-q="${k}" style="width:60px"></td><td><button type="button" class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("")}</table>`;
-      $("#pkIt").querySelectorAll("[data-q]").forEach((x) => (x.onchange = () => (itens[x.dataset.q].qtd = Number(x.value) || 1)));
-      $("#pkIt").querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => { itens.splice(x.dataset.r, 1); des(); })); };
-    $("#pkAdd").onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { itens.push({ servicoId: s.id, qtd: 1 }); e.target.value = ""; des(); } };
-    des();
+  const [pcs, svsA, bancoP, docsM] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarServicos(), BANCO.carregarBanco().catch(() => []), getDocs(collection(db, "modelosDoc")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => [])]), svs = [...svsA, ...BANCO.servicosDoBanco(bancoP)];
+  const PLANOS = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), nomeSv = (id) => svs.find((s) => s.id === id)?.nome || "(removido)";
+  v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2><input id="pkB" placeholder="Buscar pacote…">${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button>` : ""}</div>
+  <p class="muted small">Um <b>pacote</b> é o que um procedimento engloba (ex.: <i>Biópsia de fígado</i> = anestesia inalatória + internação cirúrgica + biópsia + laparotomia + histopatológico). No <b>Novo orçamento</b>, ao digitar o nome do procedimento ele aparece com 📦 e já traz tudo. Cada pacote também guarda: os <b>exames mínimos</b> (sangue e coração), <b>em quais planos fazemos</b>, os <b>TCLE/contratos</b> e o <b>roteiro de explicação</b>. Os serviços vêm do <a href="#banco-servicos">Banco de serviços VetPlus</a>.</p>
+  <div class="tabela-wrap"><table><thead><tr><th>Pacote</th><th>Engloba</th><th>Exames mínimos</th><th>Planos</th><th></th></tr></thead><tbody id="pkTb"></tbody></table></div>`;
+  const des = (q = "") => { $("#pkTb").innerHTML = pcs.filter((p) => !q || norm(p.nome + " " + (p.termos || "")).includes(norm(q))).map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.termos ? `<div class="small muted">${esc(p.termos)}</div>` : ""}</td><td class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(nomeSv(i.servicoId))}`).join(" · ")}</td>
+    <td class="small">${(p.examesMin || []).map((i) => esc(nomeSv(i.servicoId))).join(" · ") || "—"}</td><td class="small">${(p.planos || []).map(esc).join(", ") || "só particular"}</td>
+    <td>${isMaster() ? `<button class="btn small" data-e="${p.id}">Editar</button><button class="btn small danger" data-x="${p.id}">Excluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum pacote. Clique em “+ Novo pacote”.</td></tr>`;
+    v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modal(pcs.find((p) => p.id === b.dataset.e))));
+    v.querySelectorAll("[data-x]").forEach((b) => (b.onclick = async () => { if (confirm("Excluir pacote?")) { await deleteDoc(doc(db, "pacotes", b.dataset.x)); render(); } })); };
+  const modal = (p = { itens: [], examesMin: [] }) => {
+    const L = { itens: (p.itens || []).map((i) => ({ ...i })), examesMin: (p.examesMin || []).map((i) => ({ ...i })) };
+    abrirModal(p.id ? "Editar pacote" : "Novo pacote", `<label>Nome do procedimento<input name="nome" required value="${esc(p.nome || "")}" placeholder="Ex.: Biópsia de fígado"></label>
+      <label>Outros nomes para achar (opcional)<input name="termos" value="${esc(p.termos || "")}" placeholder="ex.: biópsia hepática, hepatopatia"></label>
+      <h4 style="margin:8px 0 2px">O que engloba</h4><label>Adicionar serviço<input list="dlSv" id="pkAdd" placeholder="Digite o serviço…"></label><div id="pkIt"></div>
+      <h4 style="margin:8px 0 2px">Exames mínimos (ex.: sangue e coração)</h4><label>Adicionar exame<input list="dlSv" id="pkAddM" placeholder="Digite o exame…"></label><div id="pkMi"></div>
+      <datalist id="dlSv">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
+      <h4 style="margin:8px 0 2px">Fazemos pelo plano?</h4><div class="barra">${PLANOS.map((t) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="pkPl" value="${t}" ${(p.planos || []).includes(t) ? "checked" : ""}>${t}</label>`).join("") || "<span class='muted small'>Nenhum plano em TABELAS_PRECO.</span>"}</div>
+      <h4 style="margin:8px 0 2px">TCLE e contratos deste procedimento</h4><div class="barra">${docsM.map((d) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="pkDoc" value="${d.id}" ${(p.docs || []).includes(d.id) ? "checked" : ""}>${esc(d.titulo)}</label>`).join("") || `<span class="muted small">Cadastre em “TCLE e contratos” primeiro.</span>`}</div>
+      <label>Roteiro de explicação (para falar ou gravar áudio)<textarea name="roteiro" rows="5" placeholder="Como explicar este procedimento ao tutor…">${esc(p.roteiro || "")}</textarea></label>`,
+    async (f) => { if (!L.itens.length) throw new Error("Adicione os serviços que o procedimento engloba."); const d = { nome: f.nome.trim(), termos: (f.termos || "").trim(), itens: L.itens, examesMin: L.examesMin, planos: [...v.ownerDocument.querySelectorAll(".pkPl:checked")].map((c) => c.value), docs: [...v.ownerDocument.querySelectorAll(".pkDoc:checked")].map((c) => c.value), roteiro: f.roteiro || "" };
+      p.id ? await updateDoc(doc(db, "pacotes", p.id), d) : await addDoc(collection(db, "pacotes"), d); toast("Pacote salvo."); render(); });
+    const lista = (chave, alvo) => { $(alvo).innerHTML = `<table>${L[chave].map((i, k) => `<tr><td>${esc(nomeSv(i.servicoId))}</td><td><input type="number" min="1" value="${i.qtd || 1}" data-q="${k}" style="width:60px"></td><td><button type="button" class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("")}</table>`;
+      $(alvo).querySelectorAll("[data-q]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.q].qtd = Number(x.value) || 1)));
+      $(alvo).querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => { L[chave].splice(x.dataset.r, 1); lista(chave, alvo); })); };
+    [["#pkAdd", "itens", "#pkIt"], ["#pkAddM", "examesMin", "#pkMi"]].forEach(([inp, chave, alvo]) => { $(inp).onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { L[chave].push({ servicoId: s.id, qtd: 1 }); e.target.value = ""; lista(chave, alvo); } }; lista(chave, alvo); });
   };
+  des(); $("#pkB").oninput = (e) => des(e.target.value);
   $("#pkNovo") && ($("#pkNovo").onclick = () => modal());
-  v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modal(pcs.find((p) => p.id === b.dataset.e))));
-  v.querySelectorAll("[data-x]").forEach((b) => (b.onclick = async () => { if (confirm("Excluir pacote?")) { await deleteDoc(doc(db, "pacotes", b.dataset.x)); render(); } }));
 }
 
 /* ---------- Novo orçamento ---------- */
 let orcRascunho = null;
 async function telaOrcamento(v) {
-  const [svsAntigos, pcs, profsO, banco] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarProfissionais(), BANCO.carregarBanco().catch(() => [])]);
+  const [svsAntigos, pcs, profsO, banco, docsM] = await Promise.all([carregarServicos(), getDocs(collection(db, "pacotes")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarProfissionais(), BANCO.carregarBanco().catch(() => []), getDocs(collection(db, "modelosDoc")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => [])]);
   const svsBanco = BANCO.servicosDoBanco(banco), svs = [...svsAntigos, ...svsBanco], imgTabO = BANCO.imagemDoBanco(banco, IMAGEM_TABELA);
   const nomesProfO = [...new Set([...EXECUTORES_IMAGEM, ...imgTabO.map((t) => t.profissional), ...profsO.map((p) => p.nome)])].filter(Boolean);
   if (!svs.length) return (v.innerHTML = `<p>Importe o <a href="#banco-servicos">Banco de serviços VetPlus</a> primeiro.</p>`);
@@ -2549,11 +2557,11 @@ async function telaOrcamento(v) {
     <div class="duas"><label>Telefone do tutor<input id="oTel" value="${esc(o.telefone)}"></label><label>Espécie<select id="oEsp">${opts(["Canina", "Felina", "Outra"], o.especie)}</select></label></div>
     <div class="duas"><label>Raça<input id="oRaca" value="${esc(o.raca)}"></label><label>Idade<input id="oIdade" value="${esc(o.idade)}"></label></div>
     <label>Peso (kg) — define as faixas de preço<input id="oPeso" value="${esc(o.peso)}" placeholder="Ex.: 12,5" style="font-size:1.1rem;font-weight:700"></label>
-    <label>Pacote<select id="oPac"><option value="">— escolher pacote —</option>${pcs.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select></label>
+    <label>Pacote<select id="oPac"><option value="">— escolher pacote —</option>${pcs.map((p) => `<option value="${p.id}" ${p.id === o.pacoteId ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label><div id="oPacBox"></div>
     <p class="small"><b>Tabela(s) de preço</b> — marque mais de uma para um <b>orçamento comparativo</b>:</p>
     <div class="barra">${TABELAS_PRECO.map((t) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="oTab" value="${t}" ${o.tabelas.includes(t) ? "checked" : ""}>${t}</label>`).join("")}</div>
     <label>Nome do orçamento<input id="oTit" value="${esc(o.titulo)}" placeholder="Ex.: Orçamento de castração — plano Petlove"></label>
-    <label>Adicionar serviço do banco VetPlus (digite parte do nome ou o código)<input list="dlSv2" id="oAdd" placeholder="Ex.: ultrassom gestacional, castração…"></label><datalist id="dlSv2">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
+    <label>Procedimento ou serviço (digite: os pacotes aparecem com 📦 e já trazem tudo que engloba)<input list="dlSv2" id="oAdd" placeholder="Ex.: ultrassom gestacional, castração…"></label><datalist id="dlSv2">${pcs.map((p) => `<option value="📦 ${esc(p.nome)}" label="${esc(p.termos || "pacote")}">`).join("")}${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
     <div class="duas"><label>Desconto (R$)<input id="oDesc" value="${esc(o.desconto)}"></label><label>Observações no PDF<input id="oObs" value="${esc(o.obs)}"></label></div>
   </div>
   <div><div id="oPrev"></div>
@@ -2584,8 +2592,28 @@ async function telaOrcamento(v) {
   };
   v.querySelectorAll("input,select").forEach((el) => el.id !== "oAdd" && el.id !== "oPac" && el.addEventListener("change", prev));
   $("#oTit").addEventListener("input", () => (o._autoTit = false));
-  $("#oPac").onchange = (e) => { const p = pcs.find((p) => p.id === e.target.value); if (!p) return; o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; o.itens = p.itens.map((i) => ({ ...i })); prev(); };
-  $("#oAdd").onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "" }); e.target.value = ""; prev(); } };
+  const PLANOS_O = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), pacAtual = () => pcs.find((p) => p.id === o.pacoteId);
+  const ajustaPlano = () => { const p = pacAtual(), pl = o.atend === "Plano"; o.tabelas = pl && o.planoSel ? [o.planoSel] : ["PARTICULAR"]; o.planoCobre = pl && o.planoSel && (p?.planos || []).includes(o.planoSel) ? [o.planoSel] : []; v.querySelectorAll(".oTab").forEach((c) => (c.checked = o.tabelas.includes(c.value))); };
+  const aplicaMin = () => { const p = pacAtual(); o.itens = o.itens.filter((i) => !i.min); if (p && o.incMin) o.itens.push(...(p.examesMin || []).map((i) => ({ ...i, min: true }))); };
+  const roteiroPag = async () => { try { const s = await getDoc(doc(db, "taxasPagamento", "_roteiro")); return s.exists() ? s.data().texto || "" : ""; } catch { return ""; } };
+  const copiar = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt("Copie:", t); } };
+  const painelPac = () => { const p = pacAtual(), bx = $("#oPacBox"); if (!p) return (bx.innerHTML = ""); const pl = o.atend === "Plano", aceita = pl && (p.planos || []).includes(o.planoSel);
+    bx.innerHTML = `<div class="card" style="padding:8px 12px;margin:6px 0;border-left:4px solid #1565c0"><b>📦 ${esc(p.nome)}</b> engloba:<div class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)")}`).join(" + ")}</div>
+      <div class="barra" style="margin:6px 0"><label style="flex-direction:row;gap:4px;margin:0"><input type="radio" name="oAt" value="Particular" ${!pl ? "checked" : ""}> Particular</label><label style="flex-direction:row;gap:4px;margin:0"><input type="radio" name="oAt" value="Plano" ${pl ? "checked" : ""}> Plano de saúde</label>
+        ${pl ? `<select id="oPl"><option value="">— qual plano? —</option>${PLANOS_O.map((t) => `<option ${t === o.planoSel ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
+      ${pl && o.planoSel ? (aceita ? `<div class="small" style="color:#0b6b3a">✔ Fazemos este procedimento pelo plano ${esc(o.planoSel)}.</div>` : `<div class="small erro">⚠ Este procedimento não está marcado como feito pelo plano ${esc(o.planoSel)}: será cobrado como particular (por fora).</div>`) : ""}
+      ${(p.examesMin || []).length ? `<label style="flex-direction:row;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="oMin" ${o.incMin ? "checked" : ""}> Incluir exames mínimos: <span class="small">${p.examesMin.map((i) => esc(svs.find((s) => s.id === i.servicoId)?.nome || "?")).join(", ")}</span></label>` : ""}
+      <div class="barra" style="margin:4px 0">${(p.docs || []).map((id) => docsM.find((d) => d.id === id)).filter(Boolean).map((d) => `<button type="button" class="btn small" data-doc="${d.id}">🖨 ${esc(d.titulo)}</button>`).join("")}
+        <button type="button" class="btn small" id="oRot">🗣 Roteiro de explicação</button><button type="button" class="btn small" id="oRotPg">💳 Roteiro: formas de pagamento</button></div></div>`;
+    bx.querySelectorAll("[name=oAt]").forEach((r) => (r.onchange = () => { o.atend = r.value; if (r.value === "Particular") o.planoSel = ""; ajustaPlano(); painelPac(); prev(); }));
+    $("#oPl") && ($("#oPl").onchange = (e) => { o.planoSel = e.target.value; ajustaPlano(); painelPac(); prev(); });
+    $("#oMin") && ($("#oMin").onchange = (e) => { o.incMin = e.target.checked; aplicaMin(); prev(); });
+    bx.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => { sync(); const r = calc(); imprimirDocModelo(docsM.find((d) => d.id === b.dataset.doc), { pet: o.pet, tutor: o.tutor, peso: o.peso, procedimento: p.nome, valor: brl(r.tot[o.tabelas[0]]?.total || 0), data: fmtData(hoje()) }); }));
+    $("#oRot").onclick = () => (p.roteiro ? copiar(p.roteiro, "Roteiro copiado. Cole no WhatsApp ou leia para gravar o áudio.") : toast("Este pacote ainda não tem roteiro. Escreva em Orçamentos → Roteiros."));
+    $("#oRotPg").onclick = async () => { const t = await roteiroPag(); t ? copiar(t, "Roteiro de pagamento copiado.") : toast("Escreva o roteiro em Orçamentos → Roteiros de explicação."); }; };
+  const aplicaPacote = (p) => { o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; if (o.incMin == null) o.incMin = true; o.atend ||= "Particular"; o.itens = (p.itens || []).map((i) => ({ ...i })); aplicaMin(); ajustaPlano(); painelPac(); prev(); };
+  $("#oPac").onchange = (e) => { const p = pcs.find((p) => p.id === e.target.value); if (p) aplicaPacote(p); };
+  $("#oAdd").onchange = (e) => { const pk = String(e.target.value).startsWith("📦 ") && pcs.find((p) => "📦 " + p.nome === e.target.value); if (pk) { aplicaPacote(pk); e.target.value = ""; return; } const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "" }); e.target.value = ""; prev(); } };
   $("#oLimpar").onclick = () => { orcRascunho = null; render(); };
   $("#oGerar").onclick = async () => {
     sync(); const r = calc();
@@ -2595,20 +2623,21 @@ async function telaOrcamento(v) {
     if (!r.linhas.filter((l) => !l.ignorado).length) return toast("Adicione serviços.");
     if (r.linhas.some((l) => !l.ignorado && o.tabelas.some((t) => l.col[t].valor == null))) return toast("Há serviço sem preço/faixa para este peso. Ajuste a tabela de serviços.");
     const dados = { pet: o.pet.trim(), tutor: o.tutor.trim(), telefone: o.telefone, especie: o.especie, raca: o.raca, idade: o.idade, peso: numBR(o.peso), titulo: o.titulo || "Orçamento",
-      tabelas: o.tabelas, comparativo: o.tabelas.length > 1, desconto: numBR(o.desconto) || 0, obs: o.obs,
+      tabelas: o.tabelas, atendimento: o.atend || "Particular", plano: o.planoSel || "", pacoteNome: pacAtual()?.nome || "", comparativo: o.tabelas.length > 1, desconto: numBR(o.desconto) || 0, obs: o.obs,
       linhas: r.linhas.filter((l) => !l.ignorado).map((l) => ({ nome: l.nome, categoria: l.categoria, profissional: l.prof || "", faixa: l.faixa, qtd: l.qtd, col: Object.fromEntries(o.tabelas.map((t) => [t, { unit: l.col[t].valor, total: l.col[t].valor * l.qtd, fora: !!l.col[t].fora }])) })),
       totais: r.tot, melhor: r.melhor, emitidoEm: hoje(), validoAte: addDias(VALIDADE_ORCAMENTO_DIAS), criadoPor: usuario.nome, criadoEm: serverTimestamp() };
     const s = await getDocs(collection(db, "orcamentos")); dados.numero = `${new Date().getFullYear()}-${String(s.size + 1).padStart(4, "0")}`;
     await addDoc(collection(db, "orcamentos"), dados);
     await gerarPdfOrcamento(dados); toast(`Orçamento ${dados.numero} salvo.`); orcRascunho = null; location.hash = "#orcamentos";
   };
-  prev();
+  painelPac(); prev();
 }
 
 function calcularOrcamento(o, svs) {
   const peso = numBR(o.peso) || 0;
   const linhas = o.itens.map((i) => { const sv = svs.find((s) => s.id === i.servicoId); if (!sv) return null;
     const col = Object.fromEntries(o.tabelas.map((t) => [t, precoServico(sv, t, peso)]));
+    if (sv.doBanco && o.planoCobre?.length) o.tabelas.forEach((t) => { if (o.planoCobre.includes(t) && col[t]?.fora) col[t] = { valor: col[t].valor, fonte: t, faixa: col[t].faixa }; });
     const f = faixaDe(sv, peso);
     return { nome: sv.nome, categoria: sv.categoria, prof: i.prof || "", qtd: i.qtd || 1, faixa: faixaTxt(sv, f), ignorado: !especieOk(sv, o.especie), col }; }).filter(Boolean);
   const tot = Object.fromEntries(o.tabelas.map((t) => { let plano = 0, fora = 0;
@@ -3386,11 +3415,45 @@ async function telaCobrancaLaudos(v) {
 }
 
 
+/* ================= ROTEIROS DE EXPLICAÇÃO E TCLE/CONTRATOS (Orçamentos) ================= */
+const ESQ_ROTEIRO = "Olá, [nome do tutor]! Aqui é [seu nome], da VetPlus.\n\n1) O que é: [explique em 1–2 frases o procedimento]\n2) Por que é necessário: [motivo, o que ajuda a descobrir/tratar]\n3) O que está incluso: [anestesia, internação, exames…]\n4) Preparo: [jejum, medicações, exames antes]\n5) Como é o dia e a recuperação: [tempo, alta, cuidados]\n6) Resultado/prazo: [quando sai e como avisamos]\n7) Valores e pagamento: [explicar as formas de pagamento]\n\nFicou alguma dúvida? Estou à disposição!";
+async function telaRoteiros(v) {
+  const [pcs, pg] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), getDoc(doc(db, "taxasPagamento", "_roteiro")).then((s) => (s.exists() ? s.data().texto || "" : "")).catch(() => "")]), edit = podeGerente();
+  const bloco = (id, titulo, texto, extra = "") => `<div class="card" style="margin-bottom:10px"><h3 style="margin:0 0 6px">${titulo}</h3>${extra}<textarea data-t="${id}" rows="7" style="width:100%" ${edit ? "" : "readonly"} placeholder="Escreva aqui como explicar ao tutor…">${esc(texto || "")}</textarea>
+    <div class="barra" style="margin-top:6px"><button class="btn small" data-c="${id}">📋 Copiar</button>${edit ? `<button class="btn small" data-m="${id}">📝 Usar estrutura sugerida</button><button class="btn small primary" data-s="${id}">💾 Salvar</button>` : ""}</div></div>`;
+  v.innerHTML = `<div class="barra"><h2>Roteiros de explicação (para áudio ou mensagem)</h2></div><p class="muted small">Texto para a equipe ler ao gravar um <b>áudio de WhatsApp</b> (ou colar como mensagem) explicando cada procedimento e as formas de pagamento. No <b>Novo orçamento</b>, ao escolher o pacote, os botões “🗣 Roteiro” e “💳 Formas de pagamento” copiam estes textos.</p>
+    ${bloco("_pg", "💳 Como explicar as formas de pagamento", pg)}${pcs.map((p) => bloco(p.id, "📦 " + esc(p.nome), p.roteiro)).join("") || `<p class="muted">Crie pacotes em “Pacotes” para escrever um roteiro por procedimento.</p>`}`;
+  const area = (id) => v.querySelector(`[data-t="${id}"]`);
+  v.onclick = async (e) => { const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.c) { const t = area(b.dataset.c).value; try { await navigator.clipboard.writeText(t); toast("Copiado."); } catch { prompt("Copie:", t); } }
+    if (b.dataset.m) { const t = area(b.dataset.m); if (!t.value.trim() || confirm("Trocar o texto pela estrutura sugerida?")) t.value = ESQ_ROTEIRO; }
+    if (b.dataset.s) { const id = b.dataset.s, t = area(id).value; id === "_pg" ? await setDoc(doc(db, "taxasPagamento", "_roteiro"), { texto: t }) : await updateDoc(doc(db, "pacotes", id), { roteiro: t }); toast("Roteiro salvo."); } };
+}
+function imprimirDocModelo(m, ctx) {
+  const t = String(m.texto || "").replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => (ctx[k] ?? CLINICA[k] ?? `[${k}]`));
+  docImpressao(`<div class="cab"><b>${esc(CLINICA.nome)}</b><br><span style="font-size:11px">CNPJ ${esc(CLINICA.cnpj || "")} · ${esc(CLINICA.endereco || "")}</span></div><h2 style="text-align:center">${esc(m.titulo)}</h2><div style="white-space:pre-wrap;line-height:1.5;text-align:justify">${esc(t)}</div>
+    <p style="margin-top:40px">${esc(CLINICA.cidade || "")} ${fmtData(hoje())}</p><div style="display:flex;gap:40px;margin-top:50px"><div style="flex:1;border-top:1px solid #000;text-align:center;padding-top:4px">Tutor(a): ${esc(ctx.tutor || "")}</div><div style="flex:1;border-top:1px solid #000;text-align:center;padding-top:4px">Médico(a) veterinário(a) responsável</div></div>`, "a4", m.titulo);
+}
+async function telaDocsModelos(v) {
+  const docs = (await getDocs(collection(db, "modelosDoc"))).docs.map((d) => ({ id: d.id, ...d.data() })).sort((p, q) => (p.titulo || "").localeCompare(q.titulo || "", "pt")), edit = podeGerente();
+  v.innerHTML = `<div class="barra"><h2>TCLE e contratos</h2>${edit ? `<button class="btn primary" id="mdNovo">+ Novo modelo</button>` : ""}</div>
+    <p class="muted small">Modelos de <b>TCLE</b> (termo de consentimento) e <b>contratos</b>. Escreva ou cole o texto da clínica e use os campos automáticos: <code>{{pet}}</code> <code>{{tutor}}</code> <code>{{peso}}</code> <code>{{procedimento}}</code> <code>{{valor}}</code> <code>{{data}}</code>. Para cada procedimento, marque quais modelos valem em <b>Pacotes</b>; no Novo orçamento aparece o botão de imprimir já preenchido.</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Modelo</th><th>Tipo</th><th></th></tr></thead><tbody>${docs.map((d) => `<tr><td><b>${esc(d.titulo)}</b><div class="small muted">${esc(String(d.texto || "").slice(0, 120))}…</div></td><td>${esc(d.tipo || "")}</td><td><button class="btn small" data-p="${d.id}">🖨 Ver</button>${edit ? `<button class="btn small" data-e="${d.id}">Editar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Nenhum modelo ainda.</td></tr>`}</tbody></table></div>`;
+  const modal = (d = {}) => abrirModal(d.id ? "Editar modelo" : "Novo modelo", `<div class="duas"><label>Título<input name="titulo" required value="${esc(d.titulo || "")}" placeholder="Ex.: TCLE — Biópsia de fígado"></label><label>Tipo<select name="tipo">${opts(["TCLE", "Contrato", "Outro"], d.tipo)}</select></label></div>
+      <label>Texto (use {{pet}}, {{tutor}}, {{peso}}, {{procedimento}}, {{valor}}, {{data}})<textarea name="texto" rows="14" required>${esc(d.texto || "")}</textarea></label>${d.id ? `<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="apagar"> Apagar este modelo</label>` : ""}`,
+    async (f) => { if (d.id && f.apagar) { if (!confirm("Apagar este modelo?")) throw new Error("Cancelado."); await deleteDoc(doc(db, "modelosDoc", d.id)); toast("Apagado."); return render(); }
+      const x = { titulo: f.titulo.trim(), tipo: f.tipo, texto: f.texto }; d.id ? await updateDoc(doc(db, "modelosDoc", d.id), x) : await addDoc(collection(db, "modelosDoc"), x); toast("Modelo salvo."); render(); });
+  $("#mdNovo") && ($("#mdNovo").onclick = () => modal());
+  v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modal(docs.find((d) => d.id === b.dataset.e))));
+  v.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => imprimirDocModelo(docs.find((d) => d.id === b.dataset.p), { pet: "[nome do pet]", tutor: "[nome do tutor]", peso: "[peso]", procedimento: "[procedimento]", valor: "[valor]", data: fmtData(hoje()) })));
+}
+
+
 /* ================= TAXAS DE MAQUININHA (taxas, quem assume e desconto máximo) ================= */
 // Coleção `taxasPagamento`: um doc por maquininha {nome, ativa, taxas{pix,debito,c1..c12 em %}, obs} + doc "_regras" {mod{<chave>:{quem:"Clínica"|"Cliente", descMax:%}}}.
 const MOD_PAG = [["pix", "Pix"], ["debito", "Débito"], ...Array.from({ length: 12 }, (_, i) => ["c" + (i + 1), i ? `Crédito ${i + 1}x` : "Crédito à vista"])];
 async function telaTaxas(v) {
-  const docs = (await getDocs(collection(db, "taxasPagamento"))).docs.map((d) => ({ id: d.id, ...d.data() })), maqs = docs.filter((d) => d.id !== "_regras").sort((p, q) => (p.nome || "").localeCompare(q.nome || "", "pt")), regras = docs.find((d) => d.id === "_regras")?.mod || {}, edit = podeGerente();
+  const docs = (await getDocs(collection(db, "taxasPagamento"))).docs.map((d) => ({ id: d.id, ...d.data() })), maqs = docs.filter((d) => !d.id.startsWith("_")).sort((p, q) => (p.nome || "").localeCompare(q.nome || "", "pt")), regras = docs.find((d) => d.id === "_regras")?.mod || {}, edit = podeGerente();
   const pct = (n) => (n == null || n === "" ? "—" : String(n).replace(".", ",") + "%");
   v.innerHTML = `<div class="barra"><h2>Taxas de maquininha e regras</h2>${edit ? `<button class="btn primary" id="txNova">+ Nova maquininha</button><button class="btn" id="txReg">⚙️ Regras (quem assume e desconto máximo)</button>` : ""}</div>
     <p class="muted small">Cadastre cada maquininha com a taxa de cada forma de pagamento. Nas <b>regras</b> você diz, para cada forma, se a <b>clínica assume</b> a taxa ou se ela é <b>repassada ao cliente</b>, e quanto de <b>desconto</b> pode dar. A calculadora abaixo usa tudo isso.${edit ? "" : " Só Master e Gerente editam."}</p>
