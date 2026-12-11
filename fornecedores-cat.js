@@ -1,7 +1,7 @@
 // Fornecedores por categoria: onde compramos / contratamos cada coisa, com valores por produto ou serviço e comparação entre fornecedores.
 // Coleções: `fornCat` (categorias) e `fornLista` (fornecedores, cada um com `itens[]`: {id, item, valor, unid, data, obs}). Leitura: usuário ativo; escrita: master/estoquista.
 export function iniciarFornCat(c) {
-  const { db, fb, $, esc, toast, abrirModal, eu, hoje, render, norm } = c;
+  const { db, fb, $, esc, toast, abrirModal, eu, hoje, render, norm } = c, produtosDe = c.produtos || (() => []);
   const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp } = fb;
   const brl = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const br = (s) => String(s || "").slice(0, 10).split("-").reverse().join("/");
@@ -10,6 +10,14 @@ export function iniciarFornCat(c) {
   const podeEditar = () => ["master", "estoquista"].includes(eu()?.role);
   const num = (t) => { const s = String(t ?? "").trim().replace(/[^\d,.-]/g, ""); if (!s) return 0; return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s) || 0; };
   const SUGESTOES = ["Dedetizadoras", "Medicamentos", "Material hospitalar", "Descartáveis", "Material de limpeza", "Manutenção de equipamentos", "Rações e alimentos", "Gráfica e impressos", "Internet e TI"];
+  // Estrutura da clínica (código, nome, abas do estoque que ela abastece). Criada pelo botão "Criar a estrutura da clínica".
+  const ARVORE = [
+    { c: "1", n: "Distribuidora hospitalar humana", d: [] }, { c: "1.1", n: "Geral", d: ["Hospitalar Humano"] }, { c: "1.2", n: "Distribuidora de medicamentos especiais", d: ["Especiais e Oncológicos", "Distribuidora de Medicamentos Especiais"] }, { c: "1.3", n: "Fornecedoras de fios de sutura", d: ["Distribuidora Odontológica"] },
+    { c: "2", n: "Distribuidora veterinária", d: [] }, { c: "2.1", n: "Distribuidora veterinária geral", d: ["Veterinário"] }, { c: "2.2", n: "Distribuidora de ração", d: [] }, { c: "2.3", n: "Fornecedores de produtos especiais (Trucut, agulha de biópsia)", d: ["Insumos Especiais (Medwell)"] }, { c: "2.4", n: "Medula óssea", d: [] },
+    { c: "3", n: "Distribuidora de limpeza e estoque", d: ["Limpeza e Escritório"] },
+    { c: "4", n: "Gráficas", d: [] }, { c: "4.1", n: "Marketing", d: [] },
+    { c: "5", n: "Fornecedores de serviços", d: [] }, { c: "5.1", n: "Eletricista", d: [] }, { c: "5.2", n: "Câmeras", d: [] }, { c: "5.3", n: "Testes de potabilidade", d: [] }, { c: "5.4", n: "Dedetizadoras", d: [] }
+  ];
   let sel = "todas", busca = "", vista = "lista";
   const estrelas = (n) => (n ? "★".repeat(n) + "☆".repeat(5 - n) : "");
   const zap = (t) => { const d = String(t || "").replace(/\D/g, ""); return d.length >= 10 ? `https://wa.me/${d.length <= 11 ? "55" : ""}${d}` : ""; };
@@ -17,20 +25,32 @@ export function iniciarFornCat(c) {
   let cache = null;
   async function tela(v, recarregar = true) {
     const [cats, forns] = recarregar || !cache ? await Promise.all([lista("fornCat"), lista("fornLista")]) : cache; cache = [cats, forns];
-    cats.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+    const chaveCod = (x) => (x.codigo || "zz").split(".").map((n) => n.padStart(3, "0")).join(".");
+    cats.sort((a, b) => chaveCod(a).localeCompare(chaveCod(b)) || a.nome.localeCompare(b.nome, "pt"));
+    const filhos = (id) => cats.filter((x) => (x.pai || "") === (id || "")), desc = (id) => [id, ...filhos(id).flatMap((x) => desc(x.id))];
+    const rotulo = (x) => (x.codigo ? x.codigo + " · " : "") + x.nome, caminho = (x) => { const p = x.pai && cats.find((y) => y.id === x.pai); return p ? caminho(p) + " › " + rotulo(x) : rotulo(x); };
+    const raiz = (x) => { const p = x.pai && cats.find((y) => y.id === x.pai); return p ? raiz(p) : x; };
     if (sel !== "todas" && !cats.some((x) => x.id === sel)) sel = "todas";
-    const edit = podeEditar(), nomeCat = (id) => cats.find((x) => x.id === id)?.nome || "Sem categoria";
+    const edit = podeEditar(), nomeCat = (id) => { const x = cats.find((y) => y.id === id); return x ? caminho(x) : "Sem categoria"; };
     const q = norm(busca);
     const casa = (f) => !q || norm(`${f.nome} ${f.contato || ""} ${f.telefone || ""} ${f.obs || ""} ${nomeCat(f.catId)}`).includes(q) || (f.itens || []).some((i) => norm(`${i.item} ${i.obs || ""}`).includes(q));
-    const doCat = forns.filter((f) => sel === "todas" || f.catId === sel);
+    const idsSel = sel === "todas" ? null : desc(sel), doCat = forns.filter((f) => !idsSel || idsSel.includes(f.catId));
     // menor valor de cada item (mesmo nome) entre os fornecedores da mesma categoria
     const menores = {}; forns.forEach((f) => (f.itens || []).forEach((i) => { if (!(i.valor > 0)) return; const k = f.catId + "|" + norm(i.item); if (menores[k] == null || i.valor < menores[k]) menores[k] = i.valor; }));
-    const nForn = (id) => forns.filter((f) => f.catId === id).length;
+    const nForn = (id) => forns.filter((f) => desc(id).includes(f.catId)).length;
+    const faltaArvore = ARVORE.some((n) => !cats.some((x) => x.codigo === n.c));
+    const catSel = sel !== "todas" ? cats.find((x) => x.id === sel) : null, rootSel = catSel ? raiz(catSel) : null;
+    let distr = []; if (catSel) { try { distr = (await getDocs(collection(db, "fornecedores"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* sem permissão: ignora */ } }
+    const distsSel = catSel ? [...new Set(desc(sel).flatMap((i) => cats.find((x) => x.id === i)?.dist || []))] : [];
+    const prodsEstoque = produtosDe();
 
     v.innerHTML = `<div class="barra"><h2>Fornecedores</h2><input id="fcB" placeholder="🔎 Procurar fornecedor, produto ou serviço…" value="${esc(busca)}">${edit ? `<button class="btn" id="fcNC">+ Nova categoria</button><button class="btn primary" id="fcNF">+ Novo fornecedor</button>` : ""}</div>
-      <div class="fc-chips"><button class="btn ${sel === "todas" ? "primary" : ""}" data-c="todas">Todas (${forns.length})</button>${cats.map((x) => `<button class="btn ${sel === x.id ? "primary" : ""}" data-c="${x.id}">${esc(x.nome)} (${nForn(x.id)})</button>`).join("")}
-        ${edit && !cats.length ? `<button class="btn" id="fcSug">✨ Criar categorias sugeridas</button>` : ""}</div>
-      ${edit && sel !== "todas" ? `<p class="small"><button class="btn small" id="fcRen">✏️ Renomear categoria</button> <button class="btn small danger" id="fcDelC">🗑 Apagar categoria</button></p>` : ""}
+      <div class="fc-chips"><button class="btn ${sel === "todas" ? "primary" : ""}" data-c="todas">Todas (${forns.length})</button>${filhos("").map((x) => `<button class="btn ${rootSel?.id === x.id ? "primary" : ""}" data-c="${x.id}">${esc(rotulo(x))} (${nForn(x.id)})</button>`).join("")}
+        ${edit && faltaArvore ? `<button class="btn" id="fcArv">✨ Criar a estrutura da clínica</button>` : ""}</div>
+      ${rootSel && filhos(rootSel.id).length ? `<div class="fc-chips" style="margin-left:14px"><button class="btn small ${sel === rootSel.id ? "primary" : ""}" data-c="${rootSel.id}">Tudo de ${esc(rotulo(rootSel))}</button>${filhos(rootSel.id).map((x) => `<button class="btn small ${sel === x.id ? "primary" : ""}" data-c="${x.id}">${esc(rotulo(x))} (${nForn(x.id)})</button>`).join("")}</div>` : ""}
+      ${catSel ? `<div class="card" style="padding:8px 12px;margin:8px 0"><b>${esc(caminho(catSel))}</b>
+        ${distsSel.length ? distsSel.map((d) => { const ps = prodsEstoque.filter((p) => p.categoria === d), fs = distr.filter((f) => f.distribuidora === d); return `<div class="small">📦 Abastece a aba <b>${esc(d)}</b> do estoque (${ps.length} produto(s)). ${fs.length ? "Distribuidoras de compra: " + fs.map((f) => `<b>${esc(f.nome)}</b>${f.whatsapp ? " · " + esc(f.whatsapp) : ""}`).join("; ") + ` — <a href="#fornecedores">editar</a>` : `Nenhuma distribuidora cadastrada para esta aba ainda — <a href="#fornecedores">cadastrar</a>.`}</div>`; }).join("") : `<div class="small muted">Sem aba de estoque ligada a esta categoria.</div>`}
+        ${edit ? `<p class="small" style="margin:6px 0 0"><button class="btn small" id="fcRen">✏️ Renomear / código</button> <button class="btn small" id="fcSub">+ Subcategoria aqui</button> <button class="btn small danger" id="fcDelC">🗑 Apagar categoria</button></p>` : ""}</div>` : ""}
       <div class="tabs"><button class="btn ${vista === "lista" ? "ativo" : ""}" data-vi="lista">Fornecedores</button><button class="btn ${vista === "comp" ? "ativo" : ""}" data-vi="comp">⚖️ Comparar preços</button></div>
       <div id="fcCorpo"></div>`;
 
@@ -62,13 +82,24 @@ export function iniciarFornCat(c) {
     v.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { sel = b.dataset.c; tela(v, false); }));
     v.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { vista = b.dataset.vi; tela(v, false); }));
     const sal = async (fn, msg) => { await fn(); toast(msg); render(); };
-    $("#fcNC") && ($("#fcNC").onclick = () => abrirModal("Nova categoria", `<label>Nome da categoria<input name="nome" required placeholder="ex.: Dedetizadoras"></label>`, async (f) => { const r = await addDoc(collection(db, "fornCat"), { nome: f.nome.trim(), criadoEm: serverTimestamp() }); sel = r.id; toast("Categoria criada."); render(); }));
-    $("#fcSug") && ($("#fcSug").onclick = () => sal(async () => { for (const n of SUGESTOES) await addDoc(collection(db, "fornCat"), { nome: n, criadoEm: serverTimestamp() }); }, "Categorias criadas. Pode renomear ou apagar."));
-    $("#fcRen") && ($("#fcRen").onclick = () => { const cat = cats.find((x) => x.id === sel); abrirModal("Renomear categoria", `<label>Nome<input name="nome" required value="${esc(cat.nome)}"></label>`, async (f) => { await updateDoc(doc(db, "fornCat", cat.id), { nome: f.nome.trim() }); toast("Renomeada."); render(); }); });
-    $("#fcDelC") && ($("#fcDelC").onclick = async () => { if (nForn(sel)) return toast("Esta categoria ainda tem fornecedores. Apague ou mude eles de categoria primeiro."); if (!confirm("Apagar esta categoria?")) return; await deleteDoc(doc(db, "fornCat", sel)); sel = "todas"; render(); });
+    $("#fcNC") && ($("#fcNC").onclick = () => formCat());
+    $("#fcArv") && ($("#fcArv").onclick = () => sal(async () => {
+      const atuais = await lista("fornCat"), idPorCod = {};
+      for (const n of ARVORE) { const paiCod = n.c.includes(".") ? n.c.split(".").slice(0, -1).join(".") : "", pai = paiCod ? idPorCod[paiCod] : "";
+        const porCod = atuais.find((x) => x.codigo === n.c), porNome = !porCod && atuais.find((x) => !x.codigo && norm(x.nome) === norm(n.n));
+        if (porCod) { idPorCod[n.c] = porCod.id; if (!porCod.dist) await updateDoc(doc(db, "fornCat", porCod.id), { dist: n.d }); }
+        else if (porNome) { await updateDoc(doc(db, "fornCat", porNome.id), { codigo: n.c, pai, dist: n.d }); idPorCod[n.c] = porNome.id; }
+        else { const r = await addDoc(collection(db, "fornCat"), { nome: n.n, codigo: n.c, pai, dist: n.d, criadoEm: serverTimestamp() }); idPorCod[n.c] = r.id; } }
+    }, "Estrutura criada. Pode renomear, mudar o código ou criar subcategorias."));
+    const formCat = (cat = {}, paiPadrao = "") => abrirModal(cat.id ? "Renomear categoria" : "Nova categoria", `<label>Nome<input name="nome" required value="${esc(cat.nome || "")}" placeholder="ex.: Dedetizadoras"></label>
+      <div class="duas"><label>Código (ex.: 5.5)<input name="codigo" value="${esc(cat.codigo || "")}"></label>${cat.id ? "" : `<label>Dentro de (vazio = categoria principal)<select name="pai"><option value="">— principal —</option>${cats.map((x) => `<option value="${x.id}" ${x.id === paiPadrao ? "selected" : ""}>${esc(caminho(x))}</option>`).join("")}</select></label>`}</div>`,
+      async (f) => { if (cat.id) { await updateDoc(doc(db, "fornCat", cat.id), { nome: f.nome.trim(), codigo: f.codigo.trim() }); toast("Categoria salva."); } else { const r = await addDoc(collection(db, "fornCat"), { nome: f.nome.trim(), codigo: f.codigo.trim(), pai: f.pai || "", dist: [], criadoEm: serverTimestamp() }); sel = r.id; toast("Categoria criada."); } render(); });
+    $("#fcRen") && ($("#fcRen").onclick = () => formCat(cats.find((x) => x.id === sel)));
+    $("#fcSub") && ($("#fcSub").onclick = () => formCat({}, sel));
+    $("#fcDelC") && ($("#fcDelC").onclick = async () => { if (nForn(sel)) return toast("Esta categoria (ou suas subcategorias) ainda tem fornecedores. Apague ou mude eles de categoria primeiro."); if (filhos(sel).length) return toast("Apague primeiro as subcategorias."); if (!confirm("Apagar esta categoria?")) return; await deleteDoc(doc(db, "fornCat", sel)); sel = "todas"; render(); });
 
     const formForn = (f = {}) => abrirModal(f.id ? "Editar fornecedor" : "Novo fornecedor", `
-      <label>Categoria<select name="catId" required>${cats.map((x) => `<option value="${x.id}" ${(f.catId || (sel !== "todas" ? sel : "")) === x.id ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select></label>
+      <label>Categoria<select name="catId" required>${cats.map((x) => `<option value="${x.id}" ${(f.catId || (sel !== "todas" ? sel : "")) === x.id ? "selected" : ""}>${esc(caminho(x))}</option>`).join("")}</select></label>
       <label>Nome do fornecedor<input name="nome" required value="${esc(f.nome || "")}"></label>
       <div class="duas"><label>Contato (pessoa)<input name="contato" value="${esc(f.contato || "")}"></label><label>Telefone / WhatsApp<input name="telefone" value="${esc(f.telefone || "")}"></label></div>
       <div class="duas"><label>Nota de confiança / atendimento<select name="nota"><option value="0">Sem nota</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${f.nota === n ? "selected" : ""}>${"★".repeat(n)} (${n})</option>`).join("")}</select></label>
