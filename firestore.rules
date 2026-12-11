@@ -160,6 +160,16 @@ service cloud.firestore {
     match /protocolosVacina/{id} { allow read, write: if ativo(); }
 
     // Fornecedores por categoria (preços e comparação): todos os ativos leem; master/estoquista alteram
+    // Banco de serviços da clínica: todos leem; master/gerente editam. Custos só master/gerente.
+    match /bancoServicos/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
+    match /bancoCustos/{id} { allow read, write: if master() || gerente(); }
+
+    match /modelosDoc/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
+
+    match /taxasPagamento/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
+
+    match /lembretesForn/{id} { allow read, create, update, delete: if ativo(); }
+
     match /fornCat/{id} { allow read: if ativo(); allow write: if estoquista(); }
     match /fornLista/{id} { allow read: if ativo(); allow write: if estoquista(); }
 
