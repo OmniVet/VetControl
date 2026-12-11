@@ -2,7 +2,7 @@
 // Coleções: `fornCat` (categorias) e `fornLista` (fornecedores, cada um com `itens[]`: {id, item, valor, unid, data, obs}). Leitura: usuário ativo; escrita: master/estoquista.
 export function iniciarFornCat(c) {
   const { db, fb, $, esc, toast, abrirModal, eu, hoje, render, norm } = c, produtosDe = c.produtos || (() => []);
-  const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp } = fb;
+  const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp } = fb, clinica = c.clinica || "a clínica";
   const brl = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const br = (s) => String(s || "").slice(0, 10).split("-").reverse().join("/");
   const lista = async (n) => (await getDocs(collection(db, n))).docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -126,5 +126,51 @@ export function iniciarFornCat(c) {
       if (b.dataset.ei) { const [fid, iid] = b.dataset.ei.split("|"), f = forns.find((x) => x.id === fid); return formItem(f, (f.itens || []).find((y) => y.id === iid)); }
       if (b.dataset.di) { const [fid, iid] = b.dataset.di.split("|"), f = forns.find((x) => x.id === fid); if (confirm("Apagar este item?")) { await updateDoc(doc(db, "fornLista", fid), { itens: (f.itens || []).filter((y) => y.id !== iid) }); render(); } } };
   }
-  return { "forn-cat": tela };
+
+  // ===== Lembretes a fornecedores (Agenda): cobrar certificado de serviço, nota, orçamento… todo dia ou a cada X dias até resolver =====
+  // Coleção `lembretesForn`: fornId, fornNome, telefone, assunto, obs, freq (dias), inicio, fim, status (Ativo|Resolvido), ultimoEnvio, envios.
+  const FREQS = [[1, "Todos os dias"], [2, "A cada 48 horas"], [3, "A cada 3 dias"], [7, "Toda semana"], [15, "A cada 15 dias"], [30, "Todo mês"]];
+  const somaD = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const difD = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5);
+  const waTxt = (tel, txt) => { const d = String(tel || "").replace(/\D/g, ""); return d.length >= 10 ? `https://wa.me/${d.length <= 11 ? "55" : ""}${d}?text=${encodeURIComponent(txt)}` : ""; };
+  const msgLemb = (l) => `Olá${l.contato ? ", " + l.contato : ""}! Aqui é da ${clinica}. Passando para lembrar: ${l.assunto}.${l.obs ? " " + l.obs : ""} Pode nos retornar, por favor? Obrigado(a)!`;
+  async function telaLemb(v) {
+    const [ls, forns] = await Promise.all([lista("lembretesForn"), lista("fornLista")]), h = hoje(), edit = true;
+    const proximo = (l) => (l.ultimoEnvio ? somaD(l.ultimoEnvio, Number(l.freq) || 1) : (l.inicio || h));
+    const ativos = ls.filter((l) => l.status !== "Resolvido"), devido = (l) => proximo(l) <= h && (l.inicio || h) <= h && (!l.fim || l.fim >= h);
+    const hoje_ = ativos.filter(devido).sort((a, b) => (a.fornNome || "").localeCompare(b.fornNome || "", "pt")), aguarda = ativos.filter((l) => !devido(l)), feitos = ls.filter((l) => l.status === "Resolvido");
+    const texto = (l) => l.mensagem || msgLemb(l);
+    const linha = (l, quando) => `<tr><td><b>${esc(l.fornNome)}</b><div class="small muted">${esc(l.telefone || "sem WhatsApp")}</div></td><td><b>${esc(l.assunto)}</b>${l.obs ? `<div class="small muted">${esc(l.obs)}</div>` : ""}</td><td class="small">${esc((FREQS.find((f) => f[0] === Number(l.freq)) || [0, "A cada " + l.freq + " dias"])[1])}${l.fim ? `<div class="muted">até ${esc(br(l.fim))}</div>` : ""}</td>
+      <td class="small">${l.ultimoEnvio ? "Último: " + esc(br(l.ultimoEnvio)) + (l.envios ? ` (${l.envios}×)` : "") : "Ainda não enviado"}${quando ? `<div>${quando}</div>` : ""}</td>
+      <td class="acoes-linha">${l.status === "Resolvido" ? `<button class="btn small" data-reab="${l.id}">Reabrir</button>` : `${waTxt(l.telefone, texto(l)) ? `<a class="btn small primary" target="_blank" data-env="${l.id}" href="${waTxt(l.telefone, texto(l))}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${l.id}">✔ Resolvido</button>`}<button class="btn small" data-ed="${l.id}">✏️</button><button class="btn small danger" data-del="${l.id}">🗑</button></td></tr>`;
+    const tab = (L, q) => `<div class="tabela-wrap"><table class="tab-linhas"><thead><tr><th>Fornecedor</th><th>Lembrete</th><th>Frequência</th><th>Envios</th><th></th></tr></thead><tbody>${L.map((l) => linha(l, q && q(l))).join("")}</tbody></table></div>`;
+    v.innerHTML = `<div class="barra"><h2>Lembretes a fornecedores</h2><button class="btn primary" id="lfNovo">+ Novo lembrete</button><button class="btn" id="lfCopia">📋 Copiar os de hoje</button><button class="btn" id="lfCsv">⬇ Planilha dos de hoje (CSV)</button></div>
+      <p class="muted small">Cadastre o que precisa cobrar do fornecedor (ex.: <i>certificado do serviço de dedetização</i>) e de quanto em quanto tempo lembrar. Todo dia aparece aqui a lista de quem deve receber a mensagem <b>hoje</b>; um clique em <b>WhatsApp</b> abre a conversa com o texto pronto e marca o envio. Quando o fornecedor entregar, clique em <b>✔ Resolvido</b> e os avisos param.</p>
+      <h3>📨 Para enviar hoje (${hoje_.length})</h3>${hoje_.length ? tab(hoje_) : `<p class="muted">Nenhum lembrete para hoje.</p>`}
+      ${aguarda.length ? `<h3>⏳ Aguardando o próximo dia (${aguarda.length})</h3>${tab(aguarda, (l) => `Próximo aviso: <b>${esc(br(proximo(l) > h ? proximo(l) : (l.inicio || h)))}</b>`)}` : ""}
+      ${feitos.length ? `<details><summary><b>✔ Resolvidos (${feitos.length})</b></summary>${tab(feitos)}</details>` : ""}`;
+    const form = (l = {}) => abrirModal(l.id ? "Editar lembrete" : "Novo lembrete a fornecedor", `
+      <label>Fornecedor<select name="fornId" id="lfF"><option value="">— escolher —</option>${forns.map((f) => `<option value="${f.id}" ${l.fornId === f.id ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}<option value="_outro" ${l.fornId === "_outro" ? "selected" : ""}>Outro (digitar o nome)</option></select></label>
+      <div class="duas"><label>Nome (se for outro)<input name="fornNome" value="${esc(l.fornId === "_outro" ? l.fornNome : "")}"></label><label>WhatsApp<input name="telefone" id="lfT" value="${esc(l.telefone || "")}"></label></div>
+      <label>O que lembrar (ex.: enviar o certificado do serviço de dedetização)<input name="assunto" required value="${esc(l.assunto || "")}"></label>
+      <label>Detalhe (opcional, vai junto na mensagem)<input name="obs" value="${esc(l.obs || "")}" placeholder="ex.: serviço feito em 10/12"></label>
+      <div class="duas"><label>Repetir<select name="freq">${FREQS.map(([n, t]) => `<option value="${n}" ${Number(l.freq || 2) === n ? "selected" : ""}>${t}</option>`).join("")}</select></label><label>Começa em<input type="date" name="inicio" value="${l.inicio || h}"></label></div>
+      <label>Parar de lembrar em (opcional)<input type="date" name="fim" value="${l.fim || ""}"></label>`,
+      async (d) => { const f = forns.find((x) => x.id === d.fornId); if (!f && d.fornId !== "_outro") throw new Error("Escolha o fornecedor (ou “Outro”)."); if (d.fornId === "_outro" && !d.fornNome.trim()) throw new Error("Digite o nome do fornecedor.");
+        const dados = { fornId: d.fornId, fornNome: f ? f.nome : d.fornNome.trim(), contato: f?.contato || l.contato || "", telefone: d.telefone.trim() || f?.telefone || "", assunto: d.assunto.trim(), obs: d.obs.trim(), freq: Number(d.freq), inicio: d.inicio || h, fim: d.fim || "" };
+        l.id ? await updateDoc(doc(db, "lembretesForn", l.id), dados) : await addDoc(collection(db, "lembretesForn"), { ...dados, status: "Ativo", ultimoEnvio: "", envios: 0, criadoEm: serverTimestamp(), criadoPor: eu().nome });
+        toast("Lembrete salvo."); render(); });
+    setTimeout(() => { const s = $("#lfF"); if (s) s.onchange = () => { const f = forns.find((x) => x.id === s.value); if (f && !$("#lfT").value) $("#lfT").value = f.telefone || ""; }; }, 0);
+    $("#lfNovo").onclick = () => form();
+    $("#lfCopia").onclick = async () => { const t = hoje_.map((l) => `${l.fornNome} — ${l.telefone || "sem número"}\n${texto(l)}`).join("\n\n----------\n\n"); try { await navigator.clipboard.writeText(t || "Nada para hoje."); toast("Copiado."); } catch { prompt("Copie:", t); } };
+    $("#lfCsv").onclick = () => { const q = (t) => `"${String(t ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`, linhas = [["data_envio", "fornecedor", "telefone", "assunto", "mensagem"], ...hoje_.map((l) => [h, l.fornNome, l.telefone || "", l.assunto, texto(l)])];
+      const blob = new Blob(["\ufeff" + linhas.map((r) => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `lembretes_fornecedores_${h}.csv`; a.click(); };
+    v.onclick = async (e) => { const b = e.target.closest("[data-env],[data-ok],[data-reab],[data-ed],[data-del]"); if (!b) return; const id = b.dataset.env || b.dataset.ok || b.dataset.reab || b.dataset.ed || b.dataset.del, l = ls.find((x) => x.id === id); if (!l) return;
+      if (b.dataset.env) { await updateDoc(doc(db, "lembretesForn", id), { ultimoEnvio: h, envios: (l.envios || 0) + 1 }); setTimeout(render, 600); return; }
+      if (b.dataset.ok) { await updateDoc(doc(db, "lembretesForn", id), { status: "Resolvido", resolvidoEm: h }); toast("Resolvido: os avisos pararam."); return render(); }
+      if (b.dataset.reab) { await updateDoc(doc(db, "lembretesForn", id), { status: "Ativo", resolvidoEm: "" }); return render(); }
+      if (b.dataset.ed) return form(l);
+      if (b.dataset.del && confirm("Apagar este lembrete?")) { await deleteDoc(doc(db, "lembretesForn", id)); render(); } };
+  }
+  return { "forn-cat": tela, "lembretes-forn": telaLemb };
 }
