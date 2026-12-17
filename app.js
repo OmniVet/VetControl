@@ -43,7 +43,7 @@ const total = (lotes = []) => lotes.reduce((s, l) => s + Number(l.qtd || 0), 0);
 const proxValidade = (lotes = []) => lotes.filter((l) => l.qtd > 0).map((l) => l.validade).sort()[0];
 const nomeSala = (id) => SALAS.find((s) => s.id === id)?.nome || id;
 const isMaster = () => usuario?.role === "master";
-const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role);
+const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || usuario?.cargo === "gerente"; // gerente também cuida do estoque
 const podeGerente = () => isMaster() || usuario?.cargo === "gerente";
 const fotoSrc = (p) => p.foto || p.fotoUrl || "";
 const fotoTag = (p) => fotoSrc(p) ? `<img class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para trocar a foto"` : ""} src="${esc(fotoSrc(p))}" loading="lazy" onerror="this.replaceWith(document.createElement('div'));">` : `<div class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para escolher uma foto"` : ""}></div>`;
@@ -243,10 +243,10 @@ async function telaProdutos(v) {
     <input id="busca" placeholder="Buscar nome, princípio ativo, código…" />
     <select id="fCat"><option value="">Todas as distribuidoras</option>${opts(DISTRIBUIDORAS)}</select>
     ${podeConfirmar() ? `<button class="btn" id="btnVencidos">Mover vencidos ao limbo</button>` : ""}
-    <button class="btn" id="btnBaixarEst">⬇ Baixar estoque (Excel)</button><button class="btn" id="btnEnviarEst">📤 Enviar planilha de estoque</button>
+    <button class="btn verde-claro" id="btnBaixarEst">⬇ Baixar estoque (Excel)</button><button class="btn verde-escuro" id="btnEnviarEst">📤 Enviar planilha de estoque</button>
     ${podeConfirmar() ? `<button class="btn" id="btnPlan">📥 Importar planilha</button>` : ""}${isMaster() ? `<button class="btn" id="btnImport">Colar lista</button>` : ""}
     ${podeConfirmar() ? `<button class="btn" id="btnFotos">🖼 Buscar fotos</button><button class="btn" id="btnSug" title="Aplica o mínimo e o ideal sugeridos nos produtos com histórico suficiente">📊 Aplicar sugestões</button>` : ""}
-    <button class="btn primary" id="btnNovo">+ Novo produto</button></div>
+    <button class="btn verde" id="btnNovo">+ Novo produto</button></div>
   <p class="muted small">Contagem do <b>estoque central</b> apenas. As salas/setores e o limbo têm contagens próprias nas outras abas.</p>
   <div class="tabela-wrap"><table><thead><tr><th></th><th>Produto</th><th>Distribuidora</th><th>Medida</th><th>Tipo</th><th>No estoque / validade</th><th>Ideal</th><th>Mín.</th><th>Sugestão (últimos ${DIAS_ANALISE} dias)</th><th>Status</th><th>Ações</th></tr></thead><tbody id="tb"></tbody></table></div>`;
   const desenhar = () => {
@@ -673,13 +673,14 @@ async function baixarEstoqueXlsx() {
     ["• Uma aba por distribuidora, uma linha por validade. Para corrigir a contagem, mude a coluna \"Qtd. em estoque\"."],
     ["• Para um produto novo, acrescente uma linha (só o Nome comercial é obrigatório)."],
     ["• Mesmo produto com validades diferentes = uma linha para cada validade. Validade no formato DD/MM/AAAA."],
+    ["• Coluna \"Link da foto\": cole o endereço (https://…) de uma imagem do produto e a foto aparece no sistema."],
     ["• Não mude o nome das abas nem o cabeçalho. Ao enviar, escolha: SOMAR ao estoque ou SUBSTITUIR o estoque dos itens da planilha."]];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(leia), "LEIA-ME");
   for (const cat of DISTRIBUIDORAS) {
     const linhas = [];
     produtos.filter((p) => p.categoria === cat).forEach((p) => {
       const lotes = (p.lotesEstoque || []).filter((l) => Number(l.qtd) > 0);
-      const base = (qtd, val) => [p.codigo || "", p.tipoItem || "", p.subcategoria || "", p.nome, p.principio || "", p.especie || "", p.marca || "", p.medida || "", p.concentracao || "", p.conteudo || "", "", qtd, p.minimo || 0, p.ideal || 0, val, "", p.localizacao || "", p.obs || ""];
+      const base = (qtd, val) => [p.codigo || "", p.tipoItem || "", p.subcategoria || "", p.nome, p.principio || "", p.especie || "", p.marca || "", p.medida || "", p.concentracao || "", p.conteudo || "", "", qtd, p.minimo || 0, p.ideal || 0, val, "", p.localizacao || "", p.obs || "", /^https?:/.test(p.fotoUrl || "") ? p.fotoUrl : ""];
       if (!lotes.length) linhas.push(base(0, "")); else lotes.forEach((l) => linhas.push(base(Number(l.qtd), dataBR(l.validade))));
     });
     const ws = XLSX.utils.aoa_to_sheet([COLUNAS_MODELO, ...linhas]); ws["!cols"] = COLUNAS_MODELO.map((c) => ({ wch: Math.max(14, c.length + 2) })); ws["!cols"][3] = { wch: 40 };
@@ -722,7 +723,7 @@ function modalEnviarEstoque() {
     const ok = podeConfirmar(); let n = 0;
     for (const g of plano.novos) {
       const { qtdInicial, validadeInicial, loteInicial, ...dados } = g.dados;
-      const ref = await addDoc(collection(db, "produtos"), { ...dados, fotoUrl: "", lotesEstoque: g.lotes, lotesLimbo: [], criadoEm: serverTimestamp() });
+      const ref = await addDoc(collection(db, "produtos"), { ...dados, fotoUrl: dados.fotoUrl || "", lotesEstoque: g.lotes, lotesLimbo: [], criadoEm: serverTimestamp() });
       for (const l of g.lotes) await log({ tipo: "entrada", produtoId: ref.id, produtoNome: dados.nome, qtd: l.qtd, validade: l.validade || "", local: "estoque", obs: "Planilha de estoque (produto novo)" });
       n++;
     }
@@ -731,7 +732,7 @@ function modalEnviarEstoque() {
       if (modo === "somar") { m.lotes.forEach((l) => (lotes = addLote(lotes, l.qtd, l.validade || ""))); }
       else lotes = m.lotes;
       const upd = { lotesEstoque: lotes };
-      if (ok) { if (Number(m.dados.minimo) > 0) upd.minimo = Number(m.dados.minimo); if (Number(m.dados.ideal) > 0) upd.ideal = Number(m.dados.ideal); } // só estoquista/master mexe em mínimo e ideal
+      if (ok) { if (/^https?:/.test(m.dados.fotoUrl || "") && m.dados.fotoUrl !== m.p.fotoUrl) { upd.fotoUrl = m.dados.fotoUrl; upd.fotoAuto = false; } if (Number(m.dados.minimo) > 0) upd.minimo = Number(m.dados.minimo); if (Number(m.dados.ideal) > 0) upd.ideal = Number(m.dados.ideal); } // só estoquista/master mexe em mínimo e ideal
       await updateDoc(doc(db, "produtos", m.p.id), upd);
       if (modo === "somar") for (const l of m.lotes) await log({ tipo: "entrada", produtoId: m.p.id, produtoNome: m.p.nome, qtd: l.qtd, validade: l.validade || "", local: "estoque", obs: "Planilha de estoque (somou)" });
       else await log({ tipo: "ajuste", produtoId: m.p.id, produtoNome: m.p.nome, qtd: m.depois - m.antes, local: "estoque", obs: `Planilha de estoque (substituiu): era ${m.antes}, ficou ${m.depois}` });
@@ -3974,7 +3975,7 @@ async function gravarPlanilha(r) {
   produtos.forEach((p) => { p.codigo && (idPorCodigo[p.codigo] = p.id); idPorNome[norm(p.nome)] = p.id; dadosPorId[p.id] = p; });
   for (const p of r.novos) {
     const { qtdInicial, validadeInicial, loteInicial, ...dados } = p;
-    const ref = await addDoc(collection(db, "produtos"), { ...dados, fotoUrl: "", lotesEstoque: qtdInicial > 0 ? [{ qtd: qtdInicial, validade: validadeInicial || "" }] : [], lotesLimbo: [], criadoEm: serverTimestamp() });
+    const ref = await addDoc(collection(db, "produtos"), { ...dados, fotoUrl: dados.fotoUrl || "", lotesEstoque: qtdInicial > 0 ? [{ qtd: qtdInicial, validade: validadeInicial || "" }] : [], lotesLimbo: [], criadoEm: serverTimestamp() });
     idPorCodigo[p.codigo] = ref.id; idPorNome[norm(p.nome)] = ref.id; dadosPorId[ref.id] = p; (p.codigosExtras || []).forEach((c) => (idPorCodigo[c] = ref.id));
     if (qtdInicial > 0) await log({ tipo: "entrada", produtoId: ref.id, produtoNome: p.nome, qtd: qtdInicial, validade: validadeInicial || "", local: "estoque", obs: "Saldo inicial (planilha)" });
     if (++n % 20 === 0) $("#plPrev").insertAdjacentHTML("afterbegin", `<p class="small">${n} de ${r.novos.length} produtos…</p>`);

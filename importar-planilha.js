@@ -2,7 +2,7 @@
 // Entrada: { "Nome da aba": [[cabeçalho...], [linha...], ...] }. Não grava nada: só devolve o que será importado.
 const ABAS_PRODUTO = ["Hospitalar Humano", "Veterinário", "Distribuidora Odontológica", "Especiais e Oncológicos", "Distribuidora de Medicamentos Especiais", "Insumos Especiais (Medwell)", "Limpeza e Escritório", "Outros Custos"];
 const ABAS_OPCIONAIS = ["Distribuidora de Medicamentos Especiais", "Insumos Especiais (Medwell)"]; // só avisa se faltar nas demais
-export const COLUNAS_MODELO = ["Código", "Tipo", "Subcategoria", "Nome comercial", "Princípio ativo", "Espécie indicada", "Marca / Fabricante", "Apresentação", "Concentração / Calibre", "Volume / Conteúdo", "Unidade", "Qtd. em estoque", "Estoque mínimo", "Estoque ideal", "Validade", "Lote (opcional)", "Localização", "Observações"];
+export const COLUNAS_MODELO = ["Código", "Tipo", "Subcategoria", "Nome comercial", "Princípio ativo", "Espécie indicada", "Marca / Fabricante", "Apresentação", "Concentração / Calibre", "Volume / Conteúdo", "Unidade", "Qtd. em estoque", "Estoque mínimo", "Estoque ideal", "Validade", "Lote (opcional)", "Localização", "Observações", "Link da foto"];
 export const COLUNAS_SALAS = ["Sala", "Código", "Produto", "Ideal na sala", "Crítico (repor quando ≤)", "Categoria", "Unidade", "Controlado", "Observações", "Qtd. atual na sala"];
 // O Excel limita o nome da aba a 31 letras: "Medicamentos Especiais" vale como "Distribuidora de Medicamentos Especiais".
 export const NOME_ABA = { "Distribuidora de Medicamentos Especiais": "Medicamentos Especiais" };
@@ -47,7 +47,7 @@ export function lerPlanilhaClinica(abas) {
         codigo: txt(r["Código"]), nome, categoria: aba, subcategoria: txt(r["Subcategoria"] || r["Tipo"] || r["Categoria"]), tipoItem: txt(r["Tipo"]),
         principio, especie: txt(r["Espécie indicada"]), marca: txt(r["Marca / Fabricante"] || r["Marca"]),
         medida: MEDIDA[apres] || MEDIDA[unid] || "Unidade", concentracao: txt(r["Concentração / Calibre"]), conteudo: [txt(r["Volume / Conteúdo"] || r["Volume / Tamanho"] || r["Tamanho / Conteúdo"]), txt(r["Unidade"])].filter(Boolean).join(" "),
-        localizacao: txt(r["Localização"]), obs, controlado, controladoAuto: controlado,
+        localizacao: txt(r["Localização"]), obs, fotoUrl: /^https?:\/\//i.test(txt(r["Link da foto"])) ? txt(r["Link da foto"]) : "", controlado, controladoAuto: controlado,
         minimo, ideal: idealPlan || (minimo ? minimo * 2 : 0), tipo: "estoque", qtdInicial: qtd, validadeInicial: validade, loteInicial: txt(r["Lote (opcional)"]),
         valorUnit: numero(r["Valor unitário"]) || 0, naoComprar: false,
       });

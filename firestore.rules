@@ -11,7 +11,7 @@ service cloud.firestore {
     function ativo() { return temPerfil() && perfil().ativo == true; }
     function master() { return ativo() && perfil().role == "master"; }
     function gerente() { return ativo() && perfil().cargo == "gerente"; }
-    function estoquista() { return ativo() && perfil().role in ["master", "estoquista"]; }
+    function estoquista() { return ativo() && (perfil().role in ["master", "estoquista"] || perfil().cargo == "gerente"); }
 
     match /users/{uid} {
       allow read: if ativo() || (logado() && request.auth.uid == uid);
