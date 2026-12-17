@@ -194,3 +194,8 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .cor-chip.vermelho{background:#ffc9c9}.cor-chip.azul{background:#bcd8ff}.cor-chip.amarelo{background:#ffe680}
 
 .fc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+
+/* botões verdes do estoque (planilha e novo produto) */
+.btn.verde{background:#1f7a46;color:#fff;border-color:#1f7a46}.btn.verde:hover{background:#17603a}
+.btn.verde-claro{background:#4cc27f;color:#06361c;border-color:#4cc27f;font-weight:600}.btn.verde-claro:hover{background:#38ad6b}
+.btn.verde-escuro{background:#14532d;color:#fff;border-color:#14532d;font-weight:600}.btn.verde-escuro:hover{background:#0d3d20}
