@@ -20,7 +20,8 @@ const ehExemplo = (obs) => /exemplo/i.test(obs || "");
 
 function objetos(linhas) {
   const cab = (linhas[0] || []).map(txt);
-  return linhas.slice(1).filter((l) => txt(l[0]) && l.slice(1).some((c) => txt(c))).map((l) => Object.fromEntries(cab.map((c, i) => [c, l[i]])));
+  const iN = cab.indexOf("Nome comercial"); // linha sem Código vale se tiver Nome comercial (produto novo)
+  return linhas.slice(1).filter((l) => (txt(l[0]) || (iN > 0 && txt(l[iN]))) && l.slice(1).some((c) => txt(c))).map((l) => Object.fromEntries(cab.map((c, i) => [c, l[i]])));
 }
 
 export function lerPlanilhaClinica(abas) {

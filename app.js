@@ -243,6 +243,7 @@ async function telaProdutos(v) {
     <input id="busca" placeholder="Buscar nome, princípio ativo, código…" />
     <select id="fCat"><option value="">Todas as distribuidoras</option>${opts(DISTRIBUIDORAS)}</select>
     ${podeConfirmar() ? `<button class="btn" id="btnVencidos">Mover vencidos ao limbo</button>` : ""}
+    <button class="btn" id="btnBaixarEst">⬇ Baixar estoque (Excel)</button><button class="btn" id="btnEnviarEst">📤 Enviar planilha de estoque</button>
     ${podeConfirmar() ? `<button class="btn" id="btnPlan">📥 Importar planilha</button>` : ""}${isMaster() ? `<button class="btn" id="btnImport">Colar lista</button>` : ""}
     ${podeConfirmar() ? `<button class="btn" id="btnFotos">🖼 Buscar fotos</button><button class="btn" id="btnSug" title="Aplica o mínimo e o ideal sugeridos nos produtos com histórico suficiente">📊 Aplicar sugestões</button>` : ""}
     <button class="btn primary" id="btnNovo">+ Novo produto</button></div>
@@ -271,6 +272,7 @@ async function telaProdutos(v) {
   $("#btnVencidos") && ($("#btnVencidos").onclick = moverVencidosLimbo);
   $("#btnImport") && ($("#btnImport").onclick = modalImportarProdutos);
   $("#btnPlan") && ($("#btnPlan").onclick = modalImportarPlanilhaClinica);
+  $("#btnBaixarEst").onclick = baixarEstoqueXlsx; $("#btnEnviarEst").onclick = modalEnviarEstoque;
   $("#btnFotos") && ($("#btnFotos").onclick = modalBuscarFotos);
   $("#btnSug") && ($("#btnSug").onclick = aplicarSugestoesEmLote);
   $("#tb").onclick = (e) => {
@@ -658,6 +660,96 @@ async function baixarModeloPlanilha() {
   const wsS = XLSX.utils.aoa_to_sheet([COLUNAS_SALAS, [SALAS[0].nome, "EX001", "Cateter intravenoso 22G azul", 10, 3, "Hospitalar Humano", "Unidade", "", "EXEMPLO – apague esta linha", 6]]); wsS["!cols"] = [{ wch: 34 }, { wch: 12 }, { wch: 44 }, { wch: 14 }, { wch: 24 }, { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 40 }, { wch: 18 }];
   XLSX.utils.book_append_sheet(wb, wsS, "Salas");
   XLSX.writeFile(wb, "Modelo_Estoque_VetControl.xlsx");
+}
+
+/* ================= ESTOQUE EM EXCEL (qualquer usuário: baixar a lista e enviar a planilha preenchida) ================= */
+// Baixar: uma aba por distribuidora, uma linha por lote/validade (mesmo formato do modelo de importação).
+// Enviar: "Somar" soma as quantidades ao estoque; "Substituir" troca o estoque dos itens que estão na planilha (os que não estão ficam como estão).
+const dataBR = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
+async function baixarEstoqueXlsx() {
+  await Promise.all([carregarXLSX(), carregarProdutos()]);
+  const wb = XLSX.utils.book_new();
+  const leia = [["ESTOQUE CENTRAL DO VETCONTROL — " + fmtData(hoje())], [""],
+    ["• Uma aba por distribuidora, uma linha por validade. Para corrigir a contagem, mude a coluna \"Qtd. em estoque\"."],
+    ["• Para um produto novo, acrescente uma linha (só o Nome comercial é obrigatório)."],
+    ["• Mesmo produto com validades diferentes = uma linha para cada validade. Validade no formato DD/MM/AAAA."],
+    ["• Não mude o nome das abas nem o cabeçalho. Ao enviar, escolha: SOMAR ao estoque ou SUBSTITUIR o estoque dos itens da planilha."]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(leia), "LEIA-ME");
+  for (const cat of DISTRIBUIDORAS) {
+    const linhas = [];
+    produtos.filter((p) => p.categoria === cat).forEach((p) => {
+      const lotes = (p.lotesEstoque || []).filter((l) => Number(l.qtd) > 0);
+      const base = (qtd, val) => [p.codigo || "", p.tipoItem || "", p.subcategoria || "", p.nome, p.principio || "", p.especie || "", p.marca || "", p.medida || "", p.concentracao || "", p.conteudo || "", "", qtd, p.minimo || 0, p.ideal || 0, val, "", p.localizacao || "", p.obs || ""];
+      if (!lotes.length) linhas.push(base(0, "")); else lotes.forEach((l) => linhas.push(base(Number(l.qtd), dataBR(l.validade))));
+    });
+    const ws = XLSX.utils.aoa_to_sheet([COLUNAS_MODELO, ...linhas]); ws["!cols"] = COLUNAS_MODELO.map((c) => ({ wch: Math.max(14, c.length + 2) })); ws["!cols"][3] = { wch: 40 };
+    XLSX.utils.book_append_sheet(wb, ws, NOME_ABA[cat] || cat);
+  }
+  XLSX.writeFile(wb, `Estoque_VetControl_${hoje()}.xlsx`);
+}
+function modalEnviarEstoque() {
+  let lido = null, modo = "somar", plano = null;
+  const chaveP = (x) => (x.codigo ? "c:" + x.codigo : "n:" + norm(x.nome));
+  const achar = (x) => produtos.find((p) => (x.codigo && p.codigo === x.codigo) || norm(p.nome) === norm(x.nome));
+  const monta = () => { // agrupa as linhas por produto e calcula o que vai mudar
+    const grupos = new Map();
+    lido.produtos.forEach((x) => { const k = chaveP(x); const g = grupos.get(k) || { dados: x, lotes: [] }; if (Number(x.qtdInicial) > 0) g.lotes = addLote(g.lotes, x.qtdInicial, x.validadeInicial || ""); grupos.set(k, g); });
+    plano = { novos: [], mudam: [], zeram: [], iguais: 0 };
+    for (const g of grupos.values()) {
+      const p = achar(g.dados), novoTotal = total(g.lotes);
+      if (!p) { plano.novos.push(g); continue; }
+      g.p = p; const antes = total(p.lotesEstoque);
+      if (modo === "somar") { if (novoTotal > 0) plano.mudam.push({ ...g, antes, depois: antes + novoTotal }); else plano.iguais++; }
+      else { const depois = novoTotal; if (depois === antes && JSON.stringify(g.lotes) === JSON.stringify((p.lotesEstoque || []).filter((l) => l.qtd > 0))) plano.iguais++; else { plano.mudam.push({ ...g, antes, depois }); if (depois === 0 && antes > 0) plano.zeram.push(p.nome); } }
+    }
+  };
+  const avisosEs = () => lido.avisos.filter((x) => !/aparece duas vezes/.test(x)); // várias validades do mesmo produto não são erro aqui
+  const mostra = () => {
+    monta();
+    $("#esPrev").innerHTML = `<div class="grid"><div class="card kpi"><span class="muted">Produtos novos</span><b>${plano.novos.length}</b></div><div class="card kpi"><span class="muted">${modo === "somar" ? "Recebem entrada" : "Estoque trocado"}</span><b>${plano.mudam.length}</b></div><div class="card kpi"><span class="muted">Sem mudança</span><b>${plano.iguais}</b></div></div>
+      ${plano.zeram.length ? `<div class="aviso-ctrl" style="margin-top:8px">⚠️ <b>${plano.zeram.length} item(ns) vão ficar com estoque ZERO</b> (quantidade vazia ou 0 na planilha): ${plano.zeram.slice(0, 8).map(esc).join(", ")}${plano.zeram.length > 8 ? "…" : ""}. Se não era isso, confira a coluna "Qtd. em estoque".</div>` : ""}
+      ${plano.mudam.length ? `<details class="regras" open><summary>O que vai mudar (${plano.mudam.length})</summary><ul>${plano.mudam.slice(0, 40).map((m) => `<li>${esc(m.p.nome)}: ${m.antes} → <b>${m.depois}</b></li>`).join("")}${plano.mudam.length > 40 ? `<li>… e mais ${plano.mudam.length - 40}</li>` : ""}</ul></details>` : ""}
+      ${plano.novos.length ? `<details class="regras"><summary>Produtos novos (${plano.novos.length})</summary><ul>${plano.novos.slice(0, 40).map((g) => `<li>${esc(g.dados.nome)} (${esc(g.dados.categoria)}) — ${total(g.lotes)}</li>`).join("")}</ul></details>` : ""}
+      ${avisosEs().length ? `<details class="regras"><summary>Avisos (${avisosEs().length})</summary><ul>${avisosEs().map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>` : ""}`;
+    $("#modalOk").disabled = !(plano.novos.length || plano.mudam.length);
+  };
+  abrirModal("📤 Enviar planilha de estoque", `<p class="small">Envie a planilha do estoque (baixe em <b>⬇ Baixar estoque (Excel)</b>, preencha e envie de volta). Produtos que não existem são <b>criados</b>.</p>
+    <input type="file" id="esArq" accept=".xlsx,.xls">
+    <div style="margin:10px 0"><label><input type="radio" name="esModo" value="somar" checked> <b>Somar ao estoque</b> — as quantidades da planilha entram como nova entrada (use para o que chegou).</label><br>
+    <label><input type="radio" name="esModo" value="substituir"> <b>Substituir o estoque dos itens da planilha</b> — o estoque desses itens passa a ser exatamente o da planilha (use para contagem/inventário). Itens que não estão na planilha não mudam.</label></div>
+    <div id="esPrev"></div>`, async () => {
+    if (!plano) throw new Error("Escolha a planilha primeiro.");
+    const ok = podeConfirmar(); let n = 0;
+    for (const g of plano.novos) {
+      const { qtdInicial, validadeInicial, loteInicial, ...dados } = g.dados;
+      const ref = await addDoc(collection(db, "produtos"), { ...dados, fotoUrl: "", lotesEstoque: g.lotes, lotesLimbo: [], criadoEm: serverTimestamp() });
+      for (const l of g.lotes) await log({ tipo: "entrada", produtoId: ref.id, produtoNome: dados.nome, qtd: l.qtd, validade: l.validade || "", local: "estoque", obs: "Planilha de estoque (produto novo)" });
+      n++;
+    }
+    for (const m of plano.mudam) {
+      let lotes = m.p.lotesEstoque || [];
+      if (modo === "somar") { m.lotes.forEach((l) => (lotes = addLote(lotes, l.qtd, l.validade || ""))); }
+      else lotes = m.lotes;
+      const upd = { lotesEstoque: lotes };
+      if (ok) { if (Number(m.dados.minimo) > 0) upd.minimo = Number(m.dados.minimo); if (Number(m.dados.ideal) > 0) upd.ideal = Number(m.dados.ideal); } // só estoquista/master mexe em mínimo e ideal
+      await updateDoc(doc(db, "produtos", m.p.id), upd);
+      if (modo === "somar") for (const l of m.lotes) await log({ tipo: "entrada", produtoId: m.p.id, produtoNome: m.p.nome, qtd: l.qtd, validade: l.validade || "", local: "estoque", obs: "Planilha de estoque (somou)" });
+      else await log({ tipo: "ajuste", produtoId: m.p.id, produtoNome: m.p.nome, qtd: m.depois - m.antes, local: "estoque", obs: `Planilha de estoque (substituiu): era ${m.antes}, ficou ${m.depois}` });
+      if (++n % 20 === 0) $("#esPrev").insertAdjacentHTML("afterbegin", `<p class="small">${n}…</p>`);
+    }
+    await carregarProdutos(); toast(`Estoque atualizado: ${plano.novos.length} novo(s), ${plano.mudam.length} alterado(s).`);
+  }, "Aplicar");
+  $("#modalOk").disabled = true;
+  document.querySelectorAll('input[name="esModo"]').forEach((r) => (r.onchange = () => { modo = r.value; if (lido) mostra(); }));
+  $("#esArq").onchange = async (e) => {
+    const arq = e.target.files[0]; if (!arq) return; $("#esPrev").innerHTML = "Lendo…";
+    try {
+      await Promise.all([carregarXLSX(), carregarProdutos()]); const wb = XLSX.read(await arq.arrayBuffer(), { type: "array", cellDates: true });
+      lido = lerPlanilhaClinica(Object.fromEntries(wb.SheetNames.map((n) => [n, XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" })])));
+      if (!lido.produtos.length) { $("#esPrev").innerHTML = `<p class="small">Nenhum produto encontrado. Use a planilha baixada em "Baixar estoque (Excel)".</p>`; return; }
+      mostra();
+    } catch (er) { $("#esPrev").innerHTML = `<p class="small">Não consegui ler a planilha: ${esc(er.message)}</p>`; }
+  };
 }
 
 /* ================= FICHA DE REPOSIÇÃO DA SALA ================= */
