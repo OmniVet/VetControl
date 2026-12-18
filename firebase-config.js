@@ -181,3 +181,21 @@ export const PRAZOS_LAUDO = [
   { nome: "Sorologia", dias: 5, termos: ["sorolog", "anticorpo", "igg", "igm", "titula", "elisa", "leishman", "ehrlic", "erliq", "cinomose", "leptospir", "brucel", "toxoplas", "neospor", "babes", "felv", "fiv", "4dx", "snap"] },
   { nome: "Hemograma, bioquímica e sangue", dias: 2, termos: ["hemograma", "bioquim", "ureia", "creatinina", "alt", "tgp", "ast", "tgo", "fosfatase", "ggt", "glicose", "colesterol", "trigliceride", "albumina", "proteina", "bilirrub", "amilase", "lipase", "cpk", "calcio", "fosforo", "sodio", "potassio", "magnesio", "gasometria", "perfil", "coagul", "leucograma", "plaqueta", "eletrolito", "uréia"] }
 ];
+
+// Regras de recebimento mostradas no orçamento (editáveis). Valores de maquininha NÃO ficam aqui: ficam em Taxas de maquininha.
+export const DESCONTO_AVISTA = { pedido: 5, maximo: 7 }; // % só se o cliente PEDIR, à vista (Pix ou espécie); débito não conta como Pix
+export const REGRAS_RECEBIMENTO = {
+  particular: [
+    "Todos os serviços são pagos na recepção ANTES de serem executados: não há como fazer a cirurgia e pagar depois.",
+    `Pix ou espécie: desconto de ${DESCONTO_AVISTA.pedido}% somente se o cliente pedir (se insistir, até ${DESCONTO_AVISTA.maximo}% pagando tudo à vista). Débito não conta como Pix.`,
+    "Cartão de crédito e débito: sem desconto. O parcelamento é sobre o valor TOTAL, e cada parcela corresponde a esse total parcelado (veja Taxas de maquininha).",
+  ],
+  plano: [
+    "Plano de saúde não tem desconto: vale o valor que o plano repassa.",
+    "Anestesia e cirurgia: ou tudo pelo plano, ou tudo particular. Não se mistura (anestesia pelo plano e cirurgia particular, ou o contrário). A exceção é o histopatológico, que o plano trata só como exame.",
+    "Adicional de anestesia (mais de um procedimento cirúrgico): sempre particular, pago por fora, mesmo que o resto seja pelo plano.",
+    "Coparticipação e parcelamentos seguem a tabela de maquininha do plano (os parcelamentos são bem menores).",
+    "Se o procedimento não for coberto pelo plano, todo ele é feito como particular.",
+  ],
+  histo: "Histopatológico é adicional, cobrado por peça retirada (ex.: castração de cão = 2 peças, com ou sem margem). Se aparecer nódulo a mais, é cobrado à parte.",
+};

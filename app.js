@@ -12,6 +12,8 @@ import { iniciarReunioes } from "./reunioes.js";
 import { iniciarFornCat } from "./fornecedores-cat.js";
 import { iniciarBanco } from "./banco-servicos.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
+import { PROCEDIMENTOS_MANUAL } from "./procedimentos-manual.js";
+import { REGRAS_RECEBIMENTO } from "./firebase-config.js";
 import { GRUPOS_MERCADO } from "./equivalencias-mercado.js";
 import { lerPlanilhaClinica, COLUNAS_MODELO, COLUNAS_SALAS, NOME_ABA } from "./importar-planilha.js";
 import { resolverCombinacoes } from "./busca-exames.js";
@@ -2605,11 +2607,11 @@ function modalImportarServicos() {
 /* ---------- Pacotes (ex.: Castração) ---------- */
 async function telaPacotes(v) {
   const [pcs, svsA, bancoP, docsM] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarServicos(), BANCO.carregarBanco().catch(() => []), getDocs(collection(db, "modelosDoc")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => [])]), svs = [...svsA, ...BANCO.servicosDoBanco(bancoP)];
-  const PLANOS = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), nomeSv = (id) => svs.find((s) => s.id === id)?.nome || "(removido)";
-  v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2><input id="pkB" placeholder="Buscar pacote…">${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button>` : ""}</div>
+  const PLANOS = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), nomeSv = (id, it) => svs.find((s) => s.id === id)?.nome || (it?.nome ? "⚠ " + it.nome + " (ligar ao serviço)" : "(removido)");
+  v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2><input id="pkB" placeholder="Buscar pacote…">${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button><button class="btn" id="pkManual" title="Cria os procedimentos do manual da clínica (sem valores)">📖 Carregar procedimentos do manual</button><button class="btn" id="pkLigar" title="Liga ao banco de serviços os itens que ainda estão sem serviço">🔗 Ligar itens ao banco</button>` : ""}</div>
   <p class="muted small">Um <b>pacote</b> é o que um procedimento engloba (ex.: <i>Biópsia de fígado</i> = anestesia inalatória + internação cirúrgica + biópsia + laparotomia + histopatológico). No <b>Novo orçamento</b>, ao digitar o nome do procedimento ele aparece com 📦 e já traz tudo. Cada pacote também guarda: os <b>exames mínimos</b> (sangue e coração), <b>em quais planos fazemos</b>, os <b>TCLE/contratos</b> e o <b>roteiro de explicação</b>. Os serviços vêm do <a href="#banco-servicos">Banco de serviços VetPlus</a>.</p>
   <div class="tabela-wrap"><table><thead><tr><th>Pacote</th><th>Engloba</th><th>Exames mínimos</th><th>Planos</th><th></th></tr></thead><tbody id="pkTb"></tbody></table></div>`;
-  const des = (q = "") => { $("#pkTb").innerHTML = pcs.filter((p) => !q || norm(p.nome + " " + (p.termos || "")).includes(norm(q))).map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.termos ? `<div class="small muted">${esc(p.termos)}</div>` : ""}</td><td class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(nomeSv(i.servicoId))}`).join(" · ")}</td>
+  const des = (q = "") => { $("#pkTb").innerHTML = pcs.filter((p) => !q || norm(p.nome + " " + (p.termos || "")).includes(norm(q))).map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.termos ? `<div class="small muted">${esc(p.termos)}</div>` : ""}</td><td class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(nomeSv(i.servicoId, i))}${i.soPart ? " 🅿" : ""}${i.soPlano ? " ➕plano" : ""}`).join(" · ")}</td>
     <td class="small">${(p.examesMin || []).map((i) => esc(nomeSv(i.servicoId))).join(" · ") || "—"}</td><td class="small">${(p.planos || []).map(esc).join(", ") || "só particular"}</td>
     <td>${isMaster() ? `<button class="btn small" data-e="${p.id}">Editar</button><button class="btn small danger" data-x="${p.id}">Excluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum pacote. Clique em “+ Novo pacote”.</td></tr>`;
     v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modal(pcs.find((p) => p.id === b.dataset.e))));
@@ -2623,14 +2625,29 @@ async function telaPacotes(v) {
       <datalist id="dlSv">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
       <h4 style="margin:8px 0 2px">Fazemos pelo plano?</h4><div class="barra">${PLANOS.map((t) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="pkPl" value="${t}" ${(p.planos || []).includes(t) ? "checked" : ""}>${t}</label>`).join("") || "<span class='muted small'>Nenhum plano em TABELAS_PRECO.</span>"}</div>
       <h4 style="margin:8px 0 2px">TCLE e contratos deste procedimento</h4><div class="barra">${docsM.map((d) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="pkDoc" value="${d.id}" ${(p.docs || []).includes(d.id) ? "checked" : ""}>${esc(d.titulo)}</label>`).join("") || `<span class="muted small">Cadastre em “TCLE e contratos” primeiro.</span>`}</div>
+      <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="soPac" ${p.soParticular ? "checked" : ""}> Este procedimento é <b>sempre particular</b> (não fazemos pelo plano, ex.: linfadenectomia)</label>
       <label>Roteiro de explicação (para falar ou gravar áudio)<textarea name="roteiro" rows="5" placeholder="Como explicar este procedimento ao tutor…">${esc(p.roteiro || "")}</textarea></label>`,
-    async (f) => { if (!L.itens.length) throw new Error("Adicione os serviços que o procedimento engloba."); const d = { nome: f.nome.trim(), termos: (f.termos || "").trim(), itens: L.itens, examesMin: L.examesMin, planos: [...v.ownerDocument.querySelectorAll(".pkPl:checked")].map((c) => c.value), docs: [...v.ownerDocument.querySelectorAll(".pkDoc:checked")].map((c) => c.value), roteiro: f.roteiro || "" };
+    async (f) => { if (!L.itens.length) throw new Error("Adicione os serviços que o procedimento engloba."); const d = { nome: f.nome.trim(), termos: (f.termos || "").trim(), itens: L.itens, examesMin: L.examesMin, planos: [...v.ownerDocument.querySelectorAll(".pkPl:checked")].map((c) => c.value), docs: [...v.ownerDocument.querySelectorAll(".pkDoc:checked")].map((c) => c.value), docsManual: p.docsManual || [], soParticular: !!f.soPac, roteiro: f.roteiro || "" };
       p.id ? await updateDoc(doc(db, "pacotes", p.id), d) : await addDoc(collection(db, "pacotes"), d); toast("Pacote salvo."); render(); });
-    const lista = (chave, alvo) => { $(alvo).innerHTML = `<table>${L[chave].map((i, k) => `<tr><td>${esc(nomeSv(i.servicoId))}</td><td><input type="number" min="1" value="${i.qtd || 1}" data-q="${k}" style="width:60px"></td><td><button type="button" class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("")}</table>`;
+    const lista = (chave, alvo) => { $(alvo).innerHTML = `<table>${L[chave].map((i, k) => `<tr><td>${esc(nomeSv(i.servicoId, i))}</td><td><input type="number" min="1" value="${i.qtd || 1}" data-q="${k}" style="width:60px"></td>${chave === "itens" ? `<td class="small"><label style="flex-direction:row;gap:3px;margin:0" title="Nunca pelo plano: cobrar como particular"><input type="checkbox" data-sp="${k}" ${i.soPart ? "checked" : ""}>só particular</label> <label style="flex-direction:row;gap:3px;margin:0" title="Só entra quando o paciente é de plano (itens extras para ter o mesmo alcance do particular)"><input type="checkbox" data-pl="${k}" ${i.soPlano ? "checked" : ""}>só no plano</label>${i.servicoId ? "" : ` <input list="dlSv" data-lg="${k}" placeholder="ligar ao serviço…" style="width:170px">`}</td>` : ""}<td><button type="button" class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("")}</table>`;
+      $(alvo).querySelectorAll("[data-sp]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.sp].soPart = x.checked)));
+      $(alvo).querySelectorAll("[data-pl]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.pl].soPlano = x.checked)));
+      $(alvo).querySelectorAll("[data-lg]").forEach((x) => (x.onchange = () => { const s = svs.find((s) => s.nome === x.value); if (s) { L[chave][x.dataset.lg].servicoId = s.id; lista(chave, alvo); } }));
       $(alvo).querySelectorAll("[data-q]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.q].qtd = Number(x.value) || 1)));
       $(alvo).querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => { L[chave].splice(x.dataset.r, 1); lista(chave, alvo); })); };
     [["#pkAdd", "itens", "#pkIt"], ["#pkAddM", "examesMin", "#pkMi"]].forEach(([inp, chave, alvo]) => { $(inp).onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { L[chave].push({ servicoId: s.id, qtd: 1 }); e.target.value = ""; lista(chave, alvo); } }; lista(chave, alvo); });
   };
+  const acharSv = (nome) => { const n = norm(nome); if (!n) return null; const ok = (s) => !/\s[–-]\s*dra?\./i.test(s.nome); const curto = (l) => l.sort((x, y) => x.nome.length - y.nome.length)[0] || null;
+    return svs.find((s) => norm(s.nome) === n) || curto(svs.filter((s) => ok(s) && norm(s.nome).startsWith(n))) || curto(svs.filter((s) => ok(s) && norm(s.nome).includes(n))); };
+  $("#pkManual") && ($("#pkManual").onclick = async () => { if (!confirm(`Criar os ${PROCEDIMENTOS_MANUAL.length} procedimentos do manual que ainda não existem? Os valores NÃO vêm do manual: vêm do banco de serviços (importe a planilha antes, senão os itens ficam sem serviço ligado).`)) return;
+    const ja = new Set(pcs.map((p) => norm(p.nome))); let n = 0, lig = 0, sem = 0;
+    for (const m of PROCEDIMENTOS_MANUAL) { if (ja.has(norm(m.nome))) continue;
+      const itens = m.itens.map((i) => { const s = acharSv(i.nome); s ? lig++ : sem++; return { servicoId: s?.id || "", nome: i.nome, qtd: i.qtd || 1, ...(i.adic ? { adic: true } : {}), ...(i.obs ? { obs: i.obs } : {}), ...(i.verificar ? { verificar: true } : {}), ...(m.soParticular ? { soPart: true } : {}) }; });
+      await addDoc(collection(db, "pacotes"), { nome: m.nome, termos: m.termos || "", itens, examesMin: [], planos: [], docs: [], docsManual: m.docs || [], roteiro: "", soParticular: !!m.soParticular, origem: "manual", criadoEm: serverTimestamp() }); n++; }
+    toast(`${n} procedimentos criados · ${lig} itens ligados ao banco · ${sem} sem serviço (ligue em Editar ou use 🔗).`); render(); });
+  $("#pkLigar") && ($("#pkLigar").onclick = async () => { let n = 0;
+    for (const p of pcs) { let mudou = false; const itens = (p.itens || []).map((i) => { if (i.servicoId) return i; const s = acharSv(i.nome); if (s) { mudou = true; n++; return { ...i, servicoId: s.id }; } return i; }); if (mudou) await updateDoc(doc(db, "pacotes", p.id), { itens }); }
+    toast(`${n} itens ligados ao banco de serviços.`); render(); });
   des(); $("#pkB").oninput = (e) => des(e.target.value);
   $("#pkNovo") && ($("#pkNovo").onclick = () => modal());
 }
@@ -2686,27 +2703,41 @@ async function telaOrcamento(v) {
   v.querySelectorAll("input,select").forEach((el) => el.id !== "oAdd" && el.id !== "oPac" && el.addEventListener("change", prev));
   $("#oTit").addEventListener("input", () => (o._autoTit = false));
   const PLANOS_O = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), pacAtual = () => pcs.find((p) => p.id === o.pacoteId);
-  const ajustaPlano = () => { const p = pacAtual(), pl = o.atend === "Plano"; o.tabelas = pl && o.planoSel ? [o.planoSel] : ["PARTICULAR"]; o.planoCobre = pl && o.planoSel && (p?.planos || []).includes(o.planoSel) ? [o.planoSel] : []; v.querySelectorAll(".oTab").forEach((c) => (c.checked = o.tabelas.includes(c.value))); };
+  const ajustaPlano = () => { const p = pacAtual(), pl = o.atend === "Plano"; o.tabelas = pl && o.planoSel ? [o.planoSel] : ["PARTICULAR"]; o.planoCobre = pl && o.planoSel && !p?.soParticular && (p?.planos || []).includes(o.planoSel) ? [o.planoSel] : []; v.querySelectorAll(".oTab").forEach((c) => (c.checked = o.tabelas.includes(c.value))); };
   const aplicaMin = () => { const p = pacAtual(); o.itens = o.itens.filter((i) => !i.min); if (p && o.incMin) o.itens.push(...(p.examesMin || []).map((i) => ({ ...i, min: true }))); };
+  const montaItens = () => { const p = pacAtual(), pl = o.atend === "Plano"; const man = (o.itens || []).filter((i) => i.manual);
+    const base = p ? (p.itens || []).filter((i) => i.servicoId && !(i.soPlano && !pl)).map((i) => ({ servicoId: i.servicoId, qtd: i.qtd || 1, soPart: !!(i.soPart || p.soParticular), adic: !!i.adic, pac: true })) : [];
+    o.itens = [...base, ...man];
+    if (o.addAnest) { const sv = svs.find((s) => norm(s.nome) === "ADICIONAL DE ANESTESIA") || svs.filter((s) => norm(s.nome).startsWith("ADICIONAL DE ANESTESIA") && !norm(s.nome).includes("PLANTAO"))[0]; if (sv) o.itens.push({ servicoId: sv.id, qtd: 1, ext: true, soPart: true }); else toast("Não achei \"Adicional de anestesia\" no banco de serviços."); }
+    aplicaMin(); };
+  const msgCliente = () => { sync(); const r = calc(), p = pacAtual(), pl = o.atend === "Plano", t = o.tabelas[0], T = r.tot[t] || { fora: 0, total: 0 };
+    const lin = r.linhas.filter((l) => !l.ignorado).map((l) => `• ${l.qtd > 1 ? l.qtd + "× " : ""}${l.nome}${pl && l.col[t]?.fora ? " (particular)" : ""}`).join("\n");
+    const reg = (REGRAS_RECEBIMENTO[pl ? "plano" : "particular"] || []).map((x) => "• " + x).join("\n");
+    return `Olá, ${o.tutor || "tutor(a)"}! Segue o orçamento do(a) ${o.pet || "pet"}${p ? " — " + p.nome : ""} (${pl ? "Plano " + (o.planoSel || "") : "Particular"}).\n\n*O que está incluso:*\n${lin}\n\n*Valor:* ${brl(T.total)}${pl && T.fora ? ` (sendo ${brl(T.fora)} particular, por fora do plano)` : ""}\n\n*Forma de recebimento:*\n${reg}${p?.roteiro ? "\n\n" + p.roteiro : ""}\n\nOrçamento válido por ${VALIDADE_ORCAMENTO_DIAS} dias.`; };
   const roteiroPag = async () => { try { const s = await getDoc(doc(db, "taxasPagamento", "_roteiro")); return s.exists() ? s.data().texto || "" : ""; } catch { return ""; } };
   const copiar = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt("Copie:", t); } };
-  const painelPac = () => { const p = pacAtual(), bx = $("#oPacBox"); if (!p) return (bx.innerHTML = ""); const pl = o.atend === "Plano", aceita = pl && (p.planos || []).includes(o.planoSel);
-    bx.innerHTML = `<div class="card" style="padding:8px 12px;margin:6px 0;border-left:4px solid #1565c0"><b>📦 ${esc(p.nome)}</b> engloba:<div class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)")}`).join(" + ")}</div>
+  const painelPac = () => { const p = pacAtual(), bx = $("#oPacBox"); if (!p) return (bx.innerHTML = ""); const pl = o.atend === "Plano", aceita = pl && !p.soParticular && (p.planos || []).includes(o.planoSel);
+    bx.innerHTML = `<div class="card" style="padding:8px 12px;margin:6px 0;border-left:4px solid #1565c0"><b>📦 ${esc(p.nome)}</b>${p.termos ? `<div class="small muted">Também chamado de: ${esc(p.termos)}</div>` : ""}<div class="small" style="margin-top:3px">Engloba (${pl ? "pelo plano" : "particular"}): ${(p.itens || []).filter((i) => !(i.soPlano && !pl)).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${i.servicoId ? esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)") : `<span class="erro">⚠ ${esc(i.nome || "?")} (sem serviço no banco: não entra no valor)</span>`}${pl && (i.soPart || p.soParticular) ? " <b>(particular)</b>" : ""}${i.adic ? " <i>(adicional por peça)</i>" : ""}${i.verificar ? ` <i>(verificar ${esc(i.obs || "")})</i>` : ""}`).join(" + ")}</div>
       <div class="barra" style="margin:6px 0"><label style="flex-direction:row;gap:4px;margin:0"><input type="radio" name="oAt" value="Particular" ${!pl ? "checked" : ""}> Particular</label><label style="flex-direction:row;gap:4px;margin:0"><input type="radio" name="oAt" value="Plano" ${pl ? "checked" : ""}> Plano de saúde</label>
         ${pl ? `<select id="oPl"><option value="">— qual plano? —</option>${PLANOS_O.map((t) => `<option ${t === o.planoSel ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
-      ${pl && o.planoSel ? (aceita ? `<div class="small" style="color:#0b6b3a">✔ Fazemos este procedimento pelo plano ${esc(o.planoSel)}.</div>` : `<div class="small erro">⚠ Este procedimento não está marcado como feito pelo plano ${esc(o.planoSel)}: será cobrado como particular (por fora).</div>`) : ""}
+      ${pl && p.soParticular ? `<div class="small erro">⚠ Este procedimento é sempre particular: não fazemos pelo plano.</div>` : ""}${pl && o.planoSel && !p.soParticular ? (aceita ? `<div class="small" style="color:#0b6b3a">✔ Fazemos este procedimento pelo plano ${esc(o.planoSel)}.</div>` : `<div class="small erro">⚠ Este procedimento não está marcado como feito pelo plano ${esc(o.planoSel)}: será cobrado como particular (por fora).</div>`) : ""}
       ${(p.examesMin || []).length ? `<label style="flex-direction:row;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="oMin" ${o.incMin ? "checked" : ""}> Incluir exames mínimos: <span class="small">${p.examesMin.map((i) => esc(svs.find((s) => s.id === i.servicoId)?.nome || "?")).join(", ")}</span></label>` : ""}
+      <label style="flex-direction:row;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="oAn" ${o.addAnest ? "checked" : ""}> Mais de um procedimento cirúrgico no mesmo dia → incluir <b>adicional de anestesia</b> (sempre particular, por fora)</label>
+      <details class="regras" open><summary>💵 Forma de recebimento — ${pl ? "Plano de saúde" : "Particular"}</summary><ul>${(REGRAS_RECEBIMENTO[pl ? "plano" : "particular"] || []).map((x) => `<li>${esc(x)}</li>`).join("")}${(o.itens || []).some((i) => i.adic) ? `<li>${esc(REGRAS_RECEBIMENTO.histo)}</li>` : ""}</ul></details>
+      ${(p.docsManual || []).length ? `<div class="small muted">Documentos citados no manual: ${p.docsManual.map(esc).join("; ")}</div>` : ""}
       <div class="barra" style="margin:4px 0">${(p.docs || []).map((id) => docsM.find((d) => d.id === id)).filter(Boolean).map((d) => `<button type="button" class="btn small" data-doc="${d.id}">🖨 ${esc(d.titulo)}</button>`).join("")}
-        <button type="button" class="btn small" id="oRot">🗣 Roteiro de explicação</button><button type="button" class="btn small" id="oRotPg">💳 Roteiro: formas de pagamento</button></div></div>`;
-    bx.querySelectorAll("[name=oAt]").forEach((r) => (r.onchange = () => { o.atend = r.value; if (r.value === "Particular") o.planoSel = ""; ajustaPlano(); painelPac(); prev(); }));
-    $("#oPl") && ($("#oPl").onchange = (e) => { o.planoSel = e.target.value; ajustaPlano(); painelPac(); prev(); });
+        <button type="button" class="btn small" id="oMsg">📲 Mensagem para o cliente</button><button type="button" class="btn small" id="oRot">🗣 Roteiro de explicação</button><button type="button" class="btn small" id="oRotPg">💳 Roteiro: formas de pagamento</button></div></div>`;
+    bx.querySelectorAll("[name=oAt]").forEach((r) => (r.onchange = () => { o.atend = r.value; if (r.value === "Particular") o.planoSel = ""; ajustaPlano(); montaItens(); painelPac(); prev(); }));
+    $("#oPl") && ($("#oPl").onchange = (e) => { o.planoSel = e.target.value; ajustaPlano(); montaItens(); painelPac(); prev(); });
+    $("#oAn").onchange = (e) => { o.addAnest = e.target.checked; montaItens(); prev(); };
+    $("#oMsg").onclick = () => copiar(msgCliente(), "Mensagem copiada. Cole no WhatsApp do tutor.");
     $("#oMin") && ($("#oMin").onchange = (e) => { o.incMin = e.target.checked; aplicaMin(); prev(); });
     bx.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => { sync(); const r = calc(); imprimirDocModelo(docsM.find((d) => d.id === b.dataset.doc), { pet: o.pet, tutor: o.tutor, peso: o.peso, procedimento: p.nome, valor: brl(r.tot[o.tabelas[0]]?.total || 0), data: fmtData(hoje()) }); }));
     $("#oRot").onclick = () => (p.roteiro ? copiar(p.roteiro, "Roteiro copiado. Cole no WhatsApp ou leia para gravar o áudio.") : toast("Este pacote ainda não tem roteiro. Escreva em Orçamentos → Roteiros."));
     $("#oRotPg").onclick = async () => { const t = await roteiroPag(); t ? copiar(t, "Roteiro de pagamento copiado.") : toast("Escreva o roteiro em Orçamentos → Roteiros de explicação."); }; };
-  const aplicaPacote = (p) => { o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; if (o.incMin == null) o.incMin = true; o.atend ||= "Particular"; o.itens = (p.itens || []).map((i) => ({ ...i })); aplicaMin(); ajustaPlano(); painelPac(); prev(); };
+  const aplicaPacote = (p) => { o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; if (o.incMin == null) o.incMin = true; o.atend ||= "Particular"; o.itens = []; o.addAnest = false; ajustaPlano(); montaItens(); painelPac(); prev(); };
   $("#oPac").onchange = (e) => { const p = pcs.find((p) => p.id === e.target.value); if (p) aplicaPacote(p); };
-  $("#oAdd").onchange = (e) => { const pk = String(e.target.value).startsWith("📦 ") && pcs.find((p) => "📦 " + p.nome === e.target.value); if (pk) { aplicaPacote(pk); e.target.value = ""; return; } const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "" }); e.target.value = ""; prev(); } };
+  $("#oAdd").onchange = (e) => { const pk = String(e.target.value).startsWith("📦 ") && pcs.find((p) => "📦 " + p.nome === e.target.value); if (pk) { aplicaPacote(pk); e.target.value = ""; return; } const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "", manual: true }); e.target.value = ""; prev(); } };
   $("#oLimpar").onclick = () => { orcRascunho = null; render(); };
   $("#oGerar").onclick = async () => {
     sync(); const r = calc();
@@ -2730,7 +2761,8 @@ function calcularOrcamento(o, svs) {
   const peso = numBR(o.peso) || 0;
   const linhas = o.itens.map((i) => { const sv = svs.find((s) => s.id === i.servicoId); if (!sv) return null;
     const col = Object.fromEntries(o.tabelas.map((t) => [t, precoServico(sv, t, peso)]));
-    if (sv.doBanco && o.planoCobre?.length) o.tabelas.forEach((t) => { if (o.planoCobre.includes(t) && col[t]?.fora) col[t] = { valor: col[t].valor, fonte: t, faixa: col[t].faixa }; });
+    if (i.soPart) o.tabelas.forEach((t) => { if (t !== "PARTICULAR") { const pp = precoServico(sv, "PARTICULAR", peso); col[t] = { ...pp, fora: true }; } }); // só particular: nunca pelo plano
+    if (sv.doBanco && !i.soPart && o.planoCobre?.length) o.tabelas.forEach((t) => { if (o.planoCobre.includes(t) && col[t]?.fora) col[t] = { valor: col[t].valor, fonte: t, faixa: col[t].faixa }; });
     const f = faixaDe(sv, peso);
     return { nome: sv.nome, categoria: sv.categoria, prof: i.prof || "", qtd: i.qtd || 1, faixa: faixaTxt(sv, f), ignorado: !especieOk(sv, o.especie), col }; }).filter(Boolean);
   const tot = Object.fromEntries(o.tabelas.map((t) => { let plano = 0, fora = 0;
