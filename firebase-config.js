@@ -128,11 +128,14 @@ export const CRITERIOS_AVALIACAO = ["Cumprimento da rotina", "Qualidade do traba
 // Cargos. "clt: true" = entra na presença (ponto) e nas avaliações do time. Médicos veterinários são sempre PJ: ficam de fora.
 export const CARGOS = [
   { id: "medico", nome: "Médico(a) veterinário(a) (PJ)", clt: false },
-  { id: "auxiliar", nome: "Auxiliar", clt: true },
+  { id: "auxiliar", nome: "Auxiliar veterinário", clt: true },
   { id: "gerente", nome: "Gerente", clt: true },
-  { id: "recepcao", nome: "Recepção", clt: true },
+  { id: "recepcao", nome: "Recepcionista", clt: true },
   { id: "assistente", nome: "Assistente operacional", clt: true },
-  { id: "limpeza", nome: "Limpeza geral", clt: true }
+  { id: "limpeza", nome: "Limpeza geral", clt: true },
+  { id: "auxfin", nome: "Auxiliar financeiro", clt: false },
+  { id: "proprietario", nome: "Proprietário(a)", clt: false },
+  { id: "estagiario", nome: "Estagiário(a)", clt: false }
 ];
 
 // Quem pode aparecer como "Realizado por" nos exames de imagem (médicos ou empresas). Edite à vontade.

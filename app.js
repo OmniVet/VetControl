@@ -955,6 +955,8 @@ async function telaPedido(v) {
   produtos.filter((p) => !p.naoComprar && total(p.lotesEstoque) <= Number(p.minimo || 0) && !(p.id in pedidoAtual))
     .forEach((p) => { pedidoAtual[p.id] = Math.max(1, Number(p.ideal || 0) - total(p.lotesEstoque)); sugeridos.add(p.id); });
   const forn = (await getDocs(collection(db, "fornecedores"))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  let fornL = [], fornC = []; try { fornL = (await getDocs(collection(db, "fornLista"))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.telefone); fornC = (await getDocs(collection(db, "fornCat"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {}
+  const doCat = (x, cat) => (fornC.find((c) => c.id === x.catId)?.dist || []).includes?.(cat) || false;
   const compras = (await getDocs(collection(db, "listaCompras"))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !["Entregue", "Cancelado"].includes(c.status));
   const grupos = {};
   Object.entries(pedidoAtual).forEach(([id, q]) => { const p = produtos.find((x) => x.id === id); if (p) (grupos[p.categoria] ??= []).push({ p, q }); });
@@ -976,7 +978,10 @@ async function telaPedido(v) {
         ${f.whatsapp ? `<button class="btn small primary" data-env="wa" data-cat="${esc(cat)}" data-f="${f.id}">WhatsApp</button>` : ""}
         ${f.email ? `<button class="btn small" data-env="mail" data-cat="${esc(cat)}" data-f="${f.id}">E-mail</button>` : ""}`).join("")
         : `<span class="muted small">Nenhum fornecedor cadastrado para esta distribuidora. ${isMaster() ? `<a href="#fornecedores">Cadastrar</a>` : ""}</span>`}
-        <button class="btn small" data-env="copiar" data-cat="${esc(cat)}">Copiar texto</button></div></div>`;
+        <button class="btn small" data-env="copiar" data-cat="${esc(cat)}">Copiar texto</button></div>
+      ${fornL.length ? `<details style="margin-top:8px" ${fornL.some((x) => doCat(x, cat)) ? "open" : ""}><summary><b>Vendedores cadastrados</b> (Fornecedores) — pode mandar para vários</summary>
+        ${[...fornL].sort((x, y) => (doCat(y, cat) - doCat(x, cat)) || (y.importante ? 1 : 0) - (x.importante ? 1 : 0) || x.nome.localeCompare(y.nome, "pt")).map((x) => `<div class="barra" style="margin:4px 0"><span>${doCat(x, cat) ? "📌 " : ""}${x.importante ? "⭐ " : ""}<b>${esc(x.nome)}</b>${x.contato ? " — " + esc(x.contato) : ""} <span class="muted small">${esc(x.telefone)}</span>${x.obs ? `<div class="muted small">${esc(x.obs)}</div>` : ""}</span>
+          <button class="btn small primary" data-envl="${x.id}" data-cat="${esc(cat)}">WhatsApp</button></div>`).join("")}</details>` : ""}</div>`;
   }).join("") : `<p class="muted">Nenhum item no pedido. 👍</p>`}
   ${compras.length ? `<div class="card"><h3>🛍️ Compras em marketplace (Shopee e similares)</h3><table><thead><tr><th>Item</th><th>Plataforma</th><th>Status</th><th>Obs.</th><th></th></tr></thead><tbody>
     ${compras.map((c) => `<tr><td>${esc(c.item)}${c.link ? ` <a href="${esc(c.link)}" target="_blank">🔗</a>` : ""}</td><td>${esc(c.plataforma)}</td><td><select data-cs="${c.id}">${opts(["A comprar", "Comprado", "Entregue", "Cancelado"], c.status)}</select></td><td class="small">${esc(c.obs)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
@@ -990,6 +995,14 @@ async function telaPedido(v) {
       <table><tr><th align="left">Produto</th><th align="left">Marca</th><th>Qtd</th><th>Medida</th><th>✓</th></tr>
       ${its.map(({ p }) => `<tr><td>${esc(p.nome)}</td><td>${esc(p.marca || "")}</td><td align="center"><b>${pedidoAtual[p.id]}</b></td><td align="center">${esc(p.medida)}</td><td align="center">☐</td></tr>`).join("")}</table>`).join("")}
     <p style="margin-top:30px"><small>Gerado por ${esc(usuario.nome)} em ${new Date().toLocaleString("pt-BR")}</small></p>`, "a4", "Folha de pedido");
+  v.querySelectorAll("[data-envl]").forEach((b) => (b.onclick = async () => {
+    const cat = b.dataset.cat, itens = grupos[cat], x = fornL.find((y) => y.id === b.dataset.envl); if (!x) return;
+    const linhas = itens.map(({ p }) => `• ${p.nome}${p.marca ? " (" + p.marca + ")" : ""} — ${pedidoAtual[p.id]} ${p.medida}`);
+    const texto = `Olá${x.contato ? " " + x.contato : " " + x.nome}! Segue pedido (${fmtData(hoje())}):\n\n${linhas.join("\n")}\n\nFavor confirmar disponibilidade, valores e prazo. Obrigado!`;
+    window.open(`https://wa.me/${(x.telefone.replace(/\D/g, "").length <= 11 ? "55" : "") + x.telefone.replace(/\D/g, "")}?text=${encodeURIComponent(texto)}`, "_blank");
+    await addDoc(collection(db, "pedidos"), { distribuidora: cat, fornecedor: x.nome + (x.contato ? " / " + x.contato : ""), itens: itens.map(({ p }) => ({ produtoId: p.id, nome: p.nome, qtd: pedidoAtual[p.id] })), por: usuario.nome, data: serverTimestamp() });
+    toast("Enviado e registrado. Pode enviar a outro vendedor também; depois use Remover para tirar do pedido.");
+  }));
   v.querySelectorAll("[data-env]").forEach((b) => (b.onclick = async () => {
     const cat = b.dataset.cat, itens = grupos[cat]; const f = forn.find((x) => x.id === b.dataset.f);
     const linhas = itens.map(({ p }) => `• ${p.nome}${p.marca ? " (" + p.marca + ")" : ""} — ${pedidoAtual[p.id]} ${p.medida}`);

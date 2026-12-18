@@ -190,13 +190,13 @@ service cloud.firestore {
     // ===== NOSSO TIME =====
     match /timeAtividades/{id} {
       allow read: if ativo();
-      allow write: if master();
+      allow write: if master() || (ativo() && perfil().cargo in ["gerente", "proprietario"]);
     }
     match /timeConclusoes/{id} {
       allow read: if ativo();
-      allow create: if ativo() && (master() || request.resource.data.pessoaId == request.auth.uid);
-      allow delete: if ativo() && (master() || resource.data.pessoaId == request.auth.uid);
-      allow update: if false;
+      allow create: if ativo() && (master() || perfil().cargo in ["gerente", "proprietario"] || request.resource.data.pessoaId == request.auth.uid);
+      allow delete: if ativo() && (master() || perfil().cargo in ["gerente", "proprietario"] || resource.data.pessoaId == request.auth.uid);
+      allow update: if ativo() && (master() || perfil().cargo in ["gerente", "proprietario"]);
     }
     // Avaliações: SÓ o master lê e escreve
     // Avaliações: Master e Gerente veem e editam; a pessoa avaliada só lê a própria
@@ -235,7 +235,7 @@ service cloud.firestore {
     match /timeTreinos/{id} { allow read, write: if master() || gerente(); }
     match /timeConfig/{id} {
       allow read: if ativo();
-      allow write: if master();
+      allow write: if master() || (ativo() && perfil().cargo in ["gerente", "proprietario"]);
     }
 
     // Entrevistas de candidatos (dados pessoais): só master e gerente

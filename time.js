@@ -19,13 +19,19 @@ export function iniciarTime(c) {
   const fimDoMes = (m) => { const [y, mm] = m.split("-").map(Number); return iso(new Date(y, mm, 0, 12)); };
   const lista = async (nome, ...w) => (await getDocs(w.length ? query(collection(db, nome), ...w) : collection(db, nome))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const pessoas = async () => (await lista("users")).filter((u) => u.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-  const concluidas = async (ini, fim) => new Set((await lista("timeConclusoes", where("data", ">=", ini), where("data", "<=", fim))).map((x) => x.atividadeId + "_" + x.data));
+  const concluidasDet = async (ini, fim) => new Map((await lista("timeConclusoes", where("data", ">=", ini), where("data", "<=", fim))).map((x) => [x.atividadeId + "_" + x.data, x]));
+  // conta como feito o que a pessoa marcou ou o gerente confirmou; "não cumprida" (confirmação do gerente) tira da conta
+  const concluidas = async (ini, fim) => new Set([...(await concluidasDet(ini, fim))].filter(([, x]) => x.confirmacao !== "nao").map(([k]) => k));
+  const podeGer = () => isMaster() || ["gerente", "proprietario"].includes(eu()?.cargo);
+  const ocorre = (a, d) => { const w = dt(d).getDay(), n = dt(d).getDate(); return (a.dias || []).includes(w) || (a.diaMes && a.diaMes === n) || (a.diasMes || []).includes(n); };
+  const mins = (h) => { const [a, b] = String(h || "").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
+  const hAg = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 
   // contas de uma pessoa num período (só conta dias até hoje)
   function stats(ats, feitas, pid, ini, fim) {
     const minhas = ats.filter((a) => a.pessoaId === pid && a.ativo !== false); let plan = 0, feito = 0; const falt = {};
     for (const d of intervalo(ini, fim)) { if (d > hoje()) break; const w = dt(d).getDay();
-      for (const a of minhas) { if (!((a.dias || []).includes(w) || (a.diaMes && a.diaMes === dt(d).getDate()))) continue; plan++; if (feitas.has(a.id + "_" + d)) feito++; else (falt[a.id] ||= { titulo: a.titulo, vezes: 0 }).vezes++; } }
+      for (const a of minhas) { if (!ocorre(a, d)) continue; plan++; if (feitas.has(a.id + "_" + d)) feito++; else (falt[a.id] ||= { titulo: a.titulo, vezes: 0 }).vezes++; } }
     return { plan, feito, pct: plan ? Math.round((feito * 100) / plan) : 0, falt: Object.values(falt) };
   }
   const barra = (p) => `<div class="barra-pct"><div style="width:${p}%"></div></div>`;
@@ -36,33 +42,59 @@ export function iniciarTime(c) {
     let pid = pes.some((p) => p.id === sessionStorage.getItem("timePessoa")) ? sessionStorage.getItem("timePessoa") : me.uid, sem = segunda(hoje()), dia = hoje();
     v.innerHTML = `<div class="barra"><h2>Agenda de atividades do time</h2>
       <select id="tgP">${opts(pes.map((p) => ({ id: p.id, nome: p.nome + (p.id === me.uid ? " (eu)" : "") })), pid)}</select>
-      ${isMaster() ? `<button class="btn primary" id="tgNova">+ Nova atividade</button><button class="btn small" id="tgRot">Carregar rotinas dos cargos</button>` : ""}</div><div id="tgAtraso"></div>
-      <p class="muted small">Todos podem ver a rotina dos colegas. Cada pessoa marca as próprias atividades como concluídas; o sistema soma a porcentagem da semana.</p><div id="tgCorpo"></div>`;
+      <button class="btn small" id="tgModo"></button>
+      ${podeGer() ? `<button class="btn primary" id="tgNova">+ Nova atividade</button><button class="btn small" id="tgAli" title="Bloqueia o horário de alinhamento de cada pessoa com o gerente (ex.: dias 2 e 15)">📌 Alinhamentos</button>` : ""}${isMaster() ? `<button class="btn small" id="tgRot">Carregar rotinas dos cargos</button>` : ""}</div><div id="tgAtraso"></div>
+      <p class="muted small">Todos veem a rotina dos colegas. Cada pessoa marca as próprias atividades como <b>concluídas</b>; o <b>gerente ou proprietário confirma</b> (✔) ou marca como <b>não cumprida</b> (✖). Só conta como feito o que foi marcado/confirmado e não negado.</p><div id="tgCorpo"></div>`;
+    let modo = sessionStorage.getItem("timeModo") || "grade", cfg = {}; try { cfg = (await lista("timeConfig")).find((x) => x.id === "geral") || {}; } catch (e) {}
+    const btnModo = () => ($("#tgModo").textContent = modo === "grade" ? "☰ Ver em lista" : "🕗 Ver grade de horários");
     const desenhar = async () => {
-      const fimSem = mais(sem, 6), feitas = await concluidas(sem, fimSem), st = stats(ats, feitas, pid, sem, fimSem);
+      const fimSem = mais(sem, 6), det = await concluidasDet(sem, fimSem), feitas = new Set([...det].filter(([, x]) => x.confirmacao !== "nao").map(([k]) => k)), st = stats(ats, feitas, pid, sem, fimSem);
       const minhas = ats.filter((a) => a.pessoaId === pid), wd = dt(dia).getDay();
-      const doDia = minhas.filter((a) => a.ativo !== false && ((a.dias || []).includes(wd) || (a.diaMes && a.diaMes === dt(dia).getDate()))).sort((a, b) => String(a.horaIni || "99").localeCompare(String(b.horaIni || "99")));
-      const pode = (pid === me.uid || isMaster()) && dia <= hoje();
+      const doDia = minhas.filter((a) => a.ativo !== false && ocorre(a, dia)).sort((a, b) => String(a.horaIni || "99").localeCompare(String(b.horaIni || "99")));
+      const pode = (pid === me.uid || isMaster()) && dia <= hoje(), ger = podeGer();
+      const linhaAtiv = (a) => { const d = det.get(a.id + "_" + dia), ok = feitas.has(a.id + "_" + dia), nao = d?.confirmacao === "nao", cf = d?.confirmacao === "sim";
+        return `<div class="linha-ativ ${ok ? "feita" : ""}" ${nao ? 'style="background:#fdeaea"' : ""}><span class="hora">${esc(a.horaIni || "")}${a.horaFim ? "–" + esc(a.horaFim) : ""}${a.horaIni ? "" : "—"}</span>
+          <span style="flex:1"><b>${esc(a.titulo)}</b>${a.obs ? `<div class="small muted">${esc(a.obs)}</div>` : ""}${cf ? `<div class="small" style="color:#0b6b3a">✔ Confirmado por ${esc(d.confirmadoPor || "")}</div>` : nao ? `<div class="small erro">✖ Não cumprida (${esc(d.confirmadoPor || "")})</div>` : d ? `<div class="small muted">Marcado por ${esc(d.por || "")} · aguardando confirmação do gerente</div>` : ""}</span>
+          ${pode && !d?.confirmacao ? `<button class="btn small ${d ? "" : "primary"}" data-c="${a.id}">${d ? "Desmarcar" : "Concluir"}</button>` : ""}
+          ${ger && dia <= hoje() ? `<button class="btn small ${cf ? "primary" : ""}" data-ok="${a.id}" title="Confirmar que foi feito">✔</button><button class="btn small ${nao ? "danger" : ""}" data-no="${a.id}" title="Não foi cumprida">✖</button>` : ""}
+          ${ger ? `<button class="btn small" data-e="${a.id}">Editar</button>` : ""}</div>`; };
+      const grade = () => { const ii = mins(cfg.ii || "12:00"), fi = mins(cfg.fi || "14:00"), linhas = [], slot = (h) => Math.min(17 * 60 + 30, Math.max(8 * 60, Math.floor(mins(h) / 30) * 30));
+        const semHora = doDia.filter((a) => !a.horaIni);
+        for (let m = 8 * 60; m < 18 * 60; m += 30) { const aqui = doDia.filter((a) => a.horaIni && slot(a.horaIni) === m), alm = m >= ii && m < fi;
+          linhas.push(`<tr style="${alm ? "background:#fff8e1" : ""}"><td style="width:62px;vertical-align:top"><b>${hAg(m)}</b></td><td>${alm && m === ii ? `<div class="small muted">🍽 Almoço ${hAg(ii)}–${hAg(fi)} (horário flexível${ger ? ` · <a href="#" data-alm="1">✏ editar</a>` : ""})</div>` : alm ? `<div class="small muted">🍽 almoço</div>` : ""}${aqui.map(linhaAtiv).join("")}</td><td style="width:44px;text-align:right;vertical-align:top">${ger ? `<button class="btn small" data-add="${hAg(m)}" title="Nova atividade neste horário">＋</button>` : ""}</td></tr>`); }
+        return `${semHora.length ? `<h4 style="margin:8px 0 2px">Sem horário fixo</h4>${semHora.map(linhaAtiv).join("")}` : ""}<table style="width:100%"><tbody>${linhas.join("")}</tbody></table>`; };
       $("#tgCorpo").innerHTML = `<div class="card"><div class="barra" style="margin:0"><button class="btn small" id="tgAnt">◀</button><b>Semana de ${br(sem)} a ${br(fimSem)}</b><button class="btn small" id="tgPro">▶</button>
         <span style="margin-left:auto"><b>${st.pct}%</b> concluído (${st.feito} de ${st.plan} até hoje)</span></div>${barra(st.pct)}
         <div class="tabs" style="margin-top:10px">${intervalo(sem, fimSem).map((d) => `<button class="btn ${d === dia ? "ativo" : ""}" data-d="${d}">${DIAS[dt(d).getDay()]} ${br(d).slice(0, 5)}</button>`).join("")}</div>
-        ${doDia.length ? doDia.map((a) => { const ok = feitas.has(a.id + "_" + dia); return `<div class="linha-ativ ${ok ? "feita" : ""}">
-          <span class="hora">${esc(a.horaIni || "")}${a.horaFim ? "–" + esc(a.horaFim) : ""}${a.horaIni ? "" : "—"}</span><span style="flex:1"><b>${esc(a.titulo)}</b>${a.obs ? `<div class="small muted">${esc(a.obs)}</div>` : ""}</span>
-          ${pode ? `<button class="btn small ${ok ? "" : "primary"}" data-c="${a.id}">${ok ? "✔ Feito (desfazer)" : "Concluir"}</button>` : ok ? "✔" : ""}</div>`; }).join("") : `<p class="muted">Nenhuma atividade neste dia.</p>`}</div>
-        ${isMaster() ? `<h3>Grade completa</h3><table><thead><tr><th>Atividade</th><th>Horário</th><th>Dias</th><th></th></tr></thead><tbody>${minhas.map((a) => `<tr class="${a.ativo === false ? "muted" : ""}"><td>${esc(a.titulo)}</td><td>${esc(a.horaIni || "—")}${a.horaFim ? "–" + esc(a.horaFim) : ""}</td>
-          <td>${a.diaMes ? "todo dia " + a.diaMes : (a.dias || []).map((d) => DIAS[d]).join(", ")}</td><td class="acoes-linha"><button class="btn small" data-e="${a.id}">Editar</button><button class="btn small" data-x="${a.id}">${a.ativo === false ? "Reativar" : "Desativar"}</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem atividades cadastradas para esta pessoa.</td></tr>`}</tbody></table>` : ""}`;
+        ${modo === "grade" ? grade() : doDia.length ? doDia.map(linhaAtiv).join("") : `<p class="muted">Nenhuma atividade neste dia.</p>`}</div>
+        ${ger ? `<h3>Todas as atividades desta pessoa</h3><table><thead><tr><th>Atividade</th><th>Horário</th><th>Dias</th><th></th></tr></thead><tbody>${minhas.map((a) => `<tr class="${a.ativo === false ? "muted" : ""}"><td>${esc(a.titulo)}</td><td>${esc(a.horaIni || "—")}${a.horaFim ? "–" + esc(a.horaFim) : ""}</td>
+          <td>${[...(a.diaMes ? ["todo dia " + a.diaMes] : []), ...((a.diasMes || []).length ? ["todo dia " + a.diasMes.join(" e ")] : []), ...(a.dias || []).map((d) => DIAS[d])].join(", ")}</td><td class="acoes-linha"><button class="btn small" data-e="${a.id}">Editar</button><button class="btn small" data-x="${a.id}">${a.ativo === false ? "Reativar" : "Desativar"}</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem atividades cadastradas para esta pessoa.</td></tr>`}</tbody></table>` : ""}`;
     };
     const modal = (a = {}) => abrirModal(a.id ? "Editar atividade" : "Nova atividade", `<label>Pessoa<select name="pessoaId">${opts(pes, a.pessoaId || pid)}</select></label>
       <label>Atividade<input name="titulo" required value="${esc(a.titulo || "")}"></label>
       <div class="duas"><label>Horário fixo – início (opcional)<input type="time" name="horaIni" value="${esc(a.horaIni || "")}"></label><label>Término (opcional)<input type="time" name="horaFim" value="${esc(a.horaFim || "")}"></label></div>
       <div>Dias da semana:<div class="dias-chk">${DIAS.map((n, i) => `<label><input type="checkbox" name="d${i}" ${(a.dias || [1, 2, 3, 4, 5]).includes(i) ? "checked" : ""}> ${n}</label>`).join("")}</div></div>
+      <label>Ou todo dia do mês (ex.: 2, 15) — opcional<input name="diasMes" value="${esc((a.diasMes || []).join(", "))}" placeholder="2, 15"></label>
       <label>Observação<input name="obs" value="${esc(a.obs || "")}"></label>`, async (f) => {
-      const dias = DIAS.map((_, i) => i).filter((i) => f["d" + i]); if (!dias.length) throw new Error("Marque ao menos um dia.");
-      const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: f.pessoaId, pessoaNome: p?.nome || "", titulo: f.titulo.trim(), horaIni: f.horaIni, horaFim: f.horaFim, dias, obs: f.obs, ativo: a.ativo !== false };
+      const dias = DIAS.map((_, i) => i).filter((i) => f["d" + i]), diasMes = String(f.diasMes || "").split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 31); if (!dias.length && !diasMes.length) throw new Error("Marque ao menos um dia da semana ou informe dias do mês.");
+      const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: f.pessoaId, pessoaNome: p?.nome || "", titulo: f.titulo.trim(), horaIni: f.horaIni, horaFim: f.horaFim, dias, diasMes, obs: f.obs, ativo: a.ativo !== false };
       a.id ? await updateDoc(doc(db, "timeAtividades", a.id), d) : await addDoc(collection(db, "timeAtividades"), { ...d, criadoPor: me.nome, criadoEm: serverTimestamp() });
     });
     $("#tgP").onchange = (e) => { pid = e.target.value; sessionStorage.setItem("timePessoa", pid); desenhar(); };
     $("#tgNova") && ($("#tgNova").onclick = () => modal());
+    btnModo(); $("#tgModo").onclick = () => { modo = modo === "grade" ? "lista" : "grade"; sessionStorage.setItem("timeModo", modo); btnModo(); desenhar(); };
+    $("#tgAli") && ($("#tgAli").onclick = () => abrirModal("📌 Alinhamentos com a equipe", `<p class="small">Cria, para cada pessoa marcada, um bloco de tempo no horário abaixo (um depois do outro) e, para o gerente, o bloqueio correspondente. Depois dá para ajustar cada um na grade.</p>
+      <div class="duas"><label>Início<input type="time" name="ini" value="14:00"></label><label>Minutos por pessoa<input type="number" name="dur" min="5" value="15"></label></div>
+      <label>Dias do mês<input name="dm" value="2, 15"></label><label>Título<input name="tit" value="Alinhamento com o gerente (ficha de avaliação)"></label>
+      <div>Pessoas:<div class="dias-chk">${pes.filter((p) => p.cargo !== "gerente").map((p) => `<label><input type="checkbox" name="p_${p.id}" ${p.cargo ? "checked" : ""}> ${esc(p.nome)}</label>`).join("")}</div></div>`, async (f) => {
+      const dm = String(f.dm).split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 31), dur = Number(f.dur) || 15, gente = pes.filter((p) => p.cargo !== "gerente" && f["p_" + p.id]), gers = pes.filter((p) => p.cargo === "gerente");
+      if (!dm.length || !gente.length) throw new Error("Informe os dias do mês e marque ao menos uma pessoa.");
+      let n = 0, m = mins(f.ini);
+      for (const p of gente) { const ini = hAg(m), fim = hAg(m + dur); m += dur;
+        const novos = [[p, f.tit.trim()], ...gers.map((g) => [g, "Alinhamento com " + p.nome])];
+        for (const [q, titulo] of novos) { if (ats.some((x) => x.pessoaId === q.id && x.titulo === titulo)) continue;
+          await addDoc(collection(db, "timeAtividades"), { pessoaId: q.id, pessoaNome: q.nome, titulo, horaIni: ini, horaFim: fim, dias: [], diasMes: dm, obs: "Alinhamento rápido: ficha de avaliação", ativo: true, criadoPor: me.nome, criadoEm: serverTimestamp() }); n++; } }
+      toast(`${n} blocos criados.${gers.length ? "" : " Nenhum usuário com cargo Gerente: só os blocos das pessoas foram criados."}`); telaAgenda(v); }));
     $("#tgRot") && ($("#tgRot").onclick = async () => { let n = 0, sem = [];
       for (const [cargo, lst] of Object.entries(ROTINAS)) { const gente = pes.filter((p) => p.cargo === cargo); if (!gente.length) { sem.push(cargo); continue; }
         for (const p of gente) for (const r of lst) { if (ats.some((a) => a.pessoaId === p.id && a.titulo === r.titulo)) continue;
@@ -74,14 +106,22 @@ export function iniciarTime(c) {
       L.sort(); if (!L.length) return;
       $("#tgAtraso").innerHTML = `<div class="card" style="border:2px solid #d98a00"><b>⏰ Atrasados e próximos do prazo</b>${L.map(([d, tx]) => `<div class="small">${d < h ? `<span class="tag alerta" style="background:#fde0e0;color:#a11">ATRASADO</span>` : `<span class="tag alerta">em breve</span>`} ${esc(tx)}</div>`).join("")}</div>`; })();
     $("#tgCorpo").onclick = async (e) => {
+      const al = e.target.closest("[data-alm]"); if (al) { e.preventDefault(); return abrirModal("Horário de almoço", `<div class="duas"><label>Início<input type="time" name="ii" value="${cfg.ii || "12:00"}"></label><label>Fim<input type="time" name="fi" value="${cfg.fi || "14:00"}"></label></div><p class="small muted">Vale para a grade e para o ponto (descanso).</p>`, async (f) => { cfg = { ...cfg, ii: f.ii, fi: f.fi }; await setDoc(doc(db, "timeConfig", "geral"), cfg, { merge: true }); desenhar(); }); }
       const b = e.target.closest("button"); if (!b) return;
       if (b.id === "tgAnt") { sem = mais(sem, -7); dia = sem; return desenhar(); }
       if (b.id === "tgPro") { sem = mais(sem, 7); dia = sem; return desenhar(); }
       if (b.dataset.d) { dia = b.dataset.d; return desenhar(); }
       if (b.dataset.c) { const id = b.dataset.c + "_" + dia, ref = doc(db, "timeConclusoes", id); b.disabled = true;
-        if ((await concluidas(dia, dia)).has(id)) await deleteDoc(ref); else await setDoc(ref, { atividadeId: b.dataset.c, pessoaId: pid, data: dia, por: me.nome, em: serverTimestamp() });
+        if ((await concluidasDet(dia, dia)).has(id)) await deleteDoc(ref); else await setDoc(ref, { atividadeId: b.dataset.c, pessoaId: pid, data: dia, por: me.nome, em: serverTimestamp() });
         return desenhar(); }
+      if (b.dataset.ok || b.dataset.no) { const aid = b.dataset.ok || b.dataset.no, val = b.dataset.ok ? "sim" : "nao", id = aid + "_" + dia, ref = doc(db, "timeConclusoes", id), ex = (await concluidasDet(dia, dia)).get(id); b.disabled = true;
+        try { if (ex?.confirmacao === val) { if (ex.por) await setDoc(ref, { atividadeId: aid, pessoaId: pid, data: dia, por: ex.por, em: ex.em || serverTimestamp() }); else await deleteDoc(ref); } // clicar de novo tira a confirmação
+          else await setDoc(ref, { atividadeId: aid, pessoaId: pid, data: dia, por: ex?.por || "", em: ex?.em || serverTimestamp(), confirmacao: val, confirmadoPor: me.nome, confirmadoEm: serverTimestamp() });
+        } catch (er) { toast("Não consegui gravar (publique o firestore.rules de novo): " + er.message); }
+        return desenhar(); }
+      if (b.dataset.add) return modal({ pessoaId: pid, horaIni: b.dataset.add, horaFim: hAg(mins(b.dataset.add) + 30), dias: [dt(dia).getDay()] });
       if (b.dataset.e) return modal(ats.find((x) => x.id === b.dataset.e));
+      if (b.dataset.alm) { e.preventDefault(); return abrirModal("Horário de almoço", `<div class="duas"><label>Início<input type="time" name="ii" value="${cfg.ii || "12:00"}"></label><label>Fim<input type="time" name="fi" value="${cfg.fi || "14:00"}"></label></div><p class="small muted">Vale para a grade e para o ponto (descanso).</p>`, async (f) => { cfg = { ...cfg, ii: f.ii, fi: f.fi }; await setDoc(doc(db, "timeConfig", "geral"), cfg, { merge: true }); desenhar(); }); }
       if (b.dataset.x) { const a = ats.find((x) => x.id === b.dataset.x); await updateDoc(doc(db, "timeAtividades", a.id), { ativo: a.ativo === false }); a.ativo = a.ativo === false; return desenhar(); }
     };
     desenhar();

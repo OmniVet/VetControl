@@ -7,9 +7,9 @@ export function iniciarFornCat(c) {
   const br = (s) => String(s || "").slice(0, 10).split("-").reverse().join("/");
   const lista = async (n) => (await getDocs(collection(db, n))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const novoId = () => Math.random().toString(36).slice(2, 10);
-  const podeEditar = () => ["master", "estoquista"].includes(eu()?.role);
+  const podeEditar = () => ["master", "estoquista"].includes(eu()?.role) || eu()?.cargo === "gerente";
   const num = (t) => { const s = String(t ?? "").trim().replace(/[^\d,.-]/g, ""); if (!s) return 0; return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s) || 0; };
-  const SUGESTOES = ["Dedetizadoras", "Medicamentos", "Material hospitalar", "Descartáveis", "Material de limpeza", "Manutenção de equipamentos", "Rações e alimentos", "Gráfica e impressos", "Internet e TI"];
+  const SUGESTOES = ["Medicamentos e insumos veterinários", "Insumos hospitalares humanos", "Material de limpeza", "Material de escritório", "Dedetizadoras", "Medicamentos", "Material hospitalar", "Descartáveis", "Material de limpeza", "Manutenção de equipamentos", "Rações e alimentos", "Gráfica e impressos", "Internet e TI"];
   // Estrutura da clínica (código, nome, abas do estoque que ela abastece). Criada pelo botão "Criar a estrutura da clínica".
   const ARVORE = [
     { c: "1", n: "Distribuidora hospitalar humana", d: [] }, { c: "1.1", n: "Geral", d: ["Hospitalar Humano"] }, { c: "1.2", n: "Distribuidora de medicamentos especiais", d: ["Especiais e Oncológicos", "Distribuidora de Medicamentos Especiais"] }, { c: "1.3", n: "Fornecedoras de fios de sutura", d: ["Distribuidora Odontológica"] },
@@ -101,11 +101,11 @@ export function iniciarFornCat(c) {
     const formForn = (f = {}) => abrirModal(f.id ? "Editar fornecedor" : "Novo fornecedor", `
       <label>Categoria<select name="catId" required>${cats.map((x) => `<option value="${x.id}" ${(f.catId || (sel !== "todas" ? sel : "")) === x.id ? "selected" : ""}>${esc(caminho(x))}</option>`).join("")}</select></label>
       <label>Nome do fornecedor<input name="nome" required value="${esc(f.nome || "")}"></label>
-      <div class="duas"><label>Contato (pessoa)<input name="contato" value="${esc(f.contato || "")}"></label><label>Telefone / WhatsApp<input name="telefone" value="${esc(f.telefone || "")}"></label></div>
+      <div class="duas"><label>Vendedor(a) (nome)<input name="contato" value="${esc(f.contato || "")}"></label><label>Telefone / WhatsApp<input name="telefone" value="${esc(f.telefone || "")}"></label></div>
       <div class="duas"><label>Nota de confiança / atendimento<select name="nota"><option value="0">Sem nota</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${f.nota === n ? "selected" : ""}>${"★".repeat(n)} (${n})</option>`).join("")}</select></label>
       <label style="flex-direction:row;gap:8px;align-items:center;align-self:end"><input type="checkbox" name="importante" ${f.importante ? "checked" : ""}> ⭐ Fornecedor importante na rotina</label></div>
       <label>Recebe cobrança de laudo de (laboratório ou médico, como aparece na requisição; vários separados por vírgula)<input name="vinculo" value="${esc(f.vinculo || "")}" placeholder="Ex.: LIAN, TECSA  ou  Dr. Dheygo"></label>
-      <label>Observações<textarea name="obs" rows="2">${esc(f.obs || "")}</textarea></label>`,
+      <label>Comentário (ex.: "essa é a minha preferência")<textarea name="obs" rows="2">${esc(f.obs || "")}</textarea></label>`,
       async (d) => { const dados = { catId: d.catId, nome: d.nome.trim(), contato: d.contato.trim(), telefone: d.telefone.trim(), nota: Number(d.nota || 0), importante: !!d.importante, vinculo: (d.vinculo || "").trim(), obs: d.obs.trim() };
         f.id ? await updateDoc(doc(db, "fornLista", f.id), dados) : await addDoc(collection(db, "fornLista"), { ...dados, itens: [], criadoEm: serverTimestamp(), criadoPor: eu().nome });
         toast("Fornecedor salvo."); render(); });
