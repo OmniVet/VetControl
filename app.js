@@ -45,7 +45,10 @@ const total = (lotes = []) => lotes.reduce((s, l) => s + Number(l.qtd || 0), 0);
 const proxValidade = (lotes = []) => lotes.filter((l) => l.qtd > 0).map((l) => l.validade).sort()[0];
 const nomeSala = (id) => SALAS.find((s) => s.id === id)?.nome || id;
 const isMaster = () => usuario?.role === "master";
-const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || usuario?.cargo === "gerente"; // gerente também cuida do estoque
+// Níveis: Chefe (master) 100 · Proprietário 90 · Gerente (RH) 80 · Auxiliar administrativo 60 · demais 10
+const nivelDe = (u) => (u?.role === "master" ? 100 : { proprietario: 90, gerente: 80, auxadm: 60 }[u?.cargo] || 10);
+const podeUsuarios = () => nivelDe(usuario) >= 60;
+const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || ["gerente", "auxadm"].includes(usuario?.cargo); // gerente também cuida do estoque
 const podeGerente = () => isMaster() || usuario?.cargo === "gerente";
 const fotoSrc = (p) => p.foto || p.fotoUrl || "";
 const fotoTag = (p) => fotoSrc(p) ? `<img class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para trocar a foto"` : ""} src="${esc(fotoSrc(p))}" loading="lazy" onerror="this.replaceWith(document.createElement('div'));">` : `<div class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para escolher uma foto"` : ""}></div>`;
@@ -200,6 +203,7 @@ const SETORES = [
   { id: "reposicao", mod: "estoque", n: "", titulo: "Reposição por setor", icone: "🏥", abas: [["ficha", "Ficha da sala (quantidades, validades e ações)"], ["semanal", "Relatório semanal de reposição"]] },
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
+  { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
   { id: "taxas", mod: "ambul", n: "", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "Maquininhas, taxas e regras"]] },
   { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda geral (buscar, editar, apagar)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
@@ -1040,21 +1044,22 @@ async function telaFornecedores(v) {
 
 /* ================= USUÁRIOS (master) ================= */
 async function telaUsuarios(v) {
-  if (!isMaster()) return (v.innerHTML = "<p>Acesso restrito ao master.</p>");
+  if (!podeUsuarios()) return (v.innerHTML = "<p>Acesso restrito.</p>");
+  const meuNivel = nivelDe(usuario), abaixo = (u) => isMaster() || (u.role !== "master" && nivelDe(u) < meuNivel && u.id !== usuario.uid), cargosPermitidos = CARGOS.filter((c) => isMaster() || nivelDe({ cargo: c.id }) < meuNivel);
   const us = (await getDocs(collection(db, "users"))).docs.map((d) => ({ id: d.id, ...d.data() }));
   v.innerHTML = `<div class="barra"><h2>Usuários</h2><button class="btn primary" id="novoU">+ Novo usuário</button></div>
   <table><thead><tr><th>Nome</th><th>E-mail</th><th>Cargo</th><th>Perfil</th><th>Situação</th><th></th></tr></thead><tbody>
-  ${us.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td><select data-cg="${u.id}" class="small"><option value="">— definir —</option>${opts(CARGOS, u.cargo)}</select></td><td>${u.role}</td><td>${u.ativo ? `<span class="tag ok">Ativo</span>` : `<span class="tag critico">Bloqueado</span>`}</td>
-    <td class="acoes-linha">${u.id !== usuario.uid ? `<button class="btn small" data-t="${u.id}">${u.ativo ? "Bloquear" : "Ativar"}</button>
-    <select data-r="${u.id}" class="small">${opts(["usuario", "estoquista", "master"], u.role)}</select>` : "<span class='muted small'>você</span>"}
-    <button class="btn small" data-s="${esc(u.email)}">Enviar redefinição de senha</button></td></tr>`).join("")}
+  ${us.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${abaixo(u) ? `<select data-cg="${u.id}" class="small"><option value="">— definir —</option>${opts(cargosPermitidos, u.cargo)}</select>` : esc((CARGOS.find((c) => c.id === u.cargo) || {}).nome || "—")}</td><td>${u.role === "master" ? "Chefe" : u.role}</td><td>${u.ativo ? `<span class="tag ok">Ativo</span>` : `<span class="tag critico">Bloqueado</span>`}</td>
+    <td class="acoes-linha">${u.id === usuario.uid ? "<span class='muted small'>você</span>" : abaixo(u) ? `<button class="btn small" data-t="${u.id}">${u.ativo ? "Bloquear acesso" : "Ativar"}</button>
+    <select data-r="${u.id}" class="small">${opts(isMaster() ? ["usuario", "estoquista", "master"] : ["usuario", "estoquista"], u.role)}</select>
+    <button class="btn small" data-s="${esc(u.email)}">Enviar redefinição de senha</button>` : "<span class='muted small'>nível acima do seu</span>"}</td></tr>`).join("")}
   </tbody></table>`;
   $("#novoU").onclick = () => abrirModal("Novo usuário", `
     <label>Nome<input name="nome" required></label>
     <label>E-mail<input type="email" name="email" required></label>
     <label>Senha inicial (mín. 6 caracteres)<input name="senha" required minlength="6"></label>
-    <label>Cargo<select name="cargo"><option value="">— definir depois —</option>${opts(CARGOS)}</select></label>
-    <label>Perfil<select name="role"><option value="usuario">Usuário (lançamentos ficam pendentes)</option><option value="estoquista">Estoquista (confirma entradas e retiradas)</option><option value="master">Master</option></select></label>`,
+    <label>Cargo<select name="cargo" ${isMaster() ? "" : "required"}><option value="">— definir depois —</option>${opts(cargosPermitidos)}</select></label>
+    <label>Perfil<select name="role"><option value="usuario">Usuário (lançamentos ficam pendentes)</option><option value="estoquista">Estoquista (confirma entradas e retiradas)</option>${isMaster() ? `<option value="master">Chefe (master)</option>` : ""}</select></label>`,
     async (f) => {
       // App secundário: cria o login sem deslogar o master
       const sec = initializeApp(firebaseConfig, "sec" + Date.now());
@@ -1421,7 +1426,7 @@ async function telaAlertas(v) {
 
 /* ================= INÍCIO (5 PAINÉIS) ================= */
 async function telaPainel(v) {
-  const vis = SETORES.filter((x) => (!x.master || isMaster()) && (!x.entrevista || podeEntrevista()) && (!x.gestao || podeGerente()));
+  const vis = SETORES.filter((x) => (!x.master || isMaster()) && (!x.usuarios || podeUsuarios()) && (!x.entrevista || podeEntrevista()) && (!x.gestao || podeGerente()));
   const tile = (x) => `<a class="tile" href="#${x.abas[0][0]}"><span class="tile-ico">${x.icone}</span><b>${x.n ? x.n + " · " : ""}${esc(x.titulo)}</b><span class="tile-info" id="info-${x.id}"></span></a>`;
   v.innerHTML = `<h2 class="ola">Olá, ${esc(usuario.nome)} 👋</h2>
     ${MODULOS.map((m) => { const itens = vis.filter((x) => x.mod === m.id); return itens.length ? `<section class="modulo"><h3 class="modulo-tit"><span>${m.icone}</span> ${esc(m.titulo)} <small>${esc(m.sub)}</small></h3><div class="tiles">${itens.map(tile).join("")}</div></section>` : ""; }).join("")}`;

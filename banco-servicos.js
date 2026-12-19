@@ -6,7 +6,7 @@ export function iniciarBanco(c) {
   const { db, fb, $, esc, toast, abrirModal, eu, render, norm, carregarXLSX } = c;
   const { collection, doc, getDocs, writeBatch, setDoc, deleteDoc } = fb;
   const brl = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const podeEditar = () => eu()?.role === "master" || eu()?.cargo === "gerente";
+  const podeEditar = () => eu()?.role === "master" || ["gerente", "auxadm"].includes(eu()?.cargo);
   const num = (t) => { const s = String(t ?? "").trim().replace(/[^\d,.-]/g, ""); if (s === "") return null; const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); return Number.isFinite(n) ? n : null; };
   const COLS = ["Código", "Serviço", "Tipo", "Grupo", "Subgrupo", "Preço", "Custo", "Preço mínimo", "Desconto máximo (%)", "Pode alterar o preço na venda?", "Paga comissão?", "Comissão (%)", "Comissão (R$)", "Duração (min)", "Atendimento", "Unidade", "Descrição do serviço"];
   const ALIAS_PROF = { "DR DYEGO": "Dr. Dheygo", "DR DHYEGO": "Dr. Dheygo", "DR DIEGO": "Dr. Dheygo", "DR ALLYSON": "Dr. Alisson", "DR ALISON": "Dr. Alisson" };

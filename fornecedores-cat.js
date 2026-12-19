@@ -7,7 +7,7 @@ export function iniciarFornCat(c) {
   const br = (s) => String(s || "").slice(0, 10).split("-").reverse().join("/");
   const lista = async (n) => (await getDocs(collection(db, n))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const novoId = () => Math.random().toString(36).slice(2, 10);
-  const podeEditar = () => ["master", "estoquista"].includes(eu()?.role) || eu()?.cargo === "gerente";
+  const podeEditar = () => ["master", "estoquista"].includes(eu()?.role) || ["gerente", "auxadm"].includes(eu()?.cargo);
   const num = (t) => { const s = String(t ?? "").trim().replace(/[^\d,.-]/g, ""); if (!s) return 0; return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s) || 0; };
   const SUGESTOES = ["Medicamentos e insumos veterinários", "Insumos hospitalares humanos", "Material de limpeza", "Material de escritório", "Dedetizadoras", "Medicamentos", "Material hospitalar", "Descartáveis", "Material de limpeza", "Manutenção de equipamentos", "Rações e alimentos", "Gráfica e impressos", "Internet e TI"];
   // Estrutura da clínica (código, nome, abas do estoque que ela abastece). Criada pelo botão "Criar a estrutura da clínica".

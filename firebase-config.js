@@ -133,7 +133,7 @@ export const CARGOS = [
   { id: "recepcao", nome: "Recepcionista", clt: true },
   { id: "assistente", nome: "Assistente operacional", clt: true },
   { id: "limpeza", nome: "Limpeza geral", clt: true },
-  { id: "auxfin", nome: "Auxiliar financeiro", clt: false },
+  { id: "auxadm", nome: "Auxiliar administrativo", clt: false },
   { id: "proprietario", nome: "Proprietário(a)", clt: false },
   { id: "estagiario", nome: "Estagiário(a)", clt: false }
 ];
