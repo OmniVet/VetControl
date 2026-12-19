@@ -7,7 +7,7 @@ export function iniciarFornCat(c) {
   const br = (s) => String(s || "").slice(0, 10).split("-").reverse().join("/");
   const lista = async (n) => (await getDocs(collection(db, n))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const novoId = () => Math.random().toString(36).slice(2, 10);
-  const podeEditar = () => ["master", "estoquista"].includes(eu()?.role) || ["gerente", "auxadm"].includes(eu()?.cargo);
+  const podeEditar = () => ["master", "estoquista"].includes(eu()?.role) || ["gerente", "auxadm", "proprietario"].includes(eu()?.cargo);
   const num = (t) => { const s = String(t ?? "").trim().replace(/[^\d,.-]/g, ""); if (!s) return 0; return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s) || 0; };
   const SUGESTOES = ["Medicamentos e insumos veterinários", "Insumos hospitalares humanos", "Material de limpeza", "Material de escritório", "Dedetizadoras", "Medicamentos", "Material hospitalar", "Descartáveis", "Material de limpeza", "Manutenção de equipamentos", "Rações e alimentos", "Gráfica e impressos", "Internet e TI"];
   // Estrutura da clínica (código, nome, abas do estoque que ela abastece). Criada pelo botão "Criar a estrutura da clínica".
@@ -16,7 +16,7 @@ export function iniciarFornCat(c) {
     { c: "2", n: "Distribuidora veterinária", d: [] }, { c: "2.1", n: "Distribuidora veterinária geral", d: ["Veterinário"] }, { c: "2.2", n: "Distribuidora de ração", d: [] }, { c: "2.3", n: "Fornecedores de produtos especiais (Trucut, agulha de biópsia)", d: ["Insumos Especiais (Medwell)"] }, { c: "2.4", n: "Medula óssea", d: [] },
     { c: "3", n: "Distribuidora de limpeza e estoque", d: ["Limpeza e Escritório"] },
     { c: "4", n: "Gráficas", d: [] }, { c: "4.1", n: "Marketing", d: [] },
-    { c: "5", n: "Fornecedores de serviços", d: [] }, { c: "5.1", n: "Eletricista", d: [] }, { c: "5.2", n: "Câmeras", d: [] }, { c: "5.3", n: "Testes de potabilidade", d: [] }, { c: "5.4", n: "Dedetizadoras", d: [] }
+    { c: "5", n: "Fornecedores de serviços", d: [] }, { c: "5.1", n: "Eletricista", d: [] }, { c: "5.2", n: "Câmeras", d: [] }, { c: "5.3", n: "Testes de potabilidade", d: [] }, { c: "5.4", n: "Dedetizadoras", d: [] }, { c: "5.5", n: "Outros", d: [] }
   ];
   let sel = "todas", busca = "", vista = "lista";
   const estrelas = (n) => (n ? "★".repeat(n) + "☆".repeat(5 - n) : "");

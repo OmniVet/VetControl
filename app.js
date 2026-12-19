@@ -44,11 +44,11 @@ const fmtData = (iso) => (iso ? iso.split("-").reverse().join("/") : "—");
 const total = (lotes = []) => lotes.reduce((s, l) => s + Number(l.qtd || 0), 0);
 const proxValidade = (lotes = []) => lotes.filter((l) => l.qtd > 0).map((l) => l.validade).sort()[0];
 const nomeSala = (id) => SALAS.find((s) => s.id === id)?.nome || id;
-const isMaster = () => usuario?.role === "master";
+const isMaster = () => usuario?.role === "master" || usuario?.cargo === "proprietario"; // CEO (proprietário) = nível máximo, mexe em tudo
 // Níveis: Chefe (master) 100 · Proprietário 90 · Gerente (RH) 80 · Auxiliar administrativo 60 · demais 10
-const nivelDe = (u) => (u?.role === "master" ? 100 : { proprietario: 90, gerente: 80, auxadm: 60 }[u?.cargo] || 10);
+const nivelDe = (u) => (u?.role === "master" || u?.cargo === "proprietario" ? 100 : { gerente: 80, auxadm: 60 }[u?.cargo] || 10);
 const podeUsuarios = () => nivelDe(usuario) >= 60;
-const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || ["gerente", "auxadm"].includes(usuario?.cargo); // gerente também cuida do estoque
+const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || ["gerente", "auxadm", "proprietario"].includes(usuario?.cargo); // gerente também cuida do estoque
 const podeGerente = () => isMaster() || usuario?.cargo === "gerente";
 const fotoSrc = (p) => p.foto || p.fotoUrl || "";
 const fotoTag = (p) => fotoSrc(p) ? `<img class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para trocar a foto"` : ""} src="${esc(fotoSrc(p))}" loading="lazy" onerror="this.replaceWith(document.createElement('div'));">` : `<div class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para escolher uma foto"` : ""}></div>`;
@@ -3531,15 +3531,15 @@ async function telaCobrancaLaudos(v) {
     if (precisaLaudo(e) ? e.laudo === "SIM" : !!e.resultado) return;
     const base = String(e.coleta?.coletadoEm || e.realizado?.em || "").slice(0, 10), pz = prazoLaudo(e); if (!base || !pz) return;
     const vence = somaDias(base, pz.dias), atraso = difDias(vence, h); if (atraso < (cobMostra === "atrasados" ? 1 : -1)) return;
-    const img = isPrest(e) || ehImagemEx(e), dest = img ? (e.realizadoPor || e.laboratorio || "") : (e.laboratorio || ""), interno = /vet ?plus/i.test(dest) || !dest, f = interno ? null : achaContato(dest);
+    const img = isPrest(e) || ehImagemEx(e), dest = img ? (e.realizadoPor || e.laboratorio || "") : (e.laboratorio || ""), interno = /vet ?plus/i.test(dest) || !dest, labExt = !interno && !img, f = interno || labExt ? null : achaContato(dest);
     const oQue = img || pz.nome === "Histopatológico" ? "laudo" : "resultado", exNome = e.nome + (e.regiao ? ` (${e.regiao})` : "");
     const situ = atraso > 0 ? `O prazo era ${fmtData(vence)} (${atraso} dia${atraso > 1 ? "s" : ""} de atraso).` : atraso === 0 ? `O prazo vence hoje (${fmtData(vence)}).` : `O prazo vence em ${fmtData(vence)}.`;
     const texto = `Olá, ${img && /^dra?\b/i.test(dest) ? dest : "equipe " + dest}! Lembrete da ${CLINICA.nome}: o ${oQue} do exame *${exNome}* do paciente *${x.paciente}* (tutor: ${x.tutor || "—"}), realizado em ${fmtData(base)}, ainda não chegou. ${situ} Pode nos enviar, por favor? Obrigado(a)!`;
-    itens.push({ x, e, k, dest: dest || "(sem laboratório/profissional)", interno, f, zap: f?.telefone || "", base, vence, atraso, pz, texto, chave: `laudo|${x.id}|${k}|${h}`, exNome }); }));
+    itens.push({ x, e, k, dest: dest || "(sem laboratório/profissional)", interno, labExt, f, zap: f?.telefone || "", base, vence, atraso, pz, texto, chave: `laudo|${x.id}|${k}|${h}`, exNome }); }));
   const grupos = {}; itens.forEach((i) => (grupos[i.dest] ??= []).push(i));
   const ordem = Object.entries(grupos).sort((a, b) => (a[1][0].interno - b[1][0].interno) || a[0].localeCompare(b[0], "pt"));
   ordem.forEach(([, l]) => l.sort((a, b) => b.atraso - a.atraso));
-  const envia = itens.filter((i) => !i.interno), semZap = new Set(envia.filter((i) => !i.zap).map((i) => i.dest));
+  const envia = itens.filter((i) => !i.interno && !i.labExt), semZap = new Set(envia.filter((i) => !i.zap).map((i) => i.dest));
   v.innerHTML = `<div class="barra"><h2>Lembretes para profissionais — laudos atrasados</h2><select id="cbM"><option value="atrasados" ${cobMostra === "atrasados" ? "selected" : ""}>Só atrasados</option><option value="venc" ${cobMostra !== "atrasados" ? "selected" : ""}>Atrasados + vencem hoje/amanhã</option></select>
       <button class="btn" id="cbCopia">📋 Copiar tudo</button><button class="btn" id="cbCsv">⬇ Baixar planilha (CSV)</button></div>
     <p class="muted small">Prazos usados (contados da coleta/realização): ${PRAZOS_LAUDO.map((p) => `<b>${esc(p.nome)}</b> ${p.dias} dias`).join(" · ")}. Exame que não se encaixa nesses tipos (ex.: ecocardiograma, citologia) não entra aqui. Para o WhatsApp de cada profissional ou laboratório aparecer, cadastre-o em <a href="#forn-cat">Fornecedores</a> e preencha <b>“Recebe cobrança de laudo de”</b>.</p>
@@ -3547,11 +3547,11 @@ async function telaCobrancaLaudos(v) {
     ${ordem.map(([dest, l]) => `<div class="req-lab ${l[0].interno ? "vp" : ""}"><div class="req-labnome">${l[0].interno ? "🏥" : "📨"} ${esc(dest)} <span class="tag critico">${l.length}</span> <span class="small muted">${l[0].interno ? "feito na clínica — liberar o laudo em Laudos" : l[0].zap ? esc(l[0].zap) : "sem WhatsApp cadastrado"}</span></div>
       <table class="tab-linhas"><thead><tr><th>Paciente / tutor</th><th>Exame</th><th>Feito em</th><th>Prazo</th><th>Atraso</th><th></th></tr></thead><tbody>${l.map((i) => `<tr><td><b>${esc(i.x.paciente)}</b><div class="muted small">${esc(i.x.tutor || "")}</div></td><td>${esc(i.exNome)}<div class="muted small">${esc(i.pz.nome)}</div></td><td class="small">${fmtData(i.base)}</td><td class="small">${fmtData(i.vence)}</td>
         <td>${i.atraso > 0 ? `<span class="tag critico">${i.atraso} dia(s)</span>` : `<span class="tag alerta">${i.atraso === 0 ? "vence hoje" : "amanhã"}</span>`}</td>
-        <td class="acoes-linha">${i.interno ? `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>` : i.zap ? `<a class="btn small ${av.has(i.chave) ? "" : "primary"}" target="_blank" data-wa="${esc(i.chave)}" href="${waLink(i.zap, i.texto)}">${av.has(i.chave) ? "✔ enviado hoje · reenviar" : "WhatsApp"}</a>` : `<span class="tag critico">sem número</span>`}</td></tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">Nenhum laudo atrasado. 🎉</p>`}`;
+        <td class="acoes-linha">${i.interno ? `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>` : i.labExt ? `<span class="tag critico">Laboratório: só acompanhar</span>` : i.zap ? `<a class="btn small ${av.has(i.chave) ? "" : "primary"}" target="_blank" data-wa="${esc(i.chave)}" href="${waLink(i.zap, i.texto)}">${av.has(i.chave) ? "✔ enviado hoje · reenviar" : "WhatsApp"}</a>` : `<span class="tag critico">sem número</span>`}</td></tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">Nenhum laudo atrasado. 🎉</p>`}`;
   $("#cbM").onchange = (e) => { cobMostra = e.target.value; render(); };
   v.onclick = async (ev) => { const b = ev.target.closest("[data-wa]"); if (!b) return; const i = itens.find((z) => z.chave === b.dataset.wa); if (!i || av.has(i.chave)) return;
     await addDoc(collection(db, "avisosVacina"), { chave: i.chave, tipo: "laudo", destino: i.dest, paciente: i.x.paciente, exame: i.e.nome, por: usuario.nome, em: h }); av.add(i.chave); b.classList.remove("primary"); b.textContent = "✔ enviado hoje · reenviar"; };
-  $("#cbCopia").onclick = async () => { const t = ordem.filter(([, l]) => !l[0].interno).map(([d, l]) => `${d} — ${l[0].zap || "sem número"}\n` + l.map((i) => i.texto).join("\n\n")).join("\n\n----------\n\n"); try { await navigator.clipboard.writeText(t || "Nada atrasado."); toast("Copiado."); } catch { prompt("Copie:", t); } };
+  $("#cbCopia").onclick = async () => { const t = ordem.filter(([, l]) => !l[0].interno && !l[0].labExt).map(([d, l]) => `${d} — ${l[0].zap || "sem número"}\n` + l.map((i) => i.texto).join("\n\n")).join("\n\n----------\n\n"); try { await navigator.clipboard.writeText(t || "Nada atrasado."); toast("Copiado."); } catch { prompt("Copie:", t); } };
   $("#cbCsv").onclick = () => { const q = (t) => `"${String(t ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
     const linhas = [["data_envio", "destinatario", "telefone", "paciente", "tutor", "exame", "realizado_em", "prazo", "dias_atraso", "mensagem"], ...envia.map((i) => [h, i.dest, i.zap, i.x.paciente, i.x.tutor || "", i.exNome, i.base, i.vence, i.atraso, i.texto])];
     const blob = new Blob(["\ufeff" + linhas.map((r) => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `cobranca_laudos_${h}.csv`; a.click(); };
