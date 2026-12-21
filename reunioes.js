@@ -7,10 +7,12 @@ export function iniciarReunioes(c) {
   const lista = async (nome) => (await getDocs(collection(db, nome))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const novoId = () => Math.random().toString(36).slice(2, 10);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let busca = "", verFeitos = false;
+  let busca = "", verFeitos = false, fTipo = "";
   const soDig = (s) => String(s || "").replace(/\D/g, "");
   const wa = (tel, txt) => `https://wa.me/${(soDig(tel).length <= 11 ? "55" : "") + soDig(tel)}?text=${encodeURIComponent(txt)}`;
   const PADRAO_LOCAL = "VetPlus Especialidades";
+  const addMeses = (s, k) => { const [y, m, d] = s.split("-").map(Number), x = new Date(y, m - 1 + k, 1), ult = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(Math.min(d, ult)).padStart(2, "0")}`; };
+  const ehTreino = (r) => r.tipo === "Treinamento";
   const nomes = (r) => [...(r.participantes || []).map((p) => p.nome), r.outros].filter(Boolean).join(", ") || "—";
   const presTxt = (r) => { const m = r.presenca || {}, ps = r.participantes || []; if (!ps.some((p) => m[p.id])) return ""; return ps.map((p) => `${p.nome}: ${m[p.id] === "presente" ? "presente" : m[p.id] === "ausente" ? "ausente" : "—"}`).join("; "); };
   const convite = (r, nome) => `Olá, ${String(nome).split(" ")[0]}! 📅 Reunião *${r.tema}*\n🗓 ${br(r.data)}${r.hora ? " às " + r.hora : ""}${r.horaFim ? " (até " + r.horaFim + ")" : ""}\n📍 ${r.local || PADRAO_LOCAL}\n👤 Convocada por: ${r.convocadoPor || "—"}${(r.topicos || "").trim() ? "\n\n*Assuntos:*\n" + r.topicos.trim().split(/\n+/).map((x) => "• " + x.replace(/^[•\-\s]+/, "")).join("\n") : ""}\n\nPor favor, confirme presença.`;
@@ -24,20 +26,21 @@ export function iniciarReunioes(c) {
     const rs = (await lista("reunioes")).sort((a, b) => String(b.data + (b.hora || "")).localeCompare(a.data + (a.hora || "")));
     const abertos = rs.flatMap((r) => (r.combinados || []).map((cb) => ({ r, cb }))).filter((x) => !x.cb.feito && x.cb.texto).sort((a, b) => String(a.cb.prazo || "9999").localeCompare(b.cb.prazo || "9999"));
     const q = busca.toLowerCase();
-    const vis = rs.filter((r) => !q || [r.tema, r.topicos, r.convocadoPor, r.conversado, r.outros, ...(r.participantes || []).map((p) => p.nome), ...(r.combinados || []).map((x) => x.texto + " " + x.responsavel)].join(" ").toLowerCase().includes(q));
-    v.innerHTML = `<div class="barra"><h2>Reuniões</h2><button class="btn primary" id="rnNova">+ Abrir reunião</button><input id="rnBusca" placeholder="Buscar por tema, pessoa ou assunto…" value="${esc(busca)}" style="min-width:240px"></div>
+    const vis = rs.filter((r) => (!fTipo || (r.tipo || "Reunião") === fTipo) && (!q || [r.tema, r.topicos, r.convocadoPor, r.conversado, r.outros, ...(r.participantes || []).map((p) => p.nome), ...(r.combinados || []).map((x) => x.texto + " " + x.responsavel)].join(" ").toLowerCase().includes(q)));
+    v.innerHTML = `<div class="barra"><h2>Reuniões e treinamentos</h2><button class="btn primary" id="rnNova">+ Abrir reunião ou treinamento</button><select id="rnTipoF"><option value="">Reuniões e treinamentos</option><option ${fTipo === "Reunião" ? "selected" : ""}>Reunião</option><option ${fTipo === "Treinamento" ? "selected" : ""}>Treinamento</option></select><input id="rnBusca" placeholder="Buscar por tema, pessoa ou assunto…" value="${esc(busca)}" style="min-width:240px"></div>
       <p class="muted small">🔒 Só Master e Gerente veem. Abra a reunião, anote (ou dite) o que foi conversado e o que ficou combinado — com <b>quem executa</b> e o <b>prazo</b>. Os combinados em aberto ficam sempre aqui em cima até serem marcados como feitos.</p>
       <div class="card"><h3 style="margin-top:0">📌 Combinados em aberto (${abertos.length})</h3>
       ${abertos.length ? `<div class="tabela-wrap"><table><thead><tr><th>O que foi combinado</th><th>Quem</th><th>Prazo</th><th>Reunião</th><th></th></tr></thead><tbody>${abertos.map(({ r, cb }) => `<tr><td>${esc(cb.texto)}</td><td>${esc(cb.responsavel || "—")}</td><td>${tagPrazo(cb)}</td><td class="small">${esc(br(r.data))} · ${esc(r.tema)}</td><td><button class="btn small primary" data-feito="${r.id}|${cb.id}">✔ Feito</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Nenhum combinado pendente. 🎉</p>`}</div>
       <h3>Reuniões registradas (${vis.length})</h3>
       ${vis.map((r) => { const cbs = r.combinados || [], pend = cbs.filter((x) => !x.feito).length; return `<div class="card" style="margin:8px 0;border-left:5px solid #2f6fd0">
-        <div><b>${esc(br(r.data))}${r.hora ? " às " + esc(r.hora) : ""}${r.horaFim ? " – " + esc(r.horaFim) : ""}</b> · <b>${esc(r.tema)}</b>${r.local ? ` <span class="tag neutro">📍 ${esc(r.local)}</span>` : ""}${futura(r) ? ` <span class="tag alerta">📅 Agendada</span>` : ""}${cbs.length ? ` <span class="tag ${pend ? "alerta" : "ok"}">${pend ? pend + " combinado(s) em aberto" : "tudo cumprido"}</span>` : ""}</div>
+        <div><b>${esc(br(r.data))}${r.hora ? " às " + esc(r.hora) : ""}${r.horaFim ? " – " + esc(r.horaFim) : ""}</b> · <b>${esc(r.tema)}</b>${r.local ? ` <span class="tag neutro">📍 ${esc(r.local)}</span>` : ""}${ehTreino(r) ? ` <span class="tag ok">🎓 Treinamento${r.treinoGrupo ? (r.ciclo ? " · reciclagem " + r.ciclo : " · 1ª vez") : ""}</span>` : ""}${r.cada ? ` <span class="tag neutro">🔁 a cada ${r.cada} mês(es)${r.sempre ? " · sempre" : ""}</span>` : ""}${futura(r) ? ` <span class="tag alerta">📅 Agendada</span>` : ""}${cbs.length ? ` <span class="tag ${pend ? "alerta" : "ok"}">${pend ? pend + " combinado(s) em aberto" : "tudo cumprido"}</span>` : ""}</div>
         <div class="small muted">${r.convocadoPor ? "Convocada por <b>" + esc(r.convocadoPor) + "</b> · " : ""}Envolvidos: ${esc(nomes(r))}</div>${presTxt(r) ? `<div class="small muted">Presença: ${esc(presTxt(r))}</div>` : ""}
         <div id="rn-${r.id}" class="hidden">${(r.topicos || "").trim() ? `<p style="white-space:pre-wrap;margin:8px 0"><b>Subtemas / tópicos</b><br>${esc(r.topicos)}</p>` : ""}${r.conversado ? `<p style="white-space:pre-wrap;margin:8px 0"><b>O que foi conversado</b><br>${esc(r.conversado)}</p>` : ""}
           ${cbs.length ? `<table style="width:100%"><thead><tr><th>Combinado</th><th>Quem executa</th><th>Prazo</th></tr></thead><tbody>${cbs.map((cb) => `<tr><td>${esc(cb.texto)}</td><td>${esc(cb.responsavel || "—")}</td><td>${tagPrazo(cb)}</td></tr>`).join("")}</tbody></table>` : ""}
           <div class="muted small" style="margin-top:6px">Registrada por ${esc(r.criadoPor || "")}</div></div>
         <div class="acoes-linha"><button class="btn small" data-ver="${r.id}">Ver / ocultar detalhes</button><button class="btn small" data-e="${r.id}">Editar</button><button class="btn small" data-w="${r.id}">📲 Avisar no WhatsApp</button><button class="btn small" data-p="${r.id}">🖨 Ata</button><button class="btn small" data-c="${r.id}">📋 Copiar resumo</button><button class="btn small danger" data-x="${r.id}">Excluir</button></div></div>`; }).join("") || `<p class="muted">Nenhuma reunião ainda. Clique em “+ Abrir reunião”.</p>`}`;
     $("#rnNova").onclick = () => form(null);
+    $("#rnTipoF").onchange = (e) => { fTipo = e.target.value; tela(v); };
     $("#rnBusca").onchange = (e) => { busca = e.target.value; tela(v); };
     v.onclick = async (e) => { const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.feito) { const [rid, cid] = b.dataset.feito.split("|"), r = rs.find((x) => x.id === rid); await updateDoc(doc(db, "reunioes", rid), { combinados: (r.combinados || []).map((x) => (x.id === cid ? { ...x, feito: true, feitoEm: hoje(), feitoPor: eu().nome } : x)) }); toast("Marcado como feito."); return tela(v); }
@@ -71,9 +74,11 @@ export function iniciarReunioes(c) {
   async function form(r) {
     const pes = (await lista("users")).filter((u) => u.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt"));
     const marcados = new Set((r?.participantes || []).map((p) => p.id));
-    abrirModal(r ? "Editar reunião" : "Abrir reunião", `
+    abrirModal(r ? "Editar reunião / treinamento" : "Abrir reunião ou treinamento", `
       <div class="duas"><label>Data<input type="date" name="data" required value="${esc(r?.data || hoje())}"></label><label>Hora de início<input type="time" name="hora" required value="${esc(r?.hora || new Date().toTimeString().slice(0, 5))}"></label></div>
       <div class="duas"><label>Hora do fim (opcional)<input type="time" name="horaFim" value="${esc(r?.horaFim || "")}"></label><label>Local<input name="local" value="${esc(r?.local ?? PADRAO_LOCAL)}" placeholder="ex.: VetPlus Especialidades, online"></label></div>
+      <label>O que é?<select name="tipo" id="rnTipo"><option value="Reunião" ${(r?.tipo || "Reunião") === "Reunião" ? "selected" : ""}>Reunião (pontual: explicar uma situação e o que vamos fazer)</option><option value="Treinamento" ${r?.tipo === "Treinamento" ? "selected" : ""}>Treinamento (pode ter reciclagens)</option></select></label>
+      <div id="rnReciclaBox" class="card hidden" style="padding:8px">${r?.treinoGrupo && r?.ciclo ? `<b>🔁 Reciclagem nº ${r.ciclo}</b> deste treinamento. Registre aqui o que aconteceu e quem esteve presente.` : r ? `<b>🔁 Reciclagens:</b> já definidas ao abrir este treinamento.${r.cada ? " A cada " + r.cada + " mês(es)." : ""}` : `<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="recicla"> 🔁 Este treinamento terá reciclagem</label><div class="duas"><label>Repetir a cada (meses)<input type="number" name="cada" min="1" max="24" value="3"></label><label>Quantas reciclagens agendar agora<input type="number" name="vezes" min="1" max="12" value="3"></label></div><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="sempre"> Continuar para sempre (ao registrar uma reciclagem, o sistema cria a próxima)</label><p class="small muted" style="margin:2px 0">Cada reciclagem vira uma nota própria: depois é só abrir, escrever o que aconteceu e marcar quem veio e quem faltou.</p>`}</div>
       <label>Tema principal<input name="tema" required value="${esc(r?.tema || "")}" placeholder="ex.: Rotina do internamento"></label>
       <label>Quem convocou a reunião<select name="convocadoPor">${[...new Set([r?.convocadoPor, eu().nome, ...pes.map((p) => p.nome)].filter(Boolean))].map((n) => `<option ${n === (r?.convocadoPor || eu().nome) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       <label>Subtemas / tópicos que serão discutidos (um por linha)<textarea name="topicos" class="ditavel" rows="3" placeholder="ex.:\nEscala de fim de semana\nLimpeza do internamento">${esc(r?.topicos || "")}</textarea></label>
@@ -99,19 +104,23 @@ export function iniciarReunioes(c) {
       if (!part.length && !f.outros.trim()) throw new Error("Marque quem participou.");
       const presenca = {}; form.querySelectorAll("#rnPres select").forEach((s) => { if (s.value) presenca[s.dataset.id] = s.value; });
       const d = { data: f.data, hora: f.hora, horaFim: f.horaFim, local: f.local.trim(), tema: f.tema.trim(), convocadoPor: f.convocadoPor, topicos: f.topicos.trim(), participantes: part, presenca, outros: f.outros.trim(), conversado: f.conversado.trim(), combinados: cmbs };
+      d.tipo = f.tipo || "Reunião";
+      const agendar = async (rid0, dd) => { const ids0 = []; if (f.naAgenda) for (const p of part) { try { const x = await addDoc(collection(db, "timeAtividades"), { pessoaId: p.id, pessoaNome: p.nome, titulo: (dd.tipo === "Treinamento" ? "Treinamento: " : "Reunião: ") + dd.tema, horaIni: dd.hora, horaFim: dd.horaFim || "", dias: [], data: dd.data, obs: "📍 " + (dd.local || PADRAO_LOCAL) + " · convocada por " + (dd.convocadoPor || ""), ativo: true, reuniaoId: rid0, criadoPor: eu().nome, criadoEm: serverTimestamp() }); ids0.push(x.id); } catch (e) { toast("Não consegui colocar na agenda de " + p.nome); } } await updateDoc(doc(db, "reunioes", rid0), { agendaIds: ids0 }); };
+      const filho = async (grupo, k, cada, sempre, base) => { const dd = { ...d, data: addMeses(base, k * cada), presenca: {}, conversado: "", combinados: [], treinoGrupo: grupo, ciclo: k, cada, sempre: !!sempre, reciclagem: true }; const x = await addDoc(collection(db, "reunioes"), { ...dd, criadoPor: eu().nome, criadoUid: eu().uid, criadoEm: serverTimestamp() }); await agendar(x.id, dd); return x.id; };
       let rid = r?.id;
       if (r) await updateDoc(doc(db, "reunioes", r.id), { ...d, editadoPor: eu().nome, editadoEm: serverTimestamp() });
-      else rid = (await addDoc(collection(db, "reunioes"), { ...d, criadoPor: eu().nome, criadoUid: eu().uid, criadoEm: serverTimestamp() })).id;
-      // agenda de cada envolvido (um bloco só nesse dia); refaz se a reunião foi editada
+      else rid = (await addDoc(collection(db, "reunioes"), { ...d, ...(d.tipo === "Treinamento" && f.recicla ? { treinoGrupo: "", ciclo: 0, cada: Number(f.cada) || 3, sempre: !!f.sempre } : {}), criadoPor: eu().nome, criadoUid: eu().uid, criadoEm: serverTimestamp() })).id;
       for (const id of r?.agendaIds || []) { try { await deleteDoc(doc(db, "timeAtividades", id)); } catch (e) {} }
-      const ids = [];
-      if (f.naAgenda) for (const p of part) { try { const x = await addDoc(collection(db, "timeAtividades"), { pessoaId: p.id, pessoaNome: p.nome, titulo: "Reunião: " + d.tema, horaIni: d.hora, horaFim: d.horaFim || "", dias: [], data: d.data, obs: "📍 " + (d.local || PADRAO_LOCAL) + " · convocada por " + (d.convocadoPor || ""), ativo: true, reuniaoId: rid, criadoPor: eu().nome, criadoEm: serverTimestamp() }); ids.push(x.id); } catch (e) { toast("Não consegui colocar na agenda de " + p.nome); } }
-      await updateDoc(doc(db, "reunioes", rid), { agendaIds: ids });
+      await agendar(rid, d);
+      if (!r && d.tipo === "Treinamento" && f.recicla) { const cada = Number(f.cada) || 3, vezes = Math.min(12, Math.max(1, Number(f.vezes) || 1)); await updateDoc(doc(db, "reunioes", rid), { treinoGrupo: rid }); for (let k = 1; k <= vezes; k++) await filho(rid, k, cada, f.sempre, d.data); }
+      // "para sempre": ao registrar uma reciclagem (texto escrito), garante a próxima
+      if (r && r.treinoGrupo && r.sempre && d.conversado) { const irm = (await lista("reunioes")).filter((x) => x.treinoGrupo === r.treinoGrupo), maior = Math.max(...irm.map((x) => x.ciclo || 0)); if ((r.ciclo || 0) >= maior) await filho(r.treinoGrupo, (r.ciclo || 0) + 1, r.cada || 3, true, irm.find((x) => !x.ciclo)?.data || r.data); }
       toast("Reunião salva.");
     }, "Salvar reunião");
     $("#modal .modal-card").style.width = "min(820px,100%)";
     const corpo = $("#modalCorpo"); let alvo = $("#rnTexto");
     corpo.addEventListener("focusin", (e) => { if (e.target.classList?.contains("ditavel")) alvo = e.target; });
+    const caixaRec = () => $("#rnReciclaBox").classList.toggle("hidden", $("#rnTipo").value !== "Treinamento"); $("#rnTipo").onchange = caixaRec; caixaRec();
     const pintaPres = () => { const marc = [...corpo.querySelectorAll("#rnPart input:checked")], atual = {}; corpo.querySelectorAll("#rnPres select").forEach((s) => (atual[s.dataset.id] = s.value));
       $("#rnPres").innerHTML = marc.length ? `<h4 style="margin:10px 0 4px">Presença (marque depois da reunião)</h4>${marc.map((i) => { const v0 = atual[i.value] ?? (r?.presenca || {})[i.value] ?? ""; return `<div class="barra" style="margin:2px 0"><span style="flex:1">${esc(i.dataset.nome)}</span><select data-id="${esc(i.value)}"><option value="" ${v0 === "" ? "selected" : ""}>— ainda não</option><option value="presente" ${v0 === "presente" ? "selected" : ""}>✔ Presente</option><option value="ausente" ${v0 === "ausente" ? "selected" : ""}>✖ Ausente</option></select></div>`; }).join("")}` : ""; };
     corpo.querySelector("#rnPart").addEventListener("change", pintaPres); pintaPres();
