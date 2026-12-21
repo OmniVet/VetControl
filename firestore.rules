@@ -9,17 +9,29 @@ service cloud.firestore {
     function perfil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function temPerfil() { return logado() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function ativo() { return temPerfil() && perfil().ativo == true; }
-    function master() { return ativo() && perfil().role == "master"; }
+    function master() { return ativo() && (perfil().role == "master" || perfil().get("cargo", "") == "proprietario"); }
+    function docsAcesso() { return master() || (ativo() && perfil().get("cargo", "") in ["gerente", "auxadm"]); }
     function gerente() { return ativo() && perfil().cargo == "gerente"; }
-    function estoquista() { return ativo() && (perfil().role in ["master", "estoquista"] || perfil().cargo == "gerente"); }
+    // Níveis: chefe(master)=100 · proprietário=90 · gerente(RH)=80 · auxiliar administrativo=60 · demais=10
+    function nv(c) { return c == "proprietario" ? 100 : c == "gerente" ? 80 : c == "auxadm" ? 60 : 10; }
+    function meuNv() { return (perfil().role == "master" || perfil().get("cargo", "") == "proprietario") ? 100 : nv(perfil().get("cargo", "")); }
+    function admin() { return ativo() && (perfil().role == "master" || perfil().get("cargo", "") in ["gerente", "auxadm", "proprietario"]); }
+    function estoquista() { return ativo() && (perfil().role in ["master", "estoquista"] || perfil().get("cargo", "") in ["gerente", "auxadm", "proprietario"]); }
 
     match /users/{uid} {
       allow read: if ativo() || (logado() && request.auth.uid == uid);
       // primeiro acesso do master cria o próprio perfil; demais só o master cria
       allow create: if master() ||
         (logado() && request.auth.uid == uid && request.auth.token.email == masterEmail()
-         && request.resource.data.role == "master");
-      allow update, delete: if master();
+         && request.resource.data.role == "master") ||
+        (ativo() && meuNv() >= 60 && request.resource.data.role in ["usuario", "estoquista"]
+         && nv(request.resource.data.get("cargo", "")) < meuNv());
+      // gerente e auxiliar administrativo só mexem em quem tem nível MENOR que o deles (e não promovem acima de si)
+      allow update, delete: if master() ||
+        (ativo() && meuNv() >= 60 && resource.data.role != "master" && request.auth.uid != uid
+         && nv(resource.data.get("cargo", "")) < meuNv()
+         && (request.method == "delete" || (request.resource.data.role in ["usuario", "estoquista"]
+              && nv(request.resource.data.get("cargo", "")) < meuNv())));
     }
 
     // Quantidades do estoque só mudam pela estoquista/master (equipe lança pendências)
@@ -106,12 +118,12 @@ service cloud.firestore {
 
     match /servicos/{id} {
       allow read: if ativo();
-      allow write: if master();
+      allow write: if master() || admin();
     }
 
     match /pacotes/{id} {
       allow read: if ativo();
-      allow write: if master();
+      allow write: if master() || admin();
     }
 
     match /orcamentos/{id} {
@@ -161,7 +173,7 @@ service cloud.firestore {
 
     // Fornecedores por categoria (preços e comparação): todos os ativos leem; master/estoquista alteram
     // Banco de serviços da clínica: todos leem; master/gerente editam. Custos só master/gerente.
-    match /bancoServicos/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
+    match /bancoServicos/{id} { allow read: if ativo(); allow write: if master() || admin(); }
     match /bancoCustos/{id} { allow read, write: if master() || gerente(); }
 
     match /modelosDoc/{id} { allow read: if ativo(); allow write: if master() || gerente(); }
@@ -190,13 +202,13 @@ service cloud.firestore {
     // ===== NOSSO TIME =====
     match /timeAtividades/{id} {
       allow read: if ativo();
-      allow write: if master();
+      allow write: if master() || (ativo() && perfil().cargo in ["gerente", "proprietario"]);
     }
     match /timeConclusoes/{id} {
       allow read: if ativo();
-      allow create: if ativo() && (master() || request.resource.data.pessoaId == request.auth.uid);
-      allow delete: if ativo() && (master() || resource.data.pessoaId == request.auth.uid);
-      allow update: if false;
+      allow create: if ativo() && (master() || perfil().cargo in ["gerente", "proprietario"] || request.resource.data.pessoaId == request.auth.uid);
+      allow delete: if ativo() && (master() || perfil().cargo in ["gerente", "proprietario"] || resource.data.pessoaId == request.auth.uid);
+      allow update: if ativo() && (master() || perfil().cargo in ["gerente", "proprietario"]);
     }
     // Avaliações: SÓ o master lê e escreve
     // Avaliações: Master e Gerente veem e editam; a pessoa avaliada só lê a própria
@@ -226,16 +238,19 @@ service cloud.firestore {
       allow delete: if false;
     }
     // Documentação e treinamentos do time: só Master e Gerente
-    match /timeDocModelos/{id} { allow read, write: if master() || gerente(); }
-    match /clinicaDocs/{id} { allow read, write: if master() || gerente(); }
+    match /timeDocModelos/{id} { allow read, write: if docsAcesso(); }
+    match /clinicaDocs/{id} { allow read, write: if docsAcesso(); }
     match /reunioes/{id} { allow read, write: if master() || gerente(); }
+    match /docPessoas/{id} { allow read, write: if docsAcesso(); }
+    match /docEntregas/{id} { allow read, write: if docsAcesso(); }
+    match /timeEstagio/{id} { allow read, write: if master() || gerente(); }
     match /timeApontamentos/{id} { allow read, write: if master() || gerente(); }
-    match /timeCheck/{id} { allow read, write: if master() || gerente(); }
-    match /timeDocAssin/{id} { allow read, write: if master() || gerente(); }
+    match /timeCheck/{id} { allow read, write: if docsAcesso(); }
+    match /timeDocAssin/{id} { allow read, write: if docsAcesso(); }
     match /timeTreinos/{id} { allow read, write: if master() || gerente(); }
     match /timeConfig/{id} {
       allow read: if ativo();
-      allow write: if master();
+      allow write: if master() || (ativo() && perfil().cargo in ["gerente", "proprietario"]);
     }
 
     // Entrevistas de candidatos (dados pessoais): só master e gerente

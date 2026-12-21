@@ -9,9 +9,13 @@ import { CATALOGO_BASE } from "./catalogo-base.js";
 import { slugId, lerCatalogo, prazoDe, tubosPorLab, tipoOutro, COR_TUBO } from "./solic-util.js";
 import { iniciarEntrevista } from "./entrevista.js";
 import { iniciarReunioes } from "./reunioes.js";
+import { iniciarEstagiarios } from "./estagiarios.js";
+import { iniciarDocs } from "./documentacao.js";
 import { iniciarFornCat } from "./fornecedores-cat.js";
 import { iniciarBanco } from "./banco-servicos.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
+import { PROCEDIMENTOS_MANUAL } from "./procedimentos-manual.js";
+import { REGRAS_RECEBIMENTO } from "./firebase-config.js";
 import { GRUPOS_MERCADO } from "./equivalencias-mercado.js";
 import { lerPlanilhaClinica, COLUNAS_MODELO, COLUNAS_SALAS, NOME_ABA } from "./importar-planilha.js";
 import { resolverCombinacoes } from "./busca-exames.js";
@@ -42,8 +46,11 @@ const fmtData = (iso) => (iso ? iso.split("-").reverse().join("/") : "—");
 const total = (lotes = []) => lotes.reduce((s, l) => s + Number(l.qtd || 0), 0);
 const proxValidade = (lotes = []) => lotes.filter((l) => l.qtd > 0).map((l) => l.validade).sort()[0];
 const nomeSala = (id) => SALAS.find((s) => s.id === id)?.nome || id;
-const isMaster = () => usuario?.role === "master";
-const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || usuario?.cargo === "gerente"; // gerente também cuida do estoque
+const isMaster = () => usuario?.role === "master" || usuario?.cargo === "proprietario"; // CEO (proprietário) = nível máximo, mexe em tudo
+// Níveis: Chefe (master) 100 · Proprietário 90 · Gerente (RH) 80 · Auxiliar administrativo 60 · demais 10
+const nivelDe = (u) => (u?.role === "master" || u?.cargo === "proprietario" ? 100 : { gerente: 80, auxadm: 60 }[u?.cargo] || 10);
+const podeUsuarios = () => nivelDe(usuario) >= 60;
+const podeConfirmar = () => ["master", "estoquista"].includes(usuario?.role) || ["gerente", "auxadm", "proprietario"].includes(usuario?.cargo); // gerente também cuida do estoque
 const podeGerente = () => isMaster() || usuario?.cargo === "gerente";
 const fotoSrc = (p) => p.foto || p.fotoUrl || "";
 const fotoTag = (p) => fotoSrc(p) ? `<img class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para trocar a foto"` : ""} src="${esc(fotoSrc(p))}" loading="lazy" onerror="this.replaceWith(document.createElement('div'));">` : `<div class="foto" ${p.id ? `data-pid="${p.id}" title="Clique para escolher uma foto"` : ""}></div>`;
@@ -120,8 +127,11 @@ const opts = (arr, sel) => arr.map((o) => { const v = typeof o === "string" ? o 
 
 const TIME = iniciarTime({ db, fb: { collection, doc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, opts, hoje, eu: () => usuario, isMaster: () => isMaster(), docImpressao: (...a) => docImpressao(...a), sha256: (t) => sha256(t), entrarComSenha: (e, s) => signInWithEmailAndPassword(auth, e, s), CRITERIOS: CRITERIOS_AVALIACAO, cltDe: (u) => !!CARGOS.find((x) => x.id === u.cargo)?.clt, CLINICA_NOME: CLINICA.nome });
 
+const podeDocs = () => isMaster() || ["gerente", "auxadm"].includes(usuario?.cargo);
 const podeEntrevista = () => isMaster() || usuario?.cargo === "gerente";
 const ENTREVISTA = iniciarEntrevista({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, opts, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), comprimirImagem: (...x) => comprimirImagem(...x), CLINICA_NOME: CLINICA.nome });
+const DOCS = iniciarDocs({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, setDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeDocs(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome, cltDe: (u) => !!CARGOS.find((x) => x.id === u.cargo)?.clt, CARGOS, profissionais: () => carregarProfissionais(), telaEmpresa: (v) => TIME["time-clinica"](v) });
+const ESTAGIARIOS = iniciarEstagiarios({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, setDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome });
 const REUNIOES = iniciarReunioes({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome });
 
 const FORNCAT = iniciarFornCat({ produtos: () => produtos, clinica: CLINICA.nome, db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, render: () => render(), norm: (t) => norm(t) });
@@ -198,19 +208,21 @@ const SETORES = [
   { id: "reposicao", mod: "estoque", n: "", titulo: "Reposição por setor", icone: "🏥", abas: [["ficha", "Ficha da sala (quantidades, validades e ações)"], ["semanal", "Relatório semanal de reposição"]] },
   { id: "inventario", mod: "estoque", n: "", titulo: "Inventário (patrimônio)", icone: "🪑", abas: [["inventario", "Equipamentos e móveis"]] },
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
+  { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
   { id: "taxas", mod: "ambul", n: "", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "Maquininhas, taxas e regras"]] },
   { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda geral (buscar, editar, apagar)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
   { id: "tutores", mod: "ambul", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
-  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["banco-servicos", "8.3 Banco de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
+  { id: "listagem", mod: "ambul", n: "", titulo: "Listagem de serviços", icone: "📋", abas: [["banco-servicos", "Listagem de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"]] },
+  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
   { id: "reunioes", mod: "time", n: "", titulo: "Reuniões", icone: "🤝", entrevista: true, abas: [["reunioes", "Reuniões, combinados e prazos"]] },
+  { id: "estagiarios", mod: "time", n: "", titulo: "Relatórios do time — Estagiários", icone: "🎓", entrevista: true, abas: [["estagiarios", "Relatórios e histórico do estagiário"]] },
   { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
   { id: "time-relatorios", mod: "time", n: "", titulo: "Relatórios e histórico do time", icone: "📑", abas: [["time-relatorios", "Relatórios, avaliações e assinaturas"]] },
-  { id: "time-docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", entrevista: true, abas: [["time-docs", "Documentos assinados por colaborador"], ["time-check", "Checklist do funcionário"], ["time-clinica", "Documentos da clínica"]] },
-  { id: "time-treino", mod: "time", n: "", titulo: "Treinamentos", icone: "🎓", entrevista: true, abas: [["time-treino", "Check-in de treinamentos"]] },
+  { id: "docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", docs: true, abas: [["docs", "Documentação"]], ocultas: ["docs-banco", "docs-colab", "docs-prest", "docs-empresa", "time-docs", "time-check", "time-clinica"] },
   { id: "time-presenca", mod: "time", n: "", titulo: "Presença do time", icone: "⏱", abas: [["time-presenca", "Registro e espelho de presença"]] },
   { id: "entrevista", mod: "time", n: "", titulo: "Entrevista e descrição de cargo", icone: "🗣️", entrevista: true, abas: [["entrevista", "Entrevistas por tipo de vaga (ficha com o nome do candidato)"], ["time-cargos", "Descrição de cargo (imprimir com o nome)"]] },
 ];
@@ -224,13 +236,13 @@ const MODULOS = [
 async function render() {
   if (!usuario) return;
   const rota = location.hash.slice(1).split("?")[0] || "painel";
-  const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota));
+  const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota) || (x.ocultas || []).includes(rota));
   $("#subnav").innerHTML = sec ? `<div class="setor-titulo"><span>${sec.icone}</span> ${sec.n ? sec.n + " · " : ""}${esc(sec.titulo)}</div>
     <div class="setor-abas">${sec.abas.map(([r, n]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}">${n}</a>`).join("")}</div>` : "";
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, taxas: telaTaxas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, taxas: telaTaxas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -953,6 +965,8 @@ async function telaPedido(v) {
   produtos.filter((p) => !p.naoComprar && total(p.lotesEstoque) <= Number(p.minimo || 0) && !(p.id in pedidoAtual))
     .forEach((p) => { pedidoAtual[p.id] = Math.max(1, Number(p.ideal || 0) - total(p.lotesEstoque)); sugeridos.add(p.id); });
   const forn = (await getDocs(collection(db, "fornecedores"))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  let fornL = [], fornC = []; try { fornL = (await getDocs(collection(db, "fornLista"))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.telefone); fornC = (await getDocs(collection(db, "fornCat"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {}
+  const doCat = (x, cat) => (fornC.find((c) => c.id === x.catId)?.dist || []).includes?.(cat) || false;
   const compras = (await getDocs(collection(db, "listaCompras"))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !["Entregue", "Cancelado"].includes(c.status));
   const grupos = {};
   Object.entries(pedidoAtual).forEach(([id, q]) => { const p = produtos.find((x) => x.id === id); if (p) (grupos[p.categoria] ??= []).push({ p, q }); });
@@ -974,7 +988,10 @@ async function telaPedido(v) {
         ${f.whatsapp ? `<button class="btn small primary" data-env="wa" data-cat="${esc(cat)}" data-f="${f.id}">WhatsApp</button>` : ""}
         ${f.email ? `<button class="btn small" data-env="mail" data-cat="${esc(cat)}" data-f="${f.id}">E-mail</button>` : ""}`).join("")
         : `<span class="muted small">Nenhum fornecedor cadastrado para esta distribuidora. ${isMaster() ? `<a href="#fornecedores">Cadastrar</a>` : ""}</span>`}
-        <button class="btn small" data-env="copiar" data-cat="${esc(cat)}">Copiar texto</button></div></div>`;
+        <button class="btn small" data-env="copiar" data-cat="${esc(cat)}">Copiar texto</button></div>
+      ${fornL.length ? `<details style="margin-top:8px" ${fornL.some((x) => doCat(x, cat)) ? "open" : ""}><summary><b>Vendedores cadastrados</b> (Fornecedores) — pode mandar para vários</summary>
+        ${[...fornL].sort((x, y) => (doCat(y, cat) - doCat(x, cat)) || (y.importante ? 1 : 0) - (x.importante ? 1 : 0) || x.nome.localeCompare(y.nome, "pt")).map((x) => `<div class="barra" style="margin:4px 0"><span>${doCat(x, cat) ? "📌 " : ""}${x.importante ? "⭐ " : ""}<b>${esc(x.nome)}</b>${x.contato ? " — " + esc(x.contato) : ""} <span class="muted small">${esc(x.telefone)}</span>${x.obs ? `<div class="muted small">${esc(x.obs)}</div>` : ""}</span>
+          <button class="btn small primary" data-envl="${x.id}" data-cat="${esc(cat)}">WhatsApp</button></div>`).join("")}</details>` : ""}</div>`;
   }).join("") : `<p class="muted">Nenhum item no pedido. 👍</p>`}
   ${compras.length ? `<div class="card"><h3>🛍️ Compras em marketplace (Shopee e similares)</h3><table><thead><tr><th>Item</th><th>Plataforma</th><th>Status</th><th>Obs.</th><th></th></tr></thead><tbody>
     ${compras.map((c) => `<tr><td>${esc(c.item)}${c.link ? ` <a href="${esc(c.link)}" target="_blank">🔗</a>` : ""}</td><td>${esc(c.plataforma)}</td><td><select data-cs="${c.id}">${opts(["A comprar", "Comprado", "Entregue", "Cancelado"], c.status)}</select></td><td class="small">${esc(c.obs)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
@@ -988,6 +1005,14 @@ async function telaPedido(v) {
       <table><tr><th align="left">Produto</th><th align="left">Marca</th><th>Qtd</th><th>Medida</th><th>✓</th></tr>
       ${its.map(({ p }) => `<tr><td>${esc(p.nome)}</td><td>${esc(p.marca || "")}</td><td align="center"><b>${pedidoAtual[p.id]}</b></td><td align="center">${esc(p.medida)}</td><td align="center">☐</td></tr>`).join("")}</table>`).join("")}
     <p style="margin-top:30px"><small>Gerado por ${esc(usuario.nome)} em ${new Date().toLocaleString("pt-BR")}</small></p>`, "a4", "Folha de pedido");
+  v.querySelectorAll("[data-envl]").forEach((b) => (b.onclick = async () => {
+    const cat = b.dataset.cat, itens = grupos[cat], x = fornL.find((y) => y.id === b.dataset.envl); if (!x) return;
+    const linhas = itens.map(({ p }) => `• ${p.nome}${p.marca ? " (" + p.marca + ")" : ""} — ${pedidoAtual[p.id]} ${p.medida}`);
+    const texto = `Olá${x.contato ? " " + x.contato : " " + x.nome}! Segue pedido (${fmtData(hoje())}):\n\n${linhas.join("\n")}\n\nFavor confirmar disponibilidade, valores e prazo. Obrigado!`;
+    window.open(`https://wa.me/${(x.telefone.replace(/\D/g, "").length <= 11 ? "55" : "") + x.telefone.replace(/\D/g, "")}?text=${encodeURIComponent(texto)}`, "_blank");
+    await addDoc(collection(db, "pedidos"), { distribuidora: cat, fornecedor: x.nome + (x.contato ? " / " + x.contato : ""), itens: itens.map(({ p }) => ({ produtoId: p.id, nome: p.nome, qtd: pedidoAtual[p.id] })), por: usuario.nome, data: serverTimestamp() });
+    toast("Enviado e registrado. Pode enviar a outro vendedor também; depois use Remover para tirar do pedido.");
+  }));
   v.querySelectorAll("[data-env]").forEach((b) => (b.onclick = async () => {
     const cat = b.dataset.cat, itens = grupos[cat]; const f = forn.find((x) => x.id === b.dataset.f);
     const linhas = itens.map(({ p }) => `• ${p.nome}${p.marca ? " (" + p.marca + ")" : ""} — ${pedidoAtual[p.id]} ${p.medida}`);
@@ -1025,21 +1050,22 @@ async function telaFornecedores(v) {
 
 /* ================= USUÁRIOS (master) ================= */
 async function telaUsuarios(v) {
-  if (!isMaster()) return (v.innerHTML = "<p>Acesso restrito ao master.</p>");
+  if (!podeUsuarios()) return (v.innerHTML = "<p>Acesso restrito.</p>");
+  const meuNivel = nivelDe(usuario), abaixo = (u) => isMaster() || (u.role !== "master" && nivelDe(u) < meuNivel && u.id !== usuario.uid), cargosPermitidos = CARGOS.filter((c) => isMaster() || nivelDe({ cargo: c.id }) < meuNivel);
   const us = (await getDocs(collection(db, "users"))).docs.map((d) => ({ id: d.id, ...d.data() }));
   v.innerHTML = `<div class="barra"><h2>Usuários</h2><button class="btn primary" id="novoU">+ Novo usuário</button></div>
   <table><thead><tr><th>Nome</th><th>E-mail</th><th>Cargo</th><th>Perfil</th><th>Situação</th><th></th></tr></thead><tbody>
-  ${us.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td><select data-cg="${u.id}" class="small"><option value="">— definir —</option>${opts(CARGOS, u.cargo)}</select></td><td>${u.role}</td><td>${u.ativo ? `<span class="tag ok">Ativo</span>` : `<span class="tag critico">Bloqueado</span>`}</td>
-    <td class="acoes-linha">${u.id !== usuario.uid ? `<button class="btn small" data-t="${u.id}">${u.ativo ? "Bloquear" : "Ativar"}</button>
-    <select data-r="${u.id}" class="small">${opts(["usuario", "estoquista", "master"], u.role)}</select>` : "<span class='muted small'>você</span>"}
-    <button class="btn small" data-s="${esc(u.email)}">Enviar redefinição de senha</button></td></tr>`).join("")}
+  ${us.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${abaixo(u) ? `<select data-cg="${u.id}" class="small"><option value="">— definir —</option>${opts(cargosPermitidos, u.cargo)}</select>` : esc((CARGOS.find((c) => c.id === u.cargo) || {}).nome || "—")}</td><td>${u.role === "master" ? "Chefe" : u.role}</td><td>${u.ativo ? `<span class="tag ok">Ativo</span>` : `<span class="tag critico">Bloqueado</span>`}</td>
+    <td class="acoes-linha">${u.id === usuario.uid ? "<span class='muted small'>você</span>" : abaixo(u) ? `<button class="btn small" data-t="${u.id}">${u.ativo ? "Bloquear acesso" : "Ativar"}</button>
+    <select data-r="${u.id}" class="small">${opts(isMaster() ? ["usuario", "estoquista", "master"] : ["usuario", "estoquista"], u.role)}</select>
+    <button class="btn small" data-wz="${u.id}" title="WhatsApp (usado nos avisos de reunião)">📱 ${u.whatsapp ? esc(u.whatsapp) : "WhatsApp"}</button><button class="btn small" data-s="${esc(u.email)}">Enviar redefinição de senha</button>` : "<span class='muted small'>nível acima do seu</span>"}</td></tr>`).join("")}
   </tbody></table>`;
   $("#novoU").onclick = () => abrirModal("Novo usuário", `
     <label>Nome<input name="nome" required></label>
     <label>E-mail<input type="email" name="email" required></label>
     <label>Senha inicial (mín. 6 caracteres)<input name="senha" required minlength="6"></label>
-    <label>Cargo<select name="cargo"><option value="">— definir depois —</option>${opts(CARGOS)}</select></label>
-    <label>Perfil<select name="role"><option value="usuario">Usuário (lançamentos ficam pendentes)</option><option value="estoquista">Estoquista (confirma entradas e retiradas)</option><option value="master">Master</option></select></label>`,
+    <label>Cargo<select name="cargo" ${isMaster() ? "" : "required"}><option value="">— definir depois —</option>${opts(cargosPermitidos)}</select></label>
+    <label>Perfil<select name="role"><option value="usuario">Usuário (lançamentos ficam pendentes)</option><option value="estoquista">Estoquista (confirma entradas e retiradas)</option>${isMaster() ? `<option value="master">Chefe (master)</option>` : ""}</select></label>`,
     async (f) => {
       // App secundário: cria o login sem deslogar o master
       const sec = initializeApp(firebaseConfig, "sec" + Date.now());
@@ -1061,6 +1087,7 @@ async function telaUsuarios(v) {
   v.querySelectorAll("[data-t]").forEach((b) => (b.onclick = async () => { await updateDoc(doc(db, "users", b.dataset.t), { ativo: !u(b.dataset.t).ativo }); render(); }));
   v.querySelectorAll("select[data-r]").forEach((sel) => (sel.onchange = async () => { await updateDoc(doc(db, "users", sel.dataset.r), { role: sel.value }); toast("Perfil alterado."); render(); }));
   v.querySelectorAll("select[data-cg]").forEach((sel) => (sel.onchange = async () => { await updateDoc(doc(db, "users", sel.dataset.cg), { cargo: sel.value }); toast("Cargo alterado."); }));
+  v.querySelectorAll("[data-wz]").forEach((b) => (b.onclick = async () => { const u = us.find((x) => x.id === b.dataset.wz), n = prompt("WhatsApp de " + u.nome + " (com DDD):", u.whatsapp || ""); if (n === null) return; try { await updateDoc(doc(db, "users", u.id), { whatsapp: n.trim() }); toast("Número salvo."); render(); } catch (e) { toast("Sem permissão: " + e.message); } }));
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => { await sendPasswordResetEmail(auth, b.dataset.s); toast("E-mail de redefinição enviado."); }));
 }
 
@@ -1406,7 +1433,7 @@ async function telaAlertas(v) {
 
 /* ================= INÍCIO (5 PAINÉIS) ================= */
 async function telaPainel(v) {
-  const vis = SETORES.filter((x) => (!x.master || isMaster()) && (!x.entrevista || podeEntrevista()) && (!x.gestao || podeGerente()));
+  const vis = SETORES.filter((x) => (!x.master || isMaster()) && (!x.usuarios || podeUsuarios()) && (!x.entrevista || podeEntrevista()) && (!x.docs || podeDocs()) && (!x.gestao || podeGerente()));
   const tile = (x) => `<a class="tile" href="#${x.abas[0][0]}"><span class="tile-ico">${x.icone}</span><b>${x.n ? x.n + " · " : ""}${esc(x.titulo)}</b><span class="tile-info" id="info-${x.id}"></span></a>`;
   v.innerHTML = `<h2 class="ola">Olá, ${esc(usuario.nome)} 👋</h2>
     ${MODULOS.map((m) => { const itens = vis.filter((x) => x.mod === m.id); return itens.length ? `<section class="modulo"><h3 class="modulo-tit"><span>${m.icone}</span> ${esc(m.titulo)} <small>${esc(m.sub)}</small></h3><div class="tiles">${itens.map(tile).join("")}</div></section>` : ""; }).join("")}`;
@@ -2605,11 +2632,11 @@ function modalImportarServicos() {
 /* ---------- Pacotes (ex.: Castração) ---------- */
 async function telaPacotes(v) {
   const [pcs, svsA, bancoP, docsM] = await Promise.all([getDocs(query(collection(db, "pacotes"), orderBy("nome"))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))), carregarServicos(), BANCO.carregarBanco().catch(() => []), getDocs(collection(db, "modelosDoc")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => [])]), svs = [...svsA, ...BANCO.servicosDoBanco(bancoP)];
-  const PLANOS = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), nomeSv = (id) => svs.find((s) => s.id === id)?.nome || "(removido)";
-  v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2><input id="pkB" placeholder="Buscar pacote…">${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button>` : ""}</div>
+  const PLANOS = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), nomeSv = (id, it) => svs.find((s) => s.id === id)?.nome || (it?.nome ? "⚠ " + it.nome + " (ligar ao serviço)" : "(removido)");
+  v.innerHTML = `<div class="barra"><h2>Pacotes de orçamento</h2><input id="pkB" placeholder="Buscar pacote…">${isMaster() ? `<button class="btn primary" id="pkNovo">+ Novo pacote</button><button class="btn" id="pkManual" title="Cria os procedimentos do manual da clínica (sem valores)">📖 Carregar procedimentos do manual</button><button class="btn" id="pkLigar" title="Liga ao banco de serviços os itens que ainda estão sem serviço">🔗 Ligar itens ao banco</button>` : ""}</div>
   <p class="muted small">Um <b>pacote</b> é o que um procedimento engloba (ex.: <i>Biópsia de fígado</i> = anestesia inalatória + internação cirúrgica + biópsia + laparotomia + histopatológico). No <b>Novo orçamento</b>, ao digitar o nome do procedimento ele aparece com 📦 e já traz tudo. Cada pacote também guarda: os <b>exames mínimos</b> (sangue e coração), <b>em quais planos fazemos</b>, os <b>TCLE/contratos</b> e o <b>roteiro de explicação</b>. Os serviços vêm do <a href="#banco-servicos">Banco de serviços VetPlus</a>.</p>
   <div class="tabela-wrap"><table><thead><tr><th>Pacote</th><th>Engloba</th><th>Exames mínimos</th><th>Planos</th><th></th></tr></thead><tbody id="pkTb"></tbody></table></div>`;
-  const des = (q = "") => { $("#pkTb").innerHTML = pcs.filter((p) => !q || norm(p.nome + " " + (p.termos || "")).includes(norm(q))).map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.termos ? `<div class="small muted">${esc(p.termos)}</div>` : ""}</td><td class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(nomeSv(i.servicoId))}`).join(" · ")}</td>
+  const des = (q = "") => { $("#pkTb").innerHTML = pcs.filter((p) => !q || norm(p.nome + " " + (p.termos || "")).includes(norm(q))).map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.termos ? `<div class="small muted">${esc(p.termos)}</div>` : ""}</td><td class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(nomeSv(i.servicoId, i))}${i.soPart ? " 🅿" : ""}${i.soPlano ? " ➕plano" : ""}`).join(" · ")}</td>
     <td class="small">${(p.examesMin || []).map((i) => esc(nomeSv(i.servicoId))).join(" · ") || "—"}</td><td class="small">${(p.planos || []).map(esc).join(", ") || "só particular"}</td>
     <td>${isMaster() ? `<button class="btn small" data-e="${p.id}">Editar</button><button class="btn small danger" data-x="${p.id}">Excluir</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum pacote. Clique em “+ Novo pacote”.</td></tr>`;
     v.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => modal(pcs.find((p) => p.id === b.dataset.e))));
@@ -2623,14 +2650,29 @@ async function telaPacotes(v) {
       <datalist id="dlSv">${svs.map((s) => `<option value="${esc(s.nome)}">`).join("")}</datalist>
       <h4 style="margin:8px 0 2px">Fazemos pelo plano?</h4><div class="barra">${PLANOS.map((t) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="pkPl" value="${t}" ${(p.planos || []).includes(t) ? "checked" : ""}>${t}</label>`).join("") || "<span class='muted small'>Nenhum plano em TABELAS_PRECO.</span>"}</div>
       <h4 style="margin:8px 0 2px">TCLE e contratos deste procedimento</h4><div class="barra">${docsM.map((d) => `<label style="flex-direction:row;gap:4px;margin:0"><input type="checkbox" class="pkDoc" value="${d.id}" ${(p.docs || []).includes(d.id) ? "checked" : ""}>${esc(d.titulo)}</label>`).join("") || `<span class="muted small">Cadastre em “TCLE e contratos” primeiro.</span>`}</div>
+      <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="soPac" ${p.soParticular ? "checked" : ""}> Este procedimento é <b>sempre particular</b> (não fazemos pelo plano, ex.: linfadenectomia)</label>
       <label>Roteiro de explicação (para falar ou gravar áudio)<textarea name="roteiro" rows="5" placeholder="Como explicar este procedimento ao tutor…">${esc(p.roteiro || "")}</textarea></label>`,
-    async (f) => { if (!L.itens.length) throw new Error("Adicione os serviços que o procedimento engloba."); const d = { nome: f.nome.trim(), termos: (f.termos || "").trim(), itens: L.itens, examesMin: L.examesMin, planos: [...v.ownerDocument.querySelectorAll(".pkPl:checked")].map((c) => c.value), docs: [...v.ownerDocument.querySelectorAll(".pkDoc:checked")].map((c) => c.value), roteiro: f.roteiro || "" };
+    async (f) => { if (!L.itens.length) throw new Error("Adicione os serviços que o procedimento engloba."); const d = { nome: f.nome.trim(), termos: (f.termos || "").trim(), itens: L.itens, examesMin: L.examesMin, planos: [...v.ownerDocument.querySelectorAll(".pkPl:checked")].map((c) => c.value), docs: [...v.ownerDocument.querySelectorAll(".pkDoc:checked")].map((c) => c.value), docsManual: p.docsManual || [], soParticular: !!f.soPac, roteiro: f.roteiro || "" };
       p.id ? await updateDoc(doc(db, "pacotes", p.id), d) : await addDoc(collection(db, "pacotes"), d); toast("Pacote salvo."); render(); });
-    const lista = (chave, alvo) => { $(alvo).innerHTML = `<table>${L[chave].map((i, k) => `<tr><td>${esc(nomeSv(i.servicoId))}</td><td><input type="number" min="1" value="${i.qtd || 1}" data-q="${k}" style="width:60px"></td><td><button type="button" class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("")}</table>`;
+    const lista = (chave, alvo) => { $(alvo).innerHTML = `<table>${L[chave].map((i, k) => `<tr><td>${esc(nomeSv(i.servicoId, i))}</td><td><input type="number" min="1" value="${i.qtd || 1}" data-q="${k}" style="width:60px"></td>${chave === "itens" ? `<td class="small"><label style="flex-direction:row;gap:3px;margin:0" title="Nunca pelo plano: cobrar como particular"><input type="checkbox" data-sp="${k}" ${i.soPart ? "checked" : ""}>só particular</label> <label style="flex-direction:row;gap:3px;margin:0" title="Só entra quando o paciente é de plano (itens extras para ter o mesmo alcance do particular)"><input type="checkbox" data-pl="${k}" ${i.soPlano ? "checked" : ""}>só no plano</label>${i.servicoId ? "" : ` <input list="dlSv" data-lg="${k}" placeholder="ligar ao serviço…" style="width:170px">`}</td>` : ""}<td><button type="button" class="btn small danger" data-r="${k}">✕</button></td></tr>`).join("")}</table>`;
+      $(alvo).querySelectorAll("[data-sp]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.sp].soPart = x.checked)));
+      $(alvo).querySelectorAll("[data-pl]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.pl].soPlano = x.checked)));
+      $(alvo).querySelectorAll("[data-lg]").forEach((x) => (x.onchange = () => { const s = svs.find((s) => s.nome === x.value); if (s) { L[chave][x.dataset.lg].servicoId = s.id; lista(chave, alvo); } }));
       $(alvo).querySelectorAll("[data-q]").forEach((x) => (x.onchange = () => (L[chave][x.dataset.q].qtd = Number(x.value) || 1)));
       $(alvo).querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => { L[chave].splice(x.dataset.r, 1); lista(chave, alvo); })); };
     [["#pkAdd", "itens", "#pkIt"], ["#pkAddM", "examesMin", "#pkMi"]].forEach(([inp, chave, alvo]) => { $(inp).onchange = (e) => { const s = svs.find((s) => s.nome === e.target.value); if (s) { L[chave].push({ servicoId: s.id, qtd: 1 }); e.target.value = ""; lista(chave, alvo); } }; lista(chave, alvo); });
   };
+  const acharSv = (nome) => { const n = norm(nome); if (!n) return null; const ok = (s) => !/\s[–-]\s*dra?\./i.test(s.nome); const curto = (l) => l.sort((x, y) => x.nome.length - y.nome.length)[0] || null;
+    return svs.find((s) => norm(s.nome) === n) || curto(svs.filter((s) => ok(s) && norm(s.nome).startsWith(n))) || curto(svs.filter((s) => ok(s) && norm(s.nome).includes(n))); };
+  $("#pkManual") && ($("#pkManual").onclick = async () => { if (!confirm(`Criar os ${PROCEDIMENTOS_MANUAL.length} procedimentos do manual que ainda não existem? Os valores NÃO vêm do manual: vêm do banco de serviços (importe a planilha antes, senão os itens ficam sem serviço ligado).`)) return;
+    const ja = new Set(pcs.map((p) => norm(p.nome))); let n = 0, lig = 0, sem = 0;
+    for (const m of PROCEDIMENTOS_MANUAL) { if (ja.has(norm(m.nome))) continue;
+      const itens = m.itens.map((i) => { const s = acharSv(i.nome); s ? lig++ : sem++; return { servicoId: s?.id || "", nome: i.nome, qtd: i.qtd || 1, ...(i.adic ? { adic: true } : {}), ...(i.obs ? { obs: i.obs } : {}), ...(i.verificar ? { verificar: true } : {}), ...(m.soParticular ? { soPart: true } : {}) }; });
+      await addDoc(collection(db, "pacotes"), { nome: m.nome, termos: m.termos || "", itens, examesMin: [], planos: [], docs: [], docsManual: m.docs || [], roteiro: "", soParticular: !!m.soParticular, origem: "manual", criadoEm: serverTimestamp() }); n++; }
+    toast(`${n} procedimentos criados · ${lig} itens ligados ao banco · ${sem} sem serviço (ligue em Editar ou use 🔗).`); render(); });
+  $("#pkLigar") && ($("#pkLigar").onclick = async () => { let n = 0;
+    for (const p of pcs) { let mudou = false; const itens = (p.itens || []).map((i) => { if (i.servicoId) return i; const s = acharSv(i.nome); if (s) { mudou = true; n++; return { ...i, servicoId: s.id }; } return i; }); if (mudou) await updateDoc(doc(db, "pacotes", p.id), { itens }); }
+    toast(`${n} itens ligados ao banco de serviços.`); render(); });
   des(); $("#pkB").oninput = (e) => des(e.target.value);
   $("#pkNovo") && ($("#pkNovo").onclick = () => modal());
 }
@@ -2686,27 +2728,41 @@ async function telaOrcamento(v) {
   v.querySelectorAll("input,select").forEach((el) => el.id !== "oAdd" && el.id !== "oPac" && el.addEventListener("change", prev));
   $("#oTit").addEventListener("input", () => (o._autoTit = false));
   const PLANOS_O = TABELAS_PRECO.filter((t) => !["PARTICULAR", "SOCIAL"].includes(t)), pacAtual = () => pcs.find((p) => p.id === o.pacoteId);
-  const ajustaPlano = () => { const p = pacAtual(), pl = o.atend === "Plano"; o.tabelas = pl && o.planoSel ? [o.planoSel] : ["PARTICULAR"]; o.planoCobre = pl && o.planoSel && (p?.planos || []).includes(o.planoSel) ? [o.planoSel] : []; v.querySelectorAll(".oTab").forEach((c) => (c.checked = o.tabelas.includes(c.value))); };
+  const ajustaPlano = () => { const p = pacAtual(), pl = o.atend === "Plano"; o.tabelas = pl && o.planoSel ? [o.planoSel] : ["PARTICULAR"]; o.planoCobre = pl && o.planoSel && !p?.soParticular && (p?.planos || []).includes(o.planoSel) ? [o.planoSel] : []; v.querySelectorAll(".oTab").forEach((c) => (c.checked = o.tabelas.includes(c.value))); };
   const aplicaMin = () => { const p = pacAtual(); o.itens = o.itens.filter((i) => !i.min); if (p && o.incMin) o.itens.push(...(p.examesMin || []).map((i) => ({ ...i, min: true }))); };
+  const montaItens = () => { const p = pacAtual(), pl = o.atend === "Plano"; const man = (o.itens || []).filter((i) => i.manual);
+    const base = p ? (p.itens || []).filter((i) => i.servicoId && !(i.soPlano && !pl)).map((i) => ({ servicoId: i.servicoId, qtd: i.qtd || 1, soPart: !!(i.soPart || p.soParticular), adic: !!i.adic, pac: true })) : [];
+    o.itens = [...base, ...man];
+    if (o.addAnest) { const sv = svs.find((s) => norm(s.nome) === "ADICIONAL DE ANESTESIA") || svs.filter((s) => norm(s.nome).startsWith("ADICIONAL DE ANESTESIA") && !norm(s.nome).includes("PLANTAO"))[0]; if (sv) o.itens.push({ servicoId: sv.id, qtd: 1, ext: true, soPart: true }); else toast("Não achei \"Adicional de anestesia\" no banco de serviços."); }
+    aplicaMin(); };
+  const msgCliente = () => { sync(); const r = calc(), p = pacAtual(), pl = o.atend === "Plano", t = o.tabelas[0], T = r.tot[t] || { fora: 0, total: 0 };
+    const lin = r.linhas.filter((l) => !l.ignorado).map((l) => `• ${l.qtd > 1 ? l.qtd + "× " : ""}${l.nome}${pl && l.col[t]?.fora ? " (particular)" : ""}`).join("\n");
+    const reg = (REGRAS_RECEBIMENTO[pl ? "plano" : "particular"] || []).map((x) => "• " + x).join("\n");
+    return `Olá, ${o.tutor || "tutor(a)"}! Segue o orçamento do(a) ${o.pet || "pet"}${p ? " — " + p.nome : ""} (${pl ? "Plano " + (o.planoSel || "") : "Particular"}).\n\n*O que está incluso:*\n${lin}\n\n*Valor:* ${brl(T.total)}${pl && T.fora ? ` (sendo ${brl(T.fora)} particular, por fora do plano)` : ""}\n\n*Forma de recebimento:*\n${reg}${p?.roteiro ? "\n\n" + p.roteiro : ""}\n\nOrçamento válido por ${VALIDADE_ORCAMENTO_DIAS} dias.`; };
   const roteiroPag = async () => { try { const s = await getDoc(doc(db, "taxasPagamento", "_roteiro")); return s.exists() ? s.data().texto || "" : ""; } catch { return ""; } };
   const copiar = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt("Copie:", t); } };
-  const painelPac = () => { const p = pacAtual(), bx = $("#oPacBox"); if (!p) return (bx.innerHTML = ""); const pl = o.atend === "Plano", aceita = pl && (p.planos || []).includes(o.planoSel);
-    bx.innerHTML = `<div class="card" style="padding:8px 12px;margin:6px 0;border-left:4px solid #1565c0"><b>📦 ${esc(p.nome)}</b> engloba:<div class="small">${(p.itens || []).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)")}`).join(" + ")}</div>
+  const painelPac = () => { const p = pacAtual(), bx = $("#oPacBox"); if (!p) return (bx.innerHTML = ""); const pl = o.atend === "Plano", aceita = pl && !p.soParticular && (p.planos || []).includes(o.planoSel);
+    bx.innerHTML = `<div class="card" style="padding:8px 12px;margin:6px 0;border-left:4px solid #1565c0"><b>📦 ${esc(p.nome)}</b>${p.termos ? `<div class="small muted">Também chamado de: ${esc(p.termos)}</div>` : ""}<div class="small" style="margin-top:3px">Engloba (${pl ? "pelo plano" : "particular"}): ${(p.itens || []).filter((i) => !(i.soPlano && !pl)).map((i) => `${i.qtd > 1 ? i.qtd + "× " : ""}${i.servicoId ? esc(svs.find((s) => s.id === i.servicoId)?.nome || "(removido)") : `<span class="erro">⚠ ${esc(i.nome || "?")} (sem serviço no banco: não entra no valor)</span>`}${pl && (i.soPart || p.soParticular) ? " <b>(particular)</b>" : ""}${i.adic ? " <i>(adicional por peça)</i>" : ""}${i.verificar ? ` <i>(verificar ${esc(i.obs || "")})</i>` : ""}`).join(" + ")}</div>
       <div class="barra" style="margin:6px 0"><label style="flex-direction:row;gap:4px;margin:0"><input type="radio" name="oAt" value="Particular" ${!pl ? "checked" : ""}> Particular</label><label style="flex-direction:row;gap:4px;margin:0"><input type="radio" name="oAt" value="Plano" ${pl ? "checked" : ""}> Plano de saúde</label>
         ${pl ? `<select id="oPl"><option value="">— qual plano? —</option>${PLANOS_O.map((t) => `<option ${t === o.planoSel ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
-      ${pl && o.planoSel ? (aceita ? `<div class="small" style="color:#0b6b3a">✔ Fazemos este procedimento pelo plano ${esc(o.planoSel)}.</div>` : `<div class="small erro">⚠ Este procedimento não está marcado como feito pelo plano ${esc(o.planoSel)}: será cobrado como particular (por fora).</div>`) : ""}
+      ${pl && p.soParticular ? `<div class="small erro">⚠ Este procedimento é sempre particular: não fazemos pelo plano.</div>` : ""}${pl && o.planoSel && !p.soParticular ? (aceita ? `<div class="small" style="color:#0b6b3a">✔ Fazemos este procedimento pelo plano ${esc(o.planoSel)}.</div>` : `<div class="small erro">⚠ Este procedimento não está marcado como feito pelo plano ${esc(o.planoSel)}: será cobrado como particular (por fora).</div>`) : ""}
       ${(p.examesMin || []).length ? `<label style="flex-direction:row;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="oMin" ${o.incMin ? "checked" : ""}> Incluir exames mínimos: <span class="small">${p.examesMin.map((i) => esc(svs.find((s) => s.id === i.servicoId)?.nome || "?")).join(", ")}</span></label>` : ""}
+      <label style="flex-direction:row;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="oAn" ${o.addAnest ? "checked" : ""}> Mais de um procedimento cirúrgico no mesmo dia → incluir <b>adicional de anestesia</b> (sempre particular, por fora)</label>
+      <details class="regras" open><summary>💵 Forma de recebimento — ${pl ? "Plano de saúde" : "Particular"}</summary><ul>${(REGRAS_RECEBIMENTO[pl ? "plano" : "particular"] || []).map((x) => `<li>${esc(x)}</li>`).join("")}${(o.itens || []).some((i) => i.adic) ? `<li>${esc(REGRAS_RECEBIMENTO.histo)}</li>` : ""}</ul></details>
+      ${(p.docsManual || []).length ? `<div class="small muted">Documentos citados no manual: ${p.docsManual.map(esc).join("; ")}</div>` : ""}
       <div class="barra" style="margin:4px 0">${(p.docs || []).map((id) => docsM.find((d) => d.id === id)).filter(Boolean).map((d) => `<button type="button" class="btn small" data-doc="${d.id}">🖨 ${esc(d.titulo)}</button>`).join("")}
-        <button type="button" class="btn small" id="oRot">🗣 Roteiro de explicação</button><button type="button" class="btn small" id="oRotPg">💳 Roteiro: formas de pagamento</button></div></div>`;
-    bx.querySelectorAll("[name=oAt]").forEach((r) => (r.onchange = () => { o.atend = r.value; if (r.value === "Particular") o.planoSel = ""; ajustaPlano(); painelPac(); prev(); }));
-    $("#oPl") && ($("#oPl").onchange = (e) => { o.planoSel = e.target.value; ajustaPlano(); painelPac(); prev(); });
+        <button type="button" class="btn small" id="oMsg">📲 Mensagem para o cliente</button><button type="button" class="btn small" id="oRot">🗣 Roteiro de explicação</button><button type="button" class="btn small" id="oRotPg">💳 Roteiro: formas de pagamento</button></div></div>`;
+    bx.querySelectorAll("[name=oAt]").forEach((r) => (r.onchange = () => { o.atend = r.value; if (r.value === "Particular") o.planoSel = ""; ajustaPlano(); montaItens(); painelPac(); prev(); }));
+    $("#oPl") && ($("#oPl").onchange = (e) => { o.planoSel = e.target.value; ajustaPlano(); montaItens(); painelPac(); prev(); });
+    $("#oAn").onchange = (e) => { o.addAnest = e.target.checked; montaItens(); prev(); };
+    $("#oMsg").onclick = () => copiar(msgCliente(), "Mensagem copiada. Cole no WhatsApp do tutor.");
     $("#oMin") && ($("#oMin").onchange = (e) => { o.incMin = e.target.checked; aplicaMin(); prev(); });
     bx.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => { sync(); const r = calc(); imprimirDocModelo(docsM.find((d) => d.id === b.dataset.doc), { pet: o.pet, tutor: o.tutor, peso: o.peso, procedimento: p.nome, valor: brl(r.tot[o.tabelas[0]]?.total || 0), data: fmtData(hoje()) }); }));
     $("#oRot").onclick = () => (p.roteiro ? copiar(p.roteiro, "Roteiro copiado. Cole no WhatsApp ou leia para gravar o áudio.") : toast("Este pacote ainda não tem roteiro. Escreva em Orçamentos → Roteiros."));
     $("#oRotPg").onclick = async () => { const t = await roteiroPag(); t ? copiar(t, "Roteiro de pagamento copiado.") : toast("Escreva o roteiro em Orçamentos → Roteiros de explicação."); }; };
-  const aplicaPacote = (p) => { o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; if (o.incMin == null) o.incMin = true; o.atend ||= "Particular"; o.itens = (p.itens || []).map((i) => ({ ...i })); aplicaMin(); ajustaPlano(); painelPac(); prev(); };
+  const aplicaPacote = (p) => { o.pacoteId = p.id; o._autoTit = true; o.titulo = ""; if (o.incMin == null) o.incMin = true; o.atend ||= "Particular"; o.itens = []; o.addAnest = false; ajustaPlano(); montaItens(); painelPac(); prev(); };
   $("#oPac").onchange = (e) => { const p = pcs.find((p) => p.id === e.target.value); if (p) aplicaPacote(p); };
-  $("#oAdd").onchange = (e) => { const pk = String(e.target.value).startsWith("📦 ") && pcs.find((p) => "📦 " + p.nome === e.target.value); if (pk) { aplicaPacote(pk); e.target.value = ""; return; } const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "" }); e.target.value = ""; prev(); } };
+  $("#oAdd").onchange = (e) => { const pk = String(e.target.value).startsWith("📦 ") && pcs.find((p) => "📦 " + p.nome === e.target.value); if (pk) { aplicaPacote(pk); e.target.value = ""; return; } const s = svs.find((s) => s.nome === e.target.value); if (s) { o.itens.push({ servicoId: s.id, qtd: 1, prof: s.profBanco || "", manual: true }); e.target.value = ""; prev(); } };
   $("#oLimpar").onclick = () => { orcRascunho = null; render(); };
   $("#oGerar").onclick = async () => {
     sync(); const r = calc();
@@ -2730,7 +2786,8 @@ function calcularOrcamento(o, svs) {
   const peso = numBR(o.peso) || 0;
   const linhas = o.itens.map((i) => { const sv = svs.find((s) => s.id === i.servicoId); if (!sv) return null;
     const col = Object.fromEntries(o.tabelas.map((t) => [t, precoServico(sv, t, peso)]));
-    if (sv.doBanco && o.planoCobre?.length) o.tabelas.forEach((t) => { if (o.planoCobre.includes(t) && col[t]?.fora) col[t] = { valor: col[t].valor, fonte: t, faixa: col[t].faixa }; });
+    if (i.soPart) o.tabelas.forEach((t) => { if (t !== "PARTICULAR") { const pp = precoServico(sv, "PARTICULAR", peso); col[t] = { ...pp, fora: true }; } }); // só particular: nunca pelo plano
+    if (sv.doBanco && !i.soPart && o.planoCobre?.length) o.tabelas.forEach((t) => { if (o.planoCobre.includes(t) && col[t]?.fora) col[t] = { valor: col[t].valor, fonte: t, faixa: col[t].faixa }; });
     const f = faixaDe(sv, peso);
     return { nome: sv.nome, categoria: sv.categoria, prof: i.prof || "", qtd: i.qtd || 1, faixa: faixaTxt(sv, f), ignorado: !especieOk(sv, o.especie), col }; }).filter(Boolean);
   const tot = Object.fromEntries(o.tabelas.map((t) => { let plano = 0, fora = 0;
@@ -3481,15 +3538,15 @@ async function telaCobrancaLaudos(v) {
     if (precisaLaudo(e) ? e.laudo === "SIM" : !!e.resultado) return;
     const base = String(e.coleta?.coletadoEm || e.realizado?.em || "").slice(0, 10), pz = prazoLaudo(e); if (!base || !pz) return;
     const vence = somaDias(base, pz.dias), atraso = difDias(vence, h); if (atraso < (cobMostra === "atrasados" ? 1 : -1)) return;
-    const img = isPrest(e) || ehImagemEx(e), dest = img ? (e.realizadoPor || e.laboratorio || "") : (e.laboratorio || ""), interno = /vet ?plus/i.test(dest) || !dest, f = interno ? null : achaContato(dest);
+    const img = isPrest(e) || ehImagemEx(e), dest = img ? (e.realizadoPor || e.laboratorio || "") : (e.laboratorio || ""), interno = /vet ?plus/i.test(dest) || !dest, labExt = !interno && !img, f = interno || labExt ? null : achaContato(dest);
     const oQue = img || pz.nome === "Histopatológico" ? "laudo" : "resultado", exNome = e.nome + (e.regiao ? ` (${e.regiao})` : "");
     const situ = atraso > 0 ? `O prazo era ${fmtData(vence)} (${atraso} dia${atraso > 1 ? "s" : ""} de atraso).` : atraso === 0 ? `O prazo vence hoje (${fmtData(vence)}).` : `O prazo vence em ${fmtData(vence)}.`;
     const texto = `Olá, ${img && /^dra?\b/i.test(dest) ? dest : "equipe " + dest}! Lembrete da ${CLINICA.nome}: o ${oQue} do exame *${exNome}* do paciente *${x.paciente}* (tutor: ${x.tutor || "—"}), realizado em ${fmtData(base)}, ainda não chegou. ${situ} Pode nos enviar, por favor? Obrigado(a)!`;
-    itens.push({ x, e, k, dest: dest || "(sem laboratório/profissional)", interno, f, zap: f?.telefone || "", base, vence, atraso, pz, texto, chave: `laudo|${x.id}|${k}|${h}`, exNome }); }));
+    itens.push({ x, e, k, dest: dest || "(sem laboratório/profissional)", interno, labExt, f, zap: f?.telefone || "", base, vence, atraso, pz, texto, chave: `laudo|${x.id}|${k}|${h}`, exNome }); }));
   const grupos = {}; itens.forEach((i) => (grupos[i.dest] ??= []).push(i));
   const ordem = Object.entries(grupos).sort((a, b) => (a[1][0].interno - b[1][0].interno) || a[0].localeCompare(b[0], "pt"));
   ordem.forEach(([, l]) => l.sort((a, b) => b.atraso - a.atraso));
-  const envia = itens.filter((i) => !i.interno), semZap = new Set(envia.filter((i) => !i.zap).map((i) => i.dest));
+  const envia = itens.filter((i) => !i.interno && !i.labExt), semZap = new Set(envia.filter((i) => !i.zap).map((i) => i.dest));
   v.innerHTML = `<div class="barra"><h2>Lembretes para profissionais — laudos atrasados</h2><select id="cbM"><option value="atrasados" ${cobMostra === "atrasados" ? "selected" : ""}>Só atrasados</option><option value="venc" ${cobMostra !== "atrasados" ? "selected" : ""}>Atrasados + vencem hoje/amanhã</option></select>
       <button class="btn" id="cbCopia">📋 Copiar tudo</button><button class="btn" id="cbCsv">⬇ Baixar planilha (CSV)</button></div>
     <p class="muted small">Prazos usados (contados da coleta/realização): ${PRAZOS_LAUDO.map((p) => `<b>${esc(p.nome)}</b> ${p.dias} dias`).join(" · ")}. Exame que não se encaixa nesses tipos (ex.: ecocardiograma, citologia) não entra aqui. Para o WhatsApp de cada profissional ou laboratório aparecer, cadastre-o em <a href="#forn-cat">Fornecedores</a> e preencha <b>“Recebe cobrança de laudo de”</b>.</p>
@@ -3497,11 +3554,11 @@ async function telaCobrancaLaudos(v) {
     ${ordem.map(([dest, l]) => `<div class="req-lab ${l[0].interno ? "vp" : ""}"><div class="req-labnome">${l[0].interno ? "🏥" : "📨"} ${esc(dest)} <span class="tag critico">${l.length}</span> <span class="small muted">${l[0].interno ? "feito na clínica — liberar o laudo em Laudos" : l[0].zap ? esc(l[0].zap) : "sem WhatsApp cadastrado"}</span></div>
       <table class="tab-linhas"><thead><tr><th>Paciente / tutor</th><th>Exame</th><th>Feito em</th><th>Prazo</th><th>Atraso</th><th></th></tr></thead><tbody>${l.map((i) => `<tr><td><b>${esc(i.x.paciente)}</b><div class="muted small">${esc(i.x.tutor || "")}</div></td><td>${esc(i.exNome)}<div class="muted small">${esc(i.pz.nome)}</div></td><td class="small">${fmtData(i.base)}</td><td class="small">${fmtData(i.vence)}</td>
         <td>${i.atraso > 0 ? `<span class="tag critico">${i.atraso} dia(s)</span>` : `<span class="tag alerta">${i.atraso === 0 ? "vence hoje" : "amanhã"}</span>`}</td>
-        <td class="acoes-linha">${i.interno ? `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>` : i.zap ? `<a class="btn small ${av.has(i.chave) ? "" : "primary"}" target="_blank" data-wa="${esc(i.chave)}" href="${waLink(i.zap, i.texto)}">${av.has(i.chave) ? "✔ enviado hoje · reenviar" : "WhatsApp"}</a>` : `<span class="tag critico">sem número</span>`}</td></tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">Nenhum laudo atrasado. 🎉</p>`}`;
+        <td class="acoes-linha">${i.interno ? `<a class="btn small primary" href="#laudos-pendentes">Liberar laudo</a>` : i.labExt ? `<span class="tag critico">Laboratório: só acompanhar</span>` : i.zap ? `<a class="btn small ${av.has(i.chave) ? "" : "primary"}" target="_blank" data-wa="${esc(i.chave)}" href="${waLink(i.zap, i.texto)}">${av.has(i.chave) ? "✔ enviado hoje · reenviar" : "WhatsApp"}</a>` : `<span class="tag critico">sem número</span>`}</td></tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">Nenhum laudo atrasado. 🎉</p>`}`;
   $("#cbM").onchange = (e) => { cobMostra = e.target.value; render(); };
   v.onclick = async (ev) => { const b = ev.target.closest("[data-wa]"); if (!b) return; const i = itens.find((z) => z.chave === b.dataset.wa); if (!i || av.has(i.chave)) return;
     await addDoc(collection(db, "avisosVacina"), { chave: i.chave, tipo: "laudo", destino: i.dest, paciente: i.x.paciente, exame: i.e.nome, por: usuario.nome, em: h }); av.add(i.chave); b.classList.remove("primary"); b.textContent = "✔ enviado hoje · reenviar"; };
-  $("#cbCopia").onclick = async () => { const t = ordem.filter(([, l]) => !l[0].interno).map(([d, l]) => `${d} — ${l[0].zap || "sem número"}\n` + l.map((i) => i.texto).join("\n\n")).join("\n\n----------\n\n"); try { await navigator.clipboard.writeText(t || "Nada atrasado."); toast("Copiado."); } catch { prompt("Copie:", t); } };
+  $("#cbCopia").onclick = async () => { const t = ordem.filter(([, l]) => !l[0].interno && !l[0].labExt).map(([d, l]) => `${d} — ${l[0].zap || "sem número"}\n` + l.map((i) => i.texto).join("\n\n")).join("\n\n----------\n\n"); try { await navigator.clipboard.writeText(t || "Nada atrasado."); toast("Copiado."); } catch { prompt("Copie:", t); } };
   $("#cbCsv").onclick = () => { const q = (t) => `"${String(t ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
     const linhas = [["data_envio", "destinatario", "telefone", "paciente", "tutor", "exame", "realizado_em", "prazo", "dias_atraso", "mensagem"], ...envia.map((i) => [h, i.dest, i.zap, i.x.paciente, i.x.tutor || "", i.exNome, i.base, i.vence, i.atraso, i.texto])];
     const blob = new Blob(["\ufeff" + linhas.map((r) => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `cobranca_laudos_${h}.csv`; a.click(); };

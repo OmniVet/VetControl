@@ -19,13 +19,19 @@ export function iniciarTime(c) {
   const fimDoMes = (m) => { const [y, mm] = m.split("-").map(Number); return iso(new Date(y, mm, 0, 12)); };
   const lista = async (nome, ...w) => (await getDocs(w.length ? query(collection(db, nome), ...w) : collection(db, nome))).docs.map((d) => ({ id: d.id, ...d.data() }));
   const pessoas = async () => (await lista("users")).filter((u) => u.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-  const concluidas = async (ini, fim) => new Set((await lista("timeConclusoes", where("data", ">=", ini), where("data", "<=", fim))).map((x) => x.atividadeId + "_" + x.data));
+  const concluidasDet = async (ini, fim) => new Map((await lista("timeConclusoes", where("data", ">=", ini), where("data", "<=", fim))).map((x) => [x.atividadeId + "_" + x.data, x]));
+  // conta como feito o que a pessoa marcou ou o gerente confirmou; "não cumprida" (confirmação do gerente) tira da conta
+  const concluidas = async (ini, fim) => new Set([...(await concluidasDet(ini, fim))].filter(([, x]) => x.confirmacao !== "nao").map(([k]) => k));
+  const podeGer = () => isMaster() || ["gerente", "proprietario"].includes(eu()?.cargo);
+  const ocorre = (a, d) => { const w = dt(d).getDay(), n = dt(d).getDate(); return (a.data ? a.data === d : (a.dias || []).includes(w)) || (a.diaMes && a.diaMes === n) || (a.diasMes || []).includes(n); };
+  const mins = (h) => { const [a, b] = String(h || "").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
+  const hAg = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 
   // contas de uma pessoa num período (só conta dias até hoje)
   function stats(ats, feitas, pid, ini, fim) {
     const minhas = ats.filter((a) => a.pessoaId === pid && a.ativo !== false); let plan = 0, feito = 0; const falt = {};
     for (const d of intervalo(ini, fim)) { if (d > hoje()) break; const w = dt(d).getDay();
-      for (const a of minhas) { if (!((a.dias || []).includes(w) || (a.diaMes && a.diaMes === dt(d).getDate()))) continue; plan++; if (feitas.has(a.id + "_" + d)) feito++; else (falt[a.id] ||= { titulo: a.titulo, vezes: 0 }).vezes++; } }
+      for (const a of minhas) { if (!ocorre(a, d)) continue; plan++; if (feitas.has(a.id + "_" + d)) feito++; else (falt[a.id] ||= { titulo: a.titulo, vezes: 0 }).vezes++; } }
     return { plan, feito, pct: plan ? Math.round((feito * 100) / plan) : 0, falt: Object.values(falt) };
   }
   const barra = (p) => `<div class="barra-pct"><div style="width:${p}%"></div></div>`;
@@ -36,33 +42,59 @@ export function iniciarTime(c) {
     let pid = pes.some((p) => p.id === sessionStorage.getItem("timePessoa")) ? sessionStorage.getItem("timePessoa") : me.uid, sem = segunda(hoje()), dia = hoje();
     v.innerHTML = `<div class="barra"><h2>Agenda de atividades do time</h2>
       <select id="tgP">${opts(pes.map((p) => ({ id: p.id, nome: p.nome + (p.id === me.uid ? " (eu)" : "") })), pid)}</select>
-      ${isMaster() ? `<button class="btn primary" id="tgNova">+ Nova atividade</button><button class="btn small" id="tgRot">Carregar rotinas dos cargos</button>` : ""}</div><div id="tgAtraso"></div>
-      <p class="muted small">Todos podem ver a rotina dos colegas. Cada pessoa marca as próprias atividades como concluídas; o sistema soma a porcentagem da semana.</p><div id="tgCorpo"></div>`;
+      <button class="btn small" id="tgModo"></button>
+      ${podeGer() ? `<button class="btn primary" id="tgNova">+ Nova atividade</button><button class="btn small" id="tgAli" title="Bloqueia o horário de alinhamento de cada pessoa com o gerente (ex.: dias 2 e 15)">📌 Alinhamentos</button>` : ""}${isMaster() ? `<button class="btn small" id="tgRot">Carregar rotinas dos cargos</button>` : ""}</div><div id="tgAtraso"></div>
+      <p class="muted small">Todos veem a rotina dos colegas. Cada pessoa marca as próprias atividades como <b>concluídas</b>; o <b>gerente ou proprietário confirma</b> (✔) ou marca como <b>não cumprida</b> (✖). Só conta como feito o que foi marcado/confirmado e não negado.</p><div id="tgCorpo"></div>`;
+    let modo = sessionStorage.getItem("timeModo") || "grade", cfg = {}; try { cfg = (await lista("timeConfig")).find((x) => x.id === "geral") || {}; } catch (e) {}
+    const btnModo = () => ($("#tgModo").textContent = modo === "grade" ? "☰ Ver em lista" : "🕗 Ver grade de horários");
     const desenhar = async () => {
-      const fimSem = mais(sem, 6), feitas = await concluidas(sem, fimSem), st = stats(ats, feitas, pid, sem, fimSem);
+      const fimSem = mais(sem, 6), det = await concluidasDet(sem, fimSem), feitas = new Set([...det].filter(([, x]) => x.confirmacao !== "nao").map(([k]) => k)), st = stats(ats, feitas, pid, sem, fimSem);
       const minhas = ats.filter((a) => a.pessoaId === pid), wd = dt(dia).getDay();
-      const doDia = minhas.filter((a) => a.ativo !== false && ((a.dias || []).includes(wd) || (a.diaMes && a.diaMes === dt(dia).getDate()))).sort((a, b) => String(a.horaIni || "99").localeCompare(String(b.horaIni || "99")));
-      const pode = (pid === me.uid || isMaster()) && dia <= hoje();
+      const doDia = minhas.filter((a) => a.ativo !== false && ocorre(a, dia)).sort((a, b) => String(a.horaIni || "99").localeCompare(String(b.horaIni || "99")));
+      const pode = (pid === me.uid || isMaster()) && dia <= hoje(), ger = podeGer();
+      const linhaAtiv = (a) => { const d = det.get(a.id + "_" + dia), ok = feitas.has(a.id + "_" + dia), nao = d?.confirmacao === "nao", cf = d?.confirmacao === "sim";
+        return `<div class="linha-ativ ${ok ? "feita" : ""}" ${nao ? 'style="background:#fdeaea"' : ""}><span class="hora">${esc(a.horaIni || "")}${a.horaFim ? "–" + esc(a.horaFim) : ""}${a.horaIni ? "" : "—"}</span>
+          <span style="flex:1"><b>${esc(a.titulo)}</b>${a.obs ? `<div class="small muted">${esc(a.obs)}</div>` : ""}${cf ? `<div class="small" style="color:#0b6b3a">✔ Confirmado por ${esc(d.confirmadoPor || "")}</div>` : nao ? `<div class="small erro">✖ Não cumprida (${esc(d.confirmadoPor || "")})</div>` : d ? `<div class="small muted">Marcado por ${esc(d.por || "")} · aguardando confirmação do gerente</div>` : ""}</span>
+          ${pode && !d?.confirmacao ? `<button class="btn small ${d ? "" : "primary"}" data-c="${a.id}">${d ? "Desmarcar" : "Concluir"}</button>` : ""}
+          ${ger && dia <= hoje() ? `<button class="btn small ${cf ? "primary" : ""}" data-ok="${a.id}" title="Confirmar que foi feito">✔</button><button class="btn small ${nao ? "danger" : ""}" data-no="${a.id}" title="Não foi cumprida">✖</button>` : ""}
+          ${ger ? `<button class="btn small" data-e="${a.id}">Editar</button>` : ""}</div>`; };
+      const grade = () => { const ii = mins(cfg.ii || "12:00"), fi = mins(cfg.fi || "14:00"), linhas = [], slot = (h) => Math.min(17 * 60 + 30, Math.max(8 * 60, Math.floor(mins(h) / 30) * 30));
+        const semHora = doDia.filter((a) => !a.horaIni);
+        for (let m = 8 * 60; m < 18 * 60; m += 30) { const aqui = doDia.filter((a) => a.horaIni && slot(a.horaIni) === m), alm = m >= ii && m < fi;
+          linhas.push(`<tr style="${alm ? "background:#fff8e1" : ""}"><td style="width:62px;vertical-align:top"><b>${hAg(m)}</b></td><td>${alm && m === ii ? `<div class="small muted">🍽 Almoço ${hAg(ii)}–${hAg(fi)} (horário flexível${ger ? ` · <a href="#" data-alm="1">✏ editar</a>` : ""})</div>` : alm ? `<div class="small muted">🍽 almoço</div>` : ""}${aqui.map(linhaAtiv).join("")}</td><td style="width:44px;text-align:right;vertical-align:top">${ger ? `<button class="btn small" data-add="${hAg(m)}" title="Nova atividade neste horário">＋</button>` : ""}</td></tr>`); }
+        return `${semHora.length ? `<h4 style="margin:8px 0 2px">Sem horário fixo</h4>${semHora.map(linhaAtiv).join("")}` : ""}<table style="width:100%"><tbody>${linhas.join("")}</tbody></table>`; };
       $("#tgCorpo").innerHTML = `<div class="card"><div class="barra" style="margin:0"><button class="btn small" id="tgAnt">◀</button><b>Semana de ${br(sem)} a ${br(fimSem)}</b><button class="btn small" id="tgPro">▶</button>
         <span style="margin-left:auto"><b>${st.pct}%</b> concluído (${st.feito} de ${st.plan} até hoje)</span></div>${barra(st.pct)}
         <div class="tabs" style="margin-top:10px">${intervalo(sem, fimSem).map((d) => `<button class="btn ${d === dia ? "ativo" : ""}" data-d="${d}">${DIAS[dt(d).getDay()]} ${br(d).slice(0, 5)}</button>`).join("")}</div>
-        ${doDia.length ? doDia.map((a) => { const ok = feitas.has(a.id + "_" + dia); return `<div class="linha-ativ ${ok ? "feita" : ""}">
-          <span class="hora">${esc(a.horaIni || "")}${a.horaFim ? "–" + esc(a.horaFim) : ""}${a.horaIni ? "" : "—"}</span><span style="flex:1"><b>${esc(a.titulo)}</b>${a.obs ? `<div class="small muted">${esc(a.obs)}</div>` : ""}</span>
-          ${pode ? `<button class="btn small ${ok ? "" : "primary"}" data-c="${a.id}">${ok ? "✔ Feito (desfazer)" : "Concluir"}</button>` : ok ? "✔" : ""}</div>`; }).join("") : `<p class="muted">Nenhuma atividade neste dia.</p>`}</div>
-        ${isMaster() ? `<h3>Grade completa</h3><table><thead><tr><th>Atividade</th><th>Horário</th><th>Dias</th><th></th></tr></thead><tbody>${minhas.map((a) => `<tr class="${a.ativo === false ? "muted" : ""}"><td>${esc(a.titulo)}</td><td>${esc(a.horaIni || "—")}${a.horaFim ? "–" + esc(a.horaFim) : ""}</td>
-          <td>${a.diaMes ? "todo dia " + a.diaMes : (a.dias || []).map((d) => DIAS[d]).join(", ")}</td><td class="acoes-linha"><button class="btn small" data-e="${a.id}">Editar</button><button class="btn small" data-x="${a.id}">${a.ativo === false ? "Reativar" : "Desativar"}</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem atividades cadastradas para esta pessoa.</td></tr>`}</tbody></table>` : ""}`;
+        ${modo === "grade" ? grade() : doDia.length ? doDia.map(linhaAtiv).join("") : `<p class="muted">Nenhuma atividade neste dia.</p>`}</div>
+        ${ger ? `<h3>Todas as atividades desta pessoa</h3><table><thead><tr><th>Atividade</th><th>Horário</th><th>Dias</th><th></th></tr></thead><tbody>${minhas.map((a) => `<tr class="${a.ativo === false ? "muted" : ""}"><td>${esc(a.titulo)}</td><td>${esc(a.horaIni || "—")}${a.horaFim ? "–" + esc(a.horaFim) : ""}</td>
+          <td>${a.data ? "só em " + a.data.split("-").reverse().join("/") : [...(a.diaMes ? ["todo dia " + a.diaMes] : []), ...((a.diasMes || []).length ? ["todo dia " + a.diasMes.join(" e ")] : []), ...(a.dias || []).map((d) => DIAS[d])].join(", ")}</td><td class="acoes-linha"><button class="btn small" data-e="${a.id}">Editar</button><button class="btn small" data-x="${a.id}">${a.ativo === false ? "Reativar" : "Desativar"}</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem atividades cadastradas para esta pessoa.</td></tr>`}</tbody></table>` : ""}`;
     };
     const modal = (a = {}) => abrirModal(a.id ? "Editar atividade" : "Nova atividade", `<label>Pessoa<select name="pessoaId">${opts(pes, a.pessoaId || pid)}</select></label>
       <label>Atividade<input name="titulo" required value="${esc(a.titulo || "")}"></label>
       <div class="duas"><label>Horário fixo – início (opcional)<input type="time" name="horaIni" value="${esc(a.horaIni || "")}"></label><label>Término (opcional)<input type="time" name="horaFim" value="${esc(a.horaFim || "")}"></label></div>
       <div>Dias da semana:<div class="dias-chk">${DIAS.map((n, i) => `<label><input type="checkbox" name="d${i}" ${(a.dias || [1, 2, 3, 4, 5]).includes(i) ? "checked" : ""}> ${n}</label>`).join("")}</div></div>
+      <label>Ou todo dia do mês (ex.: 2, 15) — opcional<input name="diasMes" value="${esc((a.diasMes || []).join(", "))}" placeholder="2, 15"></label>
       <label>Observação<input name="obs" value="${esc(a.obs || "")}"></label>`, async (f) => {
-      const dias = DIAS.map((_, i) => i).filter((i) => f["d" + i]); if (!dias.length) throw new Error("Marque ao menos um dia.");
-      const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: f.pessoaId, pessoaNome: p?.nome || "", titulo: f.titulo.trim(), horaIni: f.horaIni, horaFim: f.horaFim, dias, obs: f.obs, ativo: a.ativo !== false };
+      const dias = DIAS.map((_, i) => i).filter((i) => f["d" + i]), diasMes = String(f.diasMes || "").split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 31); if (!a.data && !dias.length && !diasMes.length) throw new Error("Marque ao menos um dia da semana ou informe dias do mês.");
+      const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: f.pessoaId, pessoaNome: p?.nome || "", titulo: f.titulo.trim(), horaIni: f.horaIni, horaFim: f.horaFim, dias, diasMes, obs: f.obs, ativo: a.ativo !== false };
       a.id ? await updateDoc(doc(db, "timeAtividades", a.id), d) : await addDoc(collection(db, "timeAtividades"), { ...d, criadoPor: me.nome, criadoEm: serverTimestamp() });
     });
     $("#tgP").onchange = (e) => { pid = e.target.value; sessionStorage.setItem("timePessoa", pid); desenhar(); };
     $("#tgNova") && ($("#tgNova").onclick = () => modal());
+    btnModo(); $("#tgModo").onclick = () => { modo = modo === "grade" ? "lista" : "grade"; sessionStorage.setItem("timeModo", modo); btnModo(); desenhar(); };
+    $("#tgAli") && ($("#tgAli").onclick = () => abrirModal("📌 Alinhamentos com a equipe", `<p class="small">Cria, para cada pessoa marcada, um bloco de tempo no horário abaixo (um depois do outro) e, para o gerente, o bloqueio correspondente. Depois dá para ajustar cada um na grade.</p>
+      <div class="duas"><label>Início<input type="time" name="ini" value="14:00"></label><label>Minutos por pessoa<input type="number" name="dur" min="5" value="15"></label></div>
+      <label>Dias do mês<input name="dm" value="2, 15"></label><label>Título<input name="tit" value="Alinhamento com o gerente (ficha de avaliação)"></label>
+      <div>Pessoas:<div class="dias-chk">${pes.filter((p) => p.cargo !== "gerente").map((p) => `<label><input type="checkbox" name="p_${p.id}" ${p.cargo ? "checked" : ""}> ${esc(p.nome)}</label>`).join("")}</div></div>`, async (f) => {
+      const dm = String(f.dm).split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 31), dur = Number(f.dur) || 15, gente = pes.filter((p) => p.cargo !== "gerente" && f["p_" + p.id]), gers = pes.filter((p) => p.cargo === "gerente");
+      if (!dm.length || !gente.length) throw new Error("Informe os dias do mês e marque ao menos uma pessoa.");
+      let n = 0, m = mins(f.ini);
+      for (const p of gente) { const ini = hAg(m), fim = hAg(m + dur); m += dur;
+        const novos = [[p, f.tit.trim()], ...gers.map((g) => [g, "Alinhamento com " + p.nome])];
+        for (const [q, titulo] of novos) { if (ats.some((x) => x.pessoaId === q.id && x.titulo === titulo)) continue;
+          await addDoc(collection(db, "timeAtividades"), { pessoaId: q.id, pessoaNome: q.nome, titulo, horaIni: ini, horaFim: fim, dias: [], diasMes: dm, obs: "Alinhamento rápido: ficha de avaliação", ativo: true, criadoPor: me.nome, criadoEm: serverTimestamp() }); n++; } }
+      toast(`${n} blocos criados.${gers.length ? "" : " Nenhum usuário com cargo Gerente: só os blocos das pessoas foram criados."}`); telaAgenda(v); }));
     $("#tgRot") && ($("#tgRot").onclick = async () => { let n = 0, sem = [];
       for (const [cargo, lst] of Object.entries(ROTINAS)) { const gente = pes.filter((p) => p.cargo === cargo); if (!gente.length) { sem.push(cargo); continue; }
         for (const p of gente) for (const r of lst) { if (ats.some((a) => a.pessoaId === p.id && a.titulo === r.titulo)) continue;
@@ -74,14 +106,22 @@ export function iniciarTime(c) {
       L.sort(); if (!L.length) return;
       $("#tgAtraso").innerHTML = `<div class="card" style="border:2px solid #d98a00"><b>⏰ Atrasados e próximos do prazo</b>${L.map(([d, tx]) => `<div class="small">${d < h ? `<span class="tag alerta" style="background:#fde0e0;color:#a11">ATRASADO</span>` : `<span class="tag alerta">em breve</span>`} ${esc(tx)}</div>`).join("")}</div>`; })();
     $("#tgCorpo").onclick = async (e) => {
+      const al = e.target.closest("[data-alm]"); if (al) { e.preventDefault(); return abrirModal("Horário de almoço", `<div class="duas"><label>Início<input type="time" name="ii" value="${cfg.ii || "12:00"}"></label><label>Fim<input type="time" name="fi" value="${cfg.fi || "14:00"}"></label></div><p class="small muted">Vale para a grade e para o ponto (descanso).</p>`, async (f) => { cfg = { ...cfg, ii: f.ii, fi: f.fi }; await setDoc(doc(db, "timeConfig", "geral"), cfg, { merge: true }); desenhar(); }); }
       const b = e.target.closest("button"); if (!b) return;
       if (b.id === "tgAnt") { sem = mais(sem, -7); dia = sem; return desenhar(); }
       if (b.id === "tgPro") { sem = mais(sem, 7); dia = sem; return desenhar(); }
       if (b.dataset.d) { dia = b.dataset.d; return desenhar(); }
       if (b.dataset.c) { const id = b.dataset.c + "_" + dia, ref = doc(db, "timeConclusoes", id); b.disabled = true;
-        if ((await concluidas(dia, dia)).has(id)) await deleteDoc(ref); else await setDoc(ref, { atividadeId: b.dataset.c, pessoaId: pid, data: dia, por: me.nome, em: serverTimestamp() });
+        if ((await concluidasDet(dia, dia)).has(id)) await deleteDoc(ref); else await setDoc(ref, { atividadeId: b.dataset.c, pessoaId: pid, data: dia, por: me.nome, em: serverTimestamp() });
         return desenhar(); }
+      if (b.dataset.ok || b.dataset.no) { const aid = b.dataset.ok || b.dataset.no, val = b.dataset.ok ? "sim" : "nao", id = aid + "_" + dia, ref = doc(db, "timeConclusoes", id), ex = (await concluidasDet(dia, dia)).get(id); b.disabled = true;
+        try { if (ex?.confirmacao === val) { if (ex.por) await setDoc(ref, { atividadeId: aid, pessoaId: pid, data: dia, por: ex.por, em: ex.em || serverTimestamp() }); else await deleteDoc(ref); } // clicar de novo tira a confirmação
+          else await setDoc(ref, { atividadeId: aid, pessoaId: pid, data: dia, por: ex?.por || "", em: ex?.em || serverTimestamp(), confirmacao: val, confirmadoPor: me.nome, confirmadoEm: serverTimestamp() });
+        } catch (er) { toast("Não consegui gravar (publique o firestore.rules de novo): " + er.message); }
+        return desenhar(); }
+      if (b.dataset.add) return modal({ pessoaId: pid, horaIni: b.dataset.add, horaFim: hAg(mins(b.dataset.add) + 30), dias: [dt(dia).getDay()] });
       if (b.dataset.e) return modal(ats.find((x) => x.id === b.dataset.e));
+      if (b.dataset.alm) { e.preventDefault(); return abrirModal("Horário de almoço", `<div class="duas"><label>Início<input type="time" name="ii" value="${cfg.ii || "12:00"}"></label><label>Fim<input type="time" name="fi" value="${cfg.fi || "14:00"}"></label></div><p class="small muted">Vale para a grade e para o ponto (descanso).</p>`, async (f) => { cfg = { ...cfg, ii: f.ii, fi: f.fi }; await setDoc(doc(db, "timeConfig", "geral"), cfg, { merge: true }); desenhar(); }); }
       if (b.dataset.x) { const a = ats.find((x) => x.id === b.dataset.x); await updateDoc(doc(db, "timeAtividades", a.id), { ativo: a.ativo === false }); a.ativo = a.ativo === false; return desenhar(); }
     };
     desenhar();
@@ -422,7 +462,8 @@ export function iniciarTime(c) {
   }
 
   /* ===== APONTAMENTOS DO TIME (só Master e Gerente) ===== */
-  const TIPOS_NOTA = [["obs", "Observação"], ["dev", "Ponto a desenvolver"], ["elogio", "Elogio / destaque"], ["orient", "Orientação dada"]];
+  const TIPOS_NOTA = [["obs", "Observação"], ["dev", "Ponto a desenvolver"], ["elogio", "Elogio / destaque"], ["orient", "Orientação dada"], ["expl", "Explicação / alinhamento"], ["acordo", "Acordo feito"]];
+  const comprime = (file) => new Promise((ok, no) => { const r = new FileReader(); r.onerror = () => no(new Error("Não consegui ler a imagem.")); r.onload = () => { const im = new Image(); im.onerror = () => no(new Error("Imagem inválida.")); im.onload = () => { const k = Math.min(1, 1000 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); ok(cv.toDataURL("image/jpeg", 0.72)); }; im.src = r.result; }; r.readAsDataURL(file); });
   const STATUS_NOTA = ["Em acompanhamento", "Conversado com a pessoa", "Resolvido"];
   const notasDe = async (pessoaId, de, ate) => (await lista("timeApontamentos", where("pessoaId", "==", pessoaId))).filter((n) => (!de || n.data >= de) && (!ate || n.data <= ate)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
   async function carregarNotasAv(a) { const box = $("#avNotas"); if (!box) return; try { const ns = await notasDe(a.pessoaId, a.periodo + "-01", fimDoMes(a.periodo));
@@ -433,7 +474,7 @@ export function iniciarTime(c) {
     const recarrega = async () => { todas = sel ? await lista("timeApontamentos", where("pessoaId", "==", sel)) : []; des(); };
     const nt = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
     v.innerHTML = `<div class="barra"><h2>Apontamentos do time</h2><select id="ntP">${pes.map((p) => `<option value="${p.id}">${esc(p.nome)}${p.cargo ? " · " + esc((CARGOS.find((c) => c.id === p.cargo) || {}).nome || "") : ""}</option>`).join("")}</select>
-      <label class="inline">Mês <input type="month" id="ntMes" value="${mes}"></label><button class="btn small" id="ntTodos">Ver todo o histórico</button><button class="btn primary" id="ntNovo">+ Novo apontamento</button><button class="btn small" id="ntPrint">🖨 Resumo para o feedback</button><button class="btn small" id="ntMail">✉ Enviar por e-mail / exportar</button></div>
+      <label class="inline">Mês <input type="month" id="ntMes" value="${mes}"></label><button class="btn small" id="ntTodos">Ver todo o histórico</button><button class="btn primary" id="ntNovo">+ Novo apontamento</button><button class="btn" id="ntAli">🗓 Preparar alinhamento (semanal / quinzenal)</button><button class="btn small" id="ntPrint">🖨 Resumo para o feedback</button><button class="btn small" id="ntMail">✉ Enviar por e-mail / exportar</button></div>
       <p class="muted small">🔒 Só Master e Gerente veem. O objetivo não é repreender: é registrar o que aconteceu para <b>trabalhar com a pessoa</b>, perceber se se repete e usar na avaliação mensal.</p><div id="ntCorpo"></div>`;
     let verTodos = false;
     const des = () => { const p = pes.find((x) => x.id === sel), cut = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
@@ -444,7 +485,7 @@ export function iniciarTime(c) {
         ${Object.values(rec).filter((r) => r.n >= 2).length ? `<p class="small" style="margin:6px 0"><b>🔁 Temas que se repetiram (últimos 90 dias):</b> ${Object.values(rec).filter((r) => r.n >= 2).map((r) => `<span class="tag alerta">${esc(r.tema)} · ${r.n}x</span>`).join(" ")}</p>` : ""}</div>
         ${lst.map((n) => { const r = n.tema ? rec[nt(n.tema)] : null; return `<div class="card" style="margin:8px 0;border-left:5px solid ${n.tipo === "elogio" ? "#1b9e4b" : n.tipo === "dev" ? "#d98a00" : "#2f6fd0"}">
           <div><b>${esc(br(n.data))}${n.hora ? " às " + esc(n.hora) : ""}</b> <span class="tag neutro">${esc((TIPOS_NOTA.find((x) => x[0] === n.tipo) || [0, "Observação"])[1])}</span>${n.tema ? ` <span class="tag ok">${esc(n.tema)}</span>` : ""}${r && r.n >= 2 && n.data >= cut ? ` <span class="tag alerta">repetido ${r.n}x em 90 dias</span>` : ""} <span class="tag ${n.status === "Resolvido" ? "ok" : "alerta"}">${esc(n.status || "")}</span></div>
-          <p style="margin:6px 0;white-space:pre-wrap">${esc(n.texto)}</p>${n.plano ? `<p class="small" style="margin:4px 0;white-space:pre-wrap"><b>↳ Como vou trabalhar:</b> ${esc(n.plano)}</p>` : ""}
+          <p style="margin:6px 0;white-space:pre-wrap">${esc(n.texto)}</p>${n.plano ? `<p class="small" style="margin:4px 0;white-space:pre-wrap"><b>↳ Como vou trabalhar:</b> ${esc(n.plano)}</p>` : ""}${n.acordos ? `<p class="small" style="margin:4px 0;white-space:pre-wrap"><b>🤝 Acordos:</b> ${esc(n.acordos)}</p>` : ""}${(n.imagens || []).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">${n.imagens.map((s) => `<a href="${s}" target="_blank"><img src="${s}" style="height:70px;border-radius:6px;border:1px solid #cdd"></a>`).join("")}</div>` : ""}${n.alinhadoEm ? `<div class="small muted">✔ Alinhado com a pessoa em ${esc(br(n.alinhadoEm))}</div>` : ""}
           <div class="muted small">Registrado por ${esc(n.criadoPor || "")}</div><div class="acoes-linha"><button class="btn small" data-e="${n.id}">Editar</button><button class="btn small danger" data-x="${n.id}">Excluir</button></div></div>`; }).join("") || `<p class="muted">Nenhum apontamento neste período.</p>`}`; };
     const form = (n) => abrirModal(n ? "Editar apontamento" : "Novo apontamento", `<label>Colaborador(a)<select name="pessoaId">${pes.map((p) => `<option value="${p.id}" ${p.id === (n?.pessoaId || sel) ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
       <div class="duas"><label>Data<input type="date" name="data" required value="${n?.data || hoje()}"></label><label>Hora<input type="time" name="hora" required value="${n?.hora || new Date().toTimeString().slice(0, 5)}"></label></div>
@@ -452,13 +493,29 @@ export function iniciarTime(c) {
       <label>Tema (ajuda a ver se repete)<input name="tema" list="ntTemas" value="${esc(n?.tema || "")}" placeholder="ex.: postura com tutor, pontualidade, organização"></label><datalist id="ntTemas">${[...new Set(todas.map((x) => x.tema).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
       <label>O que aconteceu / o que observei<textarea name="texto" rows="4" required>${esc(n?.texto || "")}</textarea></label>
       <label>Como vou trabalhar isso com a pessoa<textarea name="plano" rows="3">${esc(n?.plano || "")}</textarea></label>
+      <label>Acordos feitos com a pessoa (se houver)<textarea name="acordos" rows="2">${esc(n?.acordos || "")}</textarea></label>
+      <label>Fotos / prints (opcional, até 3)<input type="file" name="fotos" accept="image/*" multiple></label>${(n?.imagens || []).length ? `<div class="small muted">Já anexadas: ${n.imagens.length} (ao escolher novas fotos, elas são somadas; máx. 3)</div>` : ""}
       <label>Situação<select name="status">${opts(STATUS_NOTA, n?.status || "Em acompanhamento")}</select></label>`,
-      async (f) => { const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: p.id, pessoaNome: p.nome, data: f.data, hora: f.hora, tipo: f.tipo, tema: f.tema.trim(), texto: f.texto.trim(), plano: f.plano.trim(), status: f.status };
+      async (f, formEl) => {
+        const arq = [...(formEl.querySelector('[name="fotos"]').files || [])], imagens = [...(n?.imagens || [])];
+        for (const a of arq) { if (imagens.length >= 3) break; imagens.push(await comprime(a)); } const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: p.id, pessoaNome: p.nome, data: f.data, hora: f.hora, tipo: f.tipo, tema: f.tema.trim(), texto: f.texto.trim(), plano: f.plano.trim(), acordos: f.acordos.trim(), imagens, status: f.status, ...(f.status === "Resolvido" || f.status === "Conversado com a pessoa" ? { alinhadoEm: n?.alinhadoEm || hoje() } : {}) };
         if (n) await updateDoc(doc(db, "timeApontamentos", n.id), { ...d, editadoPor: me.nome, editadoEm: serverTimestamp() }); else await addDoc(collection(db, "timeApontamentos"), { ...d, criadoPor: me.nome, criadoUid: me.uid, criadoEm: serverTimestamp() });
         sel = p.id; $("#ntP").value = sel; await recarrega(); toast("Apontamento salvo."); });
     $("#ntP").onchange = (e) => { sel = e.target.value; recarrega(); }; $("#ntMes").onchange = (e) => { mes = e.target.value || mes; verTodos = false; des(); };
     $("#ntTodos").onclick = () => { verTodos = !verTodos; $("#ntTodos").textContent = verTodos ? "Ver só o mês" : "Ver todo o histórico"; des(); };
     $("#ntNovo").onclick = () => form(null);
+    $("#ntAli").onclick = () => { const p = pes.find((x) => x.id === sel), emAberto = todas.filter((n) => n.status !== "Resolvido" && n.status !== "Conversado com a pessoa").sort((a, b) => String(a.data).localeCompare(String(b.data)));
+      const rec = {}; todas.filter((n) => n.tema).forEach((n) => { const k = nt(n.tema); (rec[k] ??= { tema: n.tema, n: 0 }).n++; });
+      abrirModal("Preparar alinhamento — " + p.nome, `<p class="small muted">Aqui estão os apontamentos <b>ainda não conversados</b>. Marque os que vai levar para a conversa; ao salvar, eles passam para "Conversado com a pessoa" com a data de hoje.</p>
+        <div class="duas"><label>Data do alinhamento<input type="date" name="dataAli" value="${hoje()}"></label><label>Tipo<select name="freq"><option>Semanal</option><option>Quinzenal</option><option>Outro</option></select></label></div>
+        ${emAberto.map((n) => `<label style="flex-direction:row;gap:8px;align-items:flex-start"><input type="checkbox" name="n_${n.id}" checked><span><b>${esc(br(n.data))}</b> ${n.tema ? `<span class="tag ok">${esc(n.tema)}${rec[nt(n.tema)]?.n >= 2 ? " · " + rec[nt(n.tema)].n + "x" : ""}</span>` : ""}<br>${esc(n.texto)}${n.plano ? `<br><i class="small">Como trabalhar: ${esc(n.plano)}</i>` : ""}</span></label>`).join("") || `<p class="muted">Nada em aberto. 👍</p>`}
+        <label>Anotações do alinhamento / o que ficou combinado<textarea name="resumo" rows="3"></textarea></label>
+        <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="imprime" checked> Abrir a pauta para imprimir</label>`,
+        async (f) => { const marc = emAberto.filter((n) => f["n_" + n.id]);
+          if (f.imprime && marc.length) docImpressao(`<h2>Pauta de alinhamento ${esc(f.freq.toLowerCase())} — ${esc(p.nome)}</h2><p>${esc(br(f.dataAli))} · Uso interno (gestão)</p>${marc.map((n) => `<div style="border-left:4px solid #2f6fd0;padding:4px 8px;margin:8px 0"><b>${esc(br(n.data))}</b>${n.tema ? " · " + esc(n.tema) : ""}<br>${esc(n.texto)}${n.plano ? `<br><i>Como trabalhar:</i> ${esc(n.plano)}` : ""}</div>`).join("")}<p><b>Combinados:</b> ${esc(f.resumo || "")}</p><br><p>_______________________ Gestor(a) &nbsp;&nbsp;&nbsp; _______________________ ${esc(p.nome)}</p>`, "a4", "Alinhamento " + p.nome);
+          for (const n of marc) await updateDoc(doc(db, "timeApontamentos", n.id), { status: "Conversado com a pessoa", alinhadoEm: f.dataAli });
+          if (f.resumo.trim()) await addDoc(collection(db, "timeApontamentos"), { pessoaId: p.id, pessoaNome: p.nome, data: f.dataAli, hora: new Date().toTimeString().slice(0, 5), tipo: "expl", tema: "Alinhamento " + f.freq.toLowerCase(), texto: f.resumo.trim(), plano: "", acordos: "", imagens: [], status: "Conversado com a pessoa", alinhadoEm: f.dataAli, criadoPor: me.nome, criadoUid: me.uid, criadoEm: serverTimestamp() });
+          await recarrega(); toast("Alinhamento registrado."); }, "Registrar alinhamento"); };
     $("#ntCorpo").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; const n = todas.find((x) => x.id === (b.dataset.e || b.dataset.x)); if (!n) return;
       if (b.dataset.e) return form(n); if (confirm("Excluir este apontamento?")) { await deleteDoc(doc(db, "timeApontamentos", n.id)); recarrega(); } };
     $("#ntPrint").onclick = () => { const p = pes.find((x) => x.id === sel), lst = todas.filter((n) => verTodos || String(n.data).startsWith(mes)).sort((a, b) => String(a.data).localeCompare(String(b.data)));
