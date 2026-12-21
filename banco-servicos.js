@@ -50,28 +50,49 @@ export function iniciarBanco(c) {
   }
 
   let busca = "", fGrupo = "", fSub = "";
+  const sel = new Set();
   async function tela(v) {
     const rows = await carregarBanco(true), edit = podeEditar();
     const grupos = [...new Set(rows.map((r) => r.grupo).filter(Boolean))].sort();
-    v.innerHTML = `<div class="barra"><h2>Banco de serviços VetPlus</h2><input id="bB" placeholder="Buscar serviço, código ou médico…" value="${esc(busca)}">
+    v.innerHTML = `<div class="barra"><h2>Listagem de serviços particular (VetPlus)</h2><input id="bB" placeholder="Buscar serviço, código ou médico…" value="${esc(busca)}">
       <select id="bG"><option value="">Todos os grupos</option>${grupos.map((g) => `<option ${g === fGrupo ? "selected" : ""}>${esc(g)}</option>`).join("")}</select><select id="bS"></select>
       <button class="btn" id="bExp">⬇ Exportar planilha</button>${edit ? `<button class="btn" id="bImp">⬆ Importar planilha</button><button class="btn primary" id="bNovo">+ Novo serviço</button>` : ""}</div>
     <p class="muted small">É daqui que saem os preços do <b>Novo orçamento</b> e os valores dos profissionais de imagem na <b>Requisição</b>. Para corrigir muita coisa de uma vez: exporte, ajuste na planilha e importe de volta (o <b>Código</b> identifica o serviço: com código existente a linha atualiza, sem código cria).${edit ? "" : " Só Master e Gerente editam."}</p>
-    <p class="small" id="bInfo"></p><div class="tabela-wrap"><table><thead><tr><th>Código</th><th>Serviço</th><th>Grupo</th><th>Subgrupo</th><th>Preço</th>${edit ? "<th>Custo</th><th>Margem</th>" : ""}<th>Un.</th><th></th></tr></thead><tbody id="bTb"></tbody></table></div>`;
+    ${edit ? `<div class="card" id="bAj"><b>⚙ Ajustar preços em lote</b> <span class="muted small">— pesquise a categoria (ex.: Quimioterapia), marque os serviços e aplique um ajuste.</span>
+      <div class="barra" style="margin-top:6px"><select id="ajModo"><option value="pct-">Diminuir em %</option><option value="pct+">Aumentar em %</option><option value="rs-">Diminuir em R$</option><option value="rs+">Aumentar em R$</option></select>
+      <input id="ajVal" placeholder="Valor (ex.: 10 ou 5)" style="width:150px" inputmode="decimal"><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="ajRed" checked> Arredondar para R$ inteiro</label>
+      <button class="btn" id="ajMarcar">Marcar todos da lista</button><button class="btn" id="ajLimpar">Limpar marcação</button><button class="btn primary" id="ajGo">Ver e aplicar</button></div><div class="small" id="ajInfo"></div></div>` : ""}
+    <p class="small" id="bInfo"></p><div class="tabela-wrap"><table><thead><tr><th>${edit ? `<input type="checkbox" id="bAll" title="Marcar todos os que aparecem na lista">` : ""}</th><th>Código</th><th>Serviço</th><th>Grupo</th><th>Subgrupo</th><th>Preço</th>${edit ? "<th>Custo</th><th>Margem</th>" : ""}<th>Un.</th><th></th></tr></thead><tbody id="bTb"></tbody></table></div>`;
     const desenhar = () => {
       const subs = [...new Set(rows.filter((r) => !fGrupo || r.grupo === fGrupo).map((r) => r.subgrupo).filter(Boolean))].sort();
       $("#bS").innerHTML = `<option value="">Todos os subgrupos</option>` + subs.map((s) => `<option ${s === fSub ? "selected" : ""}>${esc(s)}</option>`).join("");
       const q = norm(busca), lista = rows.filter((r) => (!fGrupo || r.grupo === fGrupo) && (!fSub || r.subgrupo === fSub) && (!q || norm(`${r.codigo} ${r.nome}`).includes(q))), mostra = lista.slice(0, 300);
       $("#bInfo").textContent = `${lista.length} serviço(s) de ${rows.length}${lista.length > 300 ? " — mostrando os 300 primeiros, refine a busca" : ""}.`;
-      $("#bTb").innerHTML = mostra.map((r) => `<tr><td class="small">${esc(r.codigo || "")}</td><td><b>${esc(r.nome)}</b>${r.descricao ? `<div class="muted small">${esc(r.descricao)}</div>` : ""}</td><td class="small">${esc(r.grupo || "")}</td><td class="small">${esc(r.subgrupo || "")}</td>
+      $("#bTb").innerHTML = mostra.map((r) => `<tr><td>${edit ? `<input type="checkbox" data-s="${r.id}" ${sel.has(r.id) ? "checked" : ""}>` : ""}</td><td class="small">${esc(r.codigo || "")}</td><td><b>${esc(r.nome)}</b>${r.descricao ? `<div class="muted small">${esc(r.descricao)}</div>` : ""}</td><td class="small">${esc(r.grupo || "")}</td><td class="small">${esc(r.subgrupo || "")}</td>
         <td>${r.preco != null ? brl(r.preco) : "—"}</td>${edit ? `<td>${r.custo != null ? brl(r.custo) : "—"}</td><td class="small">${r.custo != null && r.preco ? Math.round((1 - r.custo / r.preco) * 100) + "%" : ""}</td>` : ""}<td class="small">${esc(r.unidade || "")}</td>
-        <td>${edit ? `<button class="btn small" data-e="${r.id}">Editar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">${rows.length ? "Nada encontrado." : "O banco está vazio. Clique em “Importar planilha” e escolha a planilha de serviços da clínica."}</td></tr>`;
+        <td>${edit ? `<button class="btn small" data-e="${r.id}">Editar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="10" class="muted">${rows.length ? "Nada encontrado." : "O banco está vazio. Clique em “Importar planilha” e escolha a planilha de serviços da clínica."}</td></tr>`;
     };
     desenhar();
     $("#bB").oninput = (e) => { busca = e.target.value; desenhar(); };
     $("#bG").onchange = (e) => { fGrupo = e.target.value; fSub = ""; desenhar(); };
     $("#bS").onchange = (e) => { fSub = e.target.value; desenhar(); };
     $("#bTb").onclick = (e) => { const b = e.target.closest("[data-e]"); if (b) modalServico(rows.find((r) => r.id === b.dataset.e)); };
+    const filtrada = () => { const q = norm(busca); return rows.filter((r) => (!fGrupo || r.grupo === fGrupo) && (!fSub || r.subgrupo === fSub) && (!q || norm(`${r.codigo} ${r.nome}`).includes(q))); };
+    const atualizaSel = () => { $("#ajInfo") && ($("#ajInfo").textContent = sel.size ? `${sel.size} serviço(s) marcado(s).` : "Nenhum serviço marcado."); };
+    atualizaSel();
+    $("#bTb").onchange = (e) => { const c = e.target.closest("[data-s]"); if (!c) return; c.checked ? sel.add(c.dataset.s) : sel.delete(c.dataset.s); atualizaSel(); };
+    $("#bAll") && ($("#bAll").onchange = (e) => { filtrada().forEach((r) => (e.target.checked ? sel.add(r.id) : sel.delete(r.id))); desenhar(); atualizaSel(); });
+    $("#ajMarcar") && ($("#ajMarcar").onclick = () => { filtrada().forEach((r) => sel.add(r.id)); desenhar(); atualizaSel(); });
+    $("#ajLimpar") && ($("#ajLimpar").onclick = () => { sel.clear(); desenhar(); atualizaSel(); });
+    $("#ajGo") && ($("#ajGo").onclick = () => {
+      const alvo = rows.filter((r) => sel.has(r.id) && r.preco != null); const val = num($("#ajVal").value), modo = $("#ajModo").value, red = $("#ajRed").checked;
+      if (!alvo.length) return toast("Marque pelo menos um serviço com preço."); if (val == null || val <= 0) return toast("Digite o valor do ajuste.");
+      const novo = (p) => { let n = modo === "pct-" ? p * (1 - val / 100) : modo === "pct+" ? p * (1 + val / 100) : modo === "rs-" ? p - val : p + val; n = Math.max(0, n); return red ? Math.round(n) : Math.round(n * 100) / 100; };
+      const nomeModo = { "pct-": `diminuir ${val}%`, "pct+": `aumentar ${val}%`, "rs-": `diminuir ${brl(val)}`, "rs+": `aumentar ${brl(val)}` }[modo];
+      abrirModal("Conferir o ajuste", `<p>Vou <b>${nomeModo}</b> em <b>${alvo.length}</b> serviço(s). Veja os primeiros:</p><div class="tabela-wrap"><table><thead><tr><th>Serviço</th><th>Antes</th><th>Depois</th></tr></thead><tbody>${alvo.slice(0, 12).map((r) => `<tr><td class="small">${esc(r.nome)}</td><td>${brl(r.preco)}</td><td><b>${brl(novo(r.preco))}</b></td></tr>`).join("")}</tbody></table></div>${alvo.length > 12 ? `<p class="muted small">…e mais ${alvo.length - 12}.</p>` : ""}<p class="muted small">Preço mínimo e custo não mudam. Dica: exporte a planilha antes, como cópia de segurança.</p>`,
+      async () => { for (let i = 0; i < alvo.length; i += 200) { const b = writeBatch(db); alvo.slice(i, i + 200).forEach((r) => b.update(doc(db, "bancoServicos", r.id), { preco: novo(r.preco) })); await b.commit(); }
+        cache = null; sel.clear(); toast(`${alvo.length} preço(s) ajustado(s).`); }, "Aplicar ajuste");
+    });
     $("#bNovo") && ($("#bNovo").onclick = () => modalServico({}));
     $("#bImp") && ($("#bImp").onclick = modalImportar);
     $("#bExp").onclick = async () => {
