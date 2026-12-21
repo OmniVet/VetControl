@@ -10,6 +10,7 @@ service cloud.firestore {
     function temPerfil() { return logado() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function ativo() { return temPerfil() && perfil().ativo == true; }
     function master() { return ativo() && (perfil().role == "master" || perfil().get("cargo", "") == "proprietario"); }
+    function docsAcesso() { return master() || (ativo() && perfil().get("cargo", "") in ["gerente", "auxadm"]); }
     function gerente() { return ativo() && perfil().cargo == "gerente"; }
     // Níveis: chefe(master)=100 · proprietário=90 · gerente(RH)=80 · auxiliar administrativo=60 · demais=10
     function nv(c) { return c == "proprietario" ? 100 : c == "gerente" ? 80 : c == "auxadm" ? 60 : 10; }
@@ -237,13 +238,15 @@ service cloud.firestore {
       allow delete: if false;
     }
     // Documentação e treinamentos do time: só Master e Gerente
-    match /timeDocModelos/{id} { allow read, write: if master() || gerente(); }
-    match /clinicaDocs/{id} { allow read, write: if master() || gerente(); }
+    match /timeDocModelos/{id} { allow read, write: if docsAcesso(); }
+    match /clinicaDocs/{id} { allow read, write: if docsAcesso(); }
     match /reunioes/{id} { allow read, write: if master() || gerente(); }
+    match /docPessoas/{id} { allow read, write: if docsAcesso(); }
+    match /docEntregas/{id} { allow read, write: if docsAcesso(); }
     match /timeEstagio/{id} { allow read, write: if master() || gerente(); }
     match /timeApontamentos/{id} { allow read, write: if master() || gerente(); }
-    match /timeCheck/{id} { allow read, write: if master() || gerente(); }
-    match /timeDocAssin/{id} { allow read, write: if master() || gerente(); }
+    match /timeCheck/{id} { allow read, write: if docsAcesso(); }
+    match /timeDocAssin/{id} { allow read, write: if docsAcesso(); }
     match /timeTreinos/{id} { allow read, write: if master() || gerente(); }
     match /timeConfig/{id} {
       allow read: if ativo();
