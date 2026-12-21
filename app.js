@@ -1052,7 +1052,7 @@ async function telaUsuarios(v) {
   ${us.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${abaixo(u) ? `<select data-cg="${u.id}" class="small"><option value="">— definir —</option>${opts(cargosPermitidos, u.cargo)}</select>` : esc((CARGOS.find((c) => c.id === u.cargo) || {}).nome || "—")}</td><td>${u.role === "master" ? "Chefe" : u.role}</td><td>${u.ativo ? `<span class="tag ok">Ativo</span>` : `<span class="tag critico">Bloqueado</span>`}</td>
     <td class="acoes-linha">${u.id === usuario.uid ? "<span class='muted small'>você</span>" : abaixo(u) ? `<button class="btn small" data-t="${u.id}">${u.ativo ? "Bloquear acesso" : "Ativar"}</button>
     <select data-r="${u.id}" class="small">${opts(isMaster() ? ["usuario", "estoquista", "master"] : ["usuario", "estoquista"], u.role)}</select>
-    <button class="btn small" data-s="${esc(u.email)}">Enviar redefinição de senha</button>` : "<span class='muted small'>nível acima do seu</span>"}</td></tr>`).join("")}
+    <button class="btn small" data-wz="${u.id}" title="WhatsApp (usado nos avisos de reunião)">📱 ${u.whatsapp ? esc(u.whatsapp) : "WhatsApp"}</button><button class="btn small" data-s="${esc(u.email)}">Enviar redefinição de senha</button>` : "<span class='muted small'>nível acima do seu</span>"}</td></tr>`).join("")}
   </tbody></table>`;
   $("#novoU").onclick = () => abrirModal("Novo usuário", `
     <label>Nome<input name="nome" required></label>
@@ -1081,6 +1081,7 @@ async function telaUsuarios(v) {
   v.querySelectorAll("[data-t]").forEach((b) => (b.onclick = async () => { await updateDoc(doc(db, "users", b.dataset.t), { ativo: !u(b.dataset.t).ativo }); render(); }));
   v.querySelectorAll("select[data-r]").forEach((sel) => (sel.onchange = async () => { await updateDoc(doc(db, "users", sel.dataset.r), { role: sel.value }); toast("Perfil alterado."); render(); }));
   v.querySelectorAll("select[data-cg]").forEach((sel) => (sel.onchange = async () => { await updateDoc(doc(db, "users", sel.dataset.cg), { cargo: sel.value }); toast("Cargo alterado."); }));
+  v.querySelectorAll("[data-wz]").forEach((b) => (b.onclick = async () => { const u = us.find((x) => x.id === b.dataset.wz), n = prompt("WhatsApp de " + u.nome + " (com DDD):", u.whatsapp || ""); if (n === null) return; try { await updateDoc(doc(db, "users", u.id), { whatsapp: n.trim() }); toast("Número salvo."); render(); } catch (e) { toast("Sem permissão: " + e.message); } }));
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => { await sendPasswordResetEmail(auth, b.dataset.s); toast("E-mail de redefinição enviado."); }));
 }
 

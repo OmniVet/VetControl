@@ -23,7 +23,7 @@ export function iniciarTime(c) {
   // conta como feito o que a pessoa marcou ou o gerente confirmou; "não cumprida" (confirmação do gerente) tira da conta
   const concluidas = async (ini, fim) => new Set([...(await concluidasDet(ini, fim))].filter(([, x]) => x.confirmacao !== "nao").map(([k]) => k));
   const podeGer = () => isMaster() || ["gerente", "proprietario"].includes(eu()?.cargo);
-  const ocorre = (a, d) => { const w = dt(d).getDay(), n = dt(d).getDate(); return (a.dias || []).includes(w) || (a.diaMes && a.diaMes === n) || (a.diasMes || []).includes(n); };
+  const ocorre = (a, d) => { const w = dt(d).getDay(), n = dt(d).getDate(); return (a.data ? a.data === d : (a.dias || []).includes(w)) || (a.diaMes && a.diaMes === n) || (a.diasMes || []).includes(n); };
   const mins = (h) => { const [a, b] = String(h || "").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
   const hAg = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 
@@ -68,7 +68,7 @@ export function iniciarTime(c) {
         <div class="tabs" style="margin-top:10px">${intervalo(sem, fimSem).map((d) => `<button class="btn ${d === dia ? "ativo" : ""}" data-d="${d}">${DIAS[dt(d).getDay()]} ${br(d).slice(0, 5)}</button>`).join("")}</div>
         ${modo === "grade" ? grade() : doDia.length ? doDia.map(linhaAtiv).join("") : `<p class="muted">Nenhuma atividade neste dia.</p>`}</div>
         ${ger ? `<h3>Todas as atividades desta pessoa</h3><table><thead><tr><th>Atividade</th><th>Horário</th><th>Dias</th><th></th></tr></thead><tbody>${minhas.map((a) => `<tr class="${a.ativo === false ? "muted" : ""}"><td>${esc(a.titulo)}</td><td>${esc(a.horaIni || "—")}${a.horaFim ? "–" + esc(a.horaFim) : ""}</td>
-          <td>${[...(a.diaMes ? ["todo dia " + a.diaMes] : []), ...((a.diasMes || []).length ? ["todo dia " + a.diasMes.join(" e ")] : []), ...(a.dias || []).map((d) => DIAS[d])].join(", ")}</td><td class="acoes-linha"><button class="btn small" data-e="${a.id}">Editar</button><button class="btn small" data-x="${a.id}">${a.ativo === false ? "Reativar" : "Desativar"}</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem atividades cadastradas para esta pessoa.</td></tr>`}</tbody></table>` : ""}`;
+          <td>${a.data ? "só em " + a.data.split("-").reverse().join("/") : [...(a.diaMes ? ["todo dia " + a.diaMes] : []), ...((a.diasMes || []).length ? ["todo dia " + a.diasMes.join(" e ")] : []), ...(a.dias || []).map((d) => DIAS[d])].join(", ")}</td><td class="acoes-linha"><button class="btn small" data-e="${a.id}">Editar</button><button class="btn small" data-x="${a.id}">${a.ativo === false ? "Reativar" : "Desativar"}</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sem atividades cadastradas para esta pessoa.</td></tr>`}</tbody></table>` : ""}`;
     };
     const modal = (a = {}) => abrirModal(a.id ? "Editar atividade" : "Nova atividade", `<label>Pessoa<select name="pessoaId">${opts(pes, a.pessoaId || pid)}</select></label>
       <label>Atividade<input name="titulo" required value="${esc(a.titulo || "")}"></label>
@@ -76,7 +76,7 @@ export function iniciarTime(c) {
       <div>Dias da semana:<div class="dias-chk">${DIAS.map((n, i) => `<label><input type="checkbox" name="d${i}" ${(a.dias || [1, 2, 3, 4, 5]).includes(i) ? "checked" : ""}> ${n}</label>`).join("")}</div></div>
       <label>Ou todo dia do mês (ex.: 2, 15) — opcional<input name="diasMes" value="${esc((a.diasMes || []).join(", "))}" placeholder="2, 15"></label>
       <label>Observação<input name="obs" value="${esc(a.obs || "")}"></label>`, async (f) => {
-      const dias = DIAS.map((_, i) => i).filter((i) => f["d" + i]), diasMes = String(f.diasMes || "").split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 31); if (!dias.length && !diasMes.length) throw new Error("Marque ao menos um dia da semana ou informe dias do mês.");
+      const dias = DIAS.map((_, i) => i).filter((i) => f["d" + i]), diasMes = String(f.diasMes || "").split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 31); if (!a.data && !dias.length && !diasMes.length) throw new Error("Marque ao menos um dia da semana ou informe dias do mês.");
       const p = pes.find((x) => x.id === f.pessoaId), d = { pessoaId: f.pessoaId, pessoaNome: p?.nome || "", titulo: f.titulo.trim(), horaIni: f.horaIni, horaFim: f.horaFim, dias, diasMes, obs: f.obs, ativo: a.ativo !== false };
       a.id ? await updateDoc(doc(db, "timeAtividades", a.id), d) : await addDoc(collection(db, "timeAtividades"), { ...d, criadoPor: me.nome, criadoEm: serverTimestamp() });
     });
