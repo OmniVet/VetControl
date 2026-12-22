@@ -198,8 +198,10 @@ onAuthStateChanged(auth, async (u) => {
 window.addEventListener("hashchange", render);
 // Setores do Início (quadrados grandes). abas: [rota, nome]
 const SETORES = [
-  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1.1 Criar requisição de exames"], ["exames-executar", "1.1.2 Esteira de requisição de exames"], ["exames-andamento", "1.1.3 Requisições aguardando laudos (laboratórios, LAB VETPLUS e médicos volantes)"], ["exames-concluidas", "1.1.4 Consulta de requisições realizadas"], ["busca-exames", "1.2 Buscador de exames inteligente"], ["exames-historico", "1.3 Histórico de requisições"]] },
-  { id: "laudos", mod: "exames", n: "2", titulo: "Laudos", icone: "📝", abas: [["laudos-pendentes", "2.1 Liberar laudos"], ["modelos", "2.2 Modelos de laudos"], ["laudos-liberados", "2.3 Consultar laudos liberados"]] },
+  { id: "solic", mod: "exames", n: "1.1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1.1 Criar requisição de exames"], ["exames-executar", "1.1.2 Esteira de requisição de exames"], ["exames-andamento", "1.1.3 Requisições aguardando laudos (laboratórios, LAB VETPLUS e médicos volantes)"], ["exames-concluidas", "1.1.4 Consulta de requisições realizadas"]] },
+  { id: "busca", mod: "exames", n: "1.2", titulo: "Buscador de exames inteligente", icone: "💡", abas: [["busca-exames", "1.2 Buscador de exames inteligente (menor preço e combinações)"]] },
+  { id: "hist-req", mod: "exames", n: "1.3", titulo: "Histórico de requisições", icone: "📅", abas: [["exames-historico", "1.3 Histórico de requisições (mês, com cores)"]] },
+  { id: "laudos", mod: "exames", n: "1.4", titulo: "Laudos", icone: "📝", abas: [["laudos-pendentes", "1.4.1 Liberar laudos"], ["modelos", "1.4.2 Modelos de laudos"], ["laudos-liberados", "1.4.3 Consultar laudos liberados"]] },
   { id: "financeiro", mod: "financeiro", n: "8", titulo: "Financeiro", icone: "💵", abas: [["planilha", "8.1 Histórico de pagamentos — exames laboratoriais"], ["prestadores", "8.1 Histórico de pagamentos — imagem e prestadores"], ["producao", "Produção por médico (semana)"], ["comparativo", "Comparativo com laboratório"], ["exportar-exames", "Exportar relatórios de pagamentos"]] },
   { id: "compras", mod: "estoque", n: "4", titulo: "Solicitação de compras", icone: "🛒", abas: [["solicitacoes", "Pedir algo ao estoquista"]] },
   { id: "forn-cat", mod: "estoque", n: "", titulo: "Fornecedores", icone: "🏷️", abas: [["forn-cat", "Fornecedores por categoria (preços e comparação)"]] },
@@ -211,7 +213,7 @@ const SETORES = [
   { id: "config", mod: "geral", n: "", titulo: "Configurações", icone: "⚙️", master: true, abas: [["usuarios", "Usuários"], ["fornecedores", "Fornecedores"], ["profissionais", "Profissionais"], ["catalogo", "Catálogo de exames"]] },
   { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
-  { id: "taxas", mod: "ambul", n: "", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "Maquininhas, taxas e regras"]] },
+  { id: "taxas", mod: "financeiro", n: "", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "Maquininhas, taxas e regras"]] },
   { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda", "7.1 Agenda Geral (compras, vendas, mensagens e prazos)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
   { id: "tutores", mod: "crm", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
@@ -228,11 +230,11 @@ const SETORES = [
   { id: "entrevista", mod: "time", n: "", titulo: "Entrevista e descrição de cargo", icone: "🗣️", entrevista: true, abas: [["entrevista", "Entrevistas por tipo de vaga (ficha com o nome do candidato)"], ["time-cargos", "Descrição de cargo (imprimir com o nome)"]] },
 ];
 const MODULOS = [
-  { id: "exames", titulo: "Módulo Exames", sub: "Requisição de exames, Buscador inteligente, Laudos e Histórico de requisições", icone: "🧪" },
+  { id: "exames", titulo: "Módulo Exames", sub: "Requisição de exames, Buscador inteligente, Histórico de requisições e Laudos", icone: "🧪" },
   { id: "estoque", titulo: "Módulo Estoque e Compras", sub: "Estoque, Inventário, Compras e Reposição por setor", icone: "📦" },
   { id: "ambul", titulo: "Módulo Ambulatorial e Recepção", sub: "Vacinação, Ambulatorial e Orçamentos", icone: "🩺" },
   { id: "crm", titulo: "Módulo 7 · Agenda Geral - CRM", sub: "Agenda geral, mensagens aos clientes, lembretes e tutores", icone: "📅" },
-  { id: "financeiro", titulo: "Módulo 8 · Financeiro", sub: "Histórico de pagamentos, produção por médico e comparativos", icone: "💵" },
+  { id: "financeiro", titulo: "Módulo 8 · Financeiro", sub: "Histórico de pagamentos, produção por médico, comparativos e taxas de maquininha", icone: "💵" },
   { id: "time", titulo: "Módulo Nosso time", sub: "Agenda de atividades, relatórios/avaliações e presença", icone: "👥" },
   { id: "geral", titulo: "Geral", sub: "Relatórios gerais e configurações", icone: "⚙️" }
 ];
@@ -1830,7 +1832,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     const ex = listaAvulsos.filter((g) => norm(g.nome) === t || chave(g.nome) === chave(termo)); if (ex.length) return ex[0];
     const ini = listaAvulsos.filter((g) => norm(g.nome).startsWith(t)); const inc = listaAvulsos.filter((g) => ws.every((w) => norm(g.nome).includes(w)));
     return [...(ini.length ? ini : inc)].sort((p, q) => p.nome.length - q.nome.length)[0] || null; };
-  $("#multiBtn").onclick = () => { const termos = $("#multi").value.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean); if (!termos.length) return toast("Digite os exames separados por vírgula.");
+  const procurarMulti = (auto) => { const termos = $("#multi").value.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean); if (!termos.length) { $("#multiBox").innerHTML = ""; return auto ? null : toast("Digite os exames separados por vírgula."); }
+    const prev = { lab: $("#mLabSel")?.value, tipo: $("#mTipo")?.value, plano: $("#mPlano")?.value };
     const ach = termos.map((t) => ({ t, g: achaGrupo(t) })), ok = ach.filter((a) => a.g).filter((a, i, arr) => arr.findIndex((z) => z.g.id === a.g.id) === i), nao = ach.filter((a) => !a.g);
     if (!ok.length) { $("#multiBox").innerHTML = `<p class="small" style="color:#a11">Não encontrei: ${nao.map((a) => esc(a.t)).join(", ")}. Confira a escrita ou use a busca acima.</p>`; return; }
     const labCont = {}; ok.forEach((a) => a.g.variantes.forEach((v) => { labCont[v.laboratorio] = (labCont[v.laboratorio] || 0) + 1; }));
@@ -1838,19 +1841,28 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     const chs = ok.map((a) => chave(a.g.nome)), cobre = (c) => { const comp = (c.composicao || []); return chs.filter((ch, i) => comp.some((n) => chave(n) === ch || norm(n).includes(norm(ok[i].g.nome)))).length; };
     const perfis = cat.filter((c) => !isPrest(c) && c.tipo !== "individual" && (c.composicao || []).length).map((c) => ({ c, n: cobre(c) })).filter((p) => p.n >= (ok.length === 1 ? 1 : 2)).sort((p, q) => q.n - p.n || p.c.composicao.length - q.c.composicao.length).slice(0, 8);
     $("#multiBox").innerHTML = `<div class="card" style="padding:10px;border:2px solid #2f6fd0"><b>Encontrei ${ok.length} exame(s):</b> ${ok.map((a) => `<span class="tag ok">${esc(a.g.nome)}</span>`).join(" ")}
+      ${ok.length >= 2 ? `<div class="aviso-info">💡 ${perfis.length ? "Veja abaixo os perfis que cobrem estes exames. Se preferir, eles" : "Nenhum perfil cobre estes exames, mas eles"} podem entrar como <b>um único pedido</b>: o mesmo laboratório e o mesmo pagamento (particular ou plano) para todos. Escolha abaixo e clique em adicionar.</div>` : ""}
       ${nao.length ? `<div class="small" style="color:#a11">Não encontrei: ${nao.map((a) => esc(a.t)).join(", ")}</div>` : ""}
       <div class="duas"><label>Laboratório (vale para todos)<select id="mLabSel">${labs.map(([l, n]) => `<option value="${esc(l)}">${esc(l)} — faz ${n} de ${ok.length}</option>`).join("")}</select></label>
       <label>Este exame é<select id="mTipo"><option>Particular</option><option value="Plano">Plano de saúde</option></select></label></div>
       <label id="mPlanoBox" class="hidden">Qual plano<select id="mPlano">${opts(CONVENIOS, "")}</select></label>
-      <div class="barra"><button type="button" class="btn primary" id="mOk">Adicionar os ${ok.length} exames à requisição</button></div>
+      <div id="mTub" class="small"></div>
+      <div class="barra"><button type="button" class="btn primary" id="mOk">Adicionar os ${ok.length} exames como um único pedido</button></div>
       ${perfis.length ? `<h4 style="margin:10px 0 4px">💡 Perfis que cobrem estes exames (toque para usar — o laboratório já vem do perfil)</h4>${perfis.map(({ c, n }) => `<button type="button" class="res-item" data-pf="${esc(c.id)}"><b>${esc(c.nome)}</b> <span class="tag neutro">${esc(c.laboratorio)}</span> <span class="tag ok">cobre ${n} de ${ok.length}</span>${c.valor ? `<span style="float:right">${brl(c.valor)}</span>` : ""}<div class="small"><b>Inclui:</b> ${c.composicao.map(esc).join(" · ")}</div></button>`).join("")}` : ""}</div>`;
-    $("#mTipo").onchange = () => $("#mPlanoBox").classList.toggle("hidden", $("#mTipo").value !== "Plano");
+    if (prev.lab && [...$("#mLabSel").options].some((o) => o.value === prev.lab)) $("#mLabSel").value = prev.lab;
+    if (prev.tipo) $("#mTipo").value = prev.tipo; if (prev.plano) $("#mPlano").value = prev.plano;
+    const montaMulti = (lab, pg, quando) => { const outro = [], its = ok.map((a) => { let k = a.g.variantes.find((v) => v.laboratorio === lab); if (!k) { k = a.g.variantes[0]; outro.push(`${a.g.nome} (${k.laboratorio})`); }
+      return { realizadoEm: quando, catId: k.catId || k.id, nome: k.nome, grupo: k.grupo, realizadoPor: "", laboratorio: k.laboratorio, pontos: Number(k.pontos || 1), ...pg, valor: k.valor || 0, tubos: k.tubos || null, analitos: k.analitos || 0, prazo: k.prazo || "", composicao: [], coleta: { status: "Aguardando" } }; }); return { its, outro }; };
+    const tubMulti = () => { const { its, outro } = montaMulti($("#mLabSel").value, {}, ""), tb = tubosPorLab(its);
+      $("#mTub").innerHTML = `<b>🧪 Tubos para este pedido:</b> ${Object.entries(tb.total).filter(([, n]) => n).map(([c, n]) => `<span class="tg"><span class="dot" style="background:${COR_TUBO[c][1]}"></span>${COR_TUBO[c][0].split(" (")[0]}: ${n}</span>`).join(" ") || "—"}${outro.length ? `<br><span class="muted">Neste laboratório não existe: ${outro.map(esc).join("; ")} (vai por outro laboratório).</span>` : ""}`; };
+    tubMulti(); $("#mLabSel").onchange = tubMulti;
+    $("#mTipo").onchange = () => $("#mPlanoBox").classList.toggle("hidden", $("#mTipo").value !== "Plano"); $("#mPlanoBox").classList.toggle("hidden", $("#mTipo").value !== "Plano");
     $("#multiBox").querySelectorAll("[data-pf]").forEach((b) => (b.onclick = () => { const c = lista.find((z) => z.id === b.dataset.pf); if (c) abrirPend(c); }));
-    $("#mOk").onclick = () => { const pl = $("#mTipo").value === "Plano", pg = { pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#mPlano").value : "" }, lab = $("#mLabSel").value, quando = $("#dtColeta").value || agoraLocal(); lerItens(); const outro = [];
-      ok.forEach((a) => { let k = a.g.variantes.find((v) => v.laboratorio === lab); if (!k) { k = a.g.variantes[0]; outro.push(`${a.g.nome} (${k.laboratorio})`); }
-        itens.push({ realizadoEm: quando, catId: k.catId || k.id, nome: k.nome, grupo: k.grupo, realizadoPor: "", laboratorio: k.laboratorio, pontos: Number(k.pontos || 1), ...pg, valor: k.valor || 0, tubos: k.tubos || null, analitos: k.analitos || 0, prazo: k.prazo || "", composicao: [], coleta: { status: "Aguardando" } }); });
+    $("#mOk").onclick = () => { const pl = $("#mTipo").value === "Plano", pg = { pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#mPlano").value : "" }, lab = $("#mLabSel").value, quando = $("#dtColeta").value || agoraLocal(); lerItens(); const { its, outro } = montaMulti(lab, pg, quando); itens.push(...its);
       if (pl && LABS_PLANO?.length) itens.forEach((e) => { if (e.pagamento === "Convênio" && !isPrest(e) && !LABS_PLANO.includes(e.laboratorio)) e.laboratorio = LABS_PLANO[0]; });
       $("#multi").value = ""; $("#multiBox").innerHTML = ""; desenhar(); toast(outro.length ? `Incluídos. Neste laboratório não existe: ${outro.join("; ")} — usei outro laboratório, confira na tabela.` : `${ok.length} exames incluídos.`); }; };
+  $("#multiBtn").onclick = () => procurarMulti(false);
+  let tmMulti; $("#multi").oninput = () => { clearTimeout(tmMulti); tmMulti = setTimeout(() => procurarMulti(true), 450); }; // aparece sozinho enquanto escreve
   desenhar();
 }
 
@@ -4310,10 +4322,11 @@ async function telaNovaSolicitacao(v) {
   const profs = await carregarProfissionais();
   v.innerHTML = `<div class="card grande-acao"><span style="font-size:3rem">🧪</span><h2>Nova requisição de exames</h2>
     <p class="muted">Dados do pet e do tutor, quem está solicitando, data da coleta e, em cada exame, se é particular ou qual plano.<br>Exames para o <b>LAB VETPLUS</b> e de imagem vão automaticamente para <b>Laudos → Liberar laudos</b>.</p>
-    <button class="btn primary grande" id="abrirForm">+ Preencher nova requisição</button> <a class="btn grande" href="#busca-exames">💡 Busca inteligente (menor preço)</a></div>`;
+    <div class="barra" style="justify-content:center"><button class="btn primary grande" id="abrirForm">+ Abrir nova requisição</button></div></div>
+    <h3>Ou vá para…</h3><div class="barra"><a class="btn grande" href="#exames-executar">📋 Esteira de requisição de exames</a><a class="btn grande" href="#exames-andamento">⏳ Requisições aguardando laudos</a><a class="btn grande" href="#exames-concluidas">🔎 Consultar requisições realizadas</a><a class="btn grande" href="#busca-exames">💡 Buscador de exames inteligente</a></div>`;
   const pre = preSolicitacao; preSolicitacao = null; // vindo da Busca inteligente: já traz os exames, os laboratórios e a coleta sugerida
   const abrir = () => modalExame(pre ? { exames: pre.exames, obs: pre.obs } : {}, profs, { aposSalvar: () => (location.hash = "#exames-executar") });
-  $("#abrirForm").onclick = abrir; abrir();
+  $("#abrirForm").onclick = abrir; if (pre) abrir(); // só abre sozinho quando vem do Buscador inteligente
 }
 
 /* ================= 2.1 LIBERAR LAUDOS / 2.3 LAUDOS LIBERADOS ================= */
