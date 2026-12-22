@@ -213,3 +213,11 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .modal.modal-cheio .acoes{position:sticky;bottom:0;background:#fff;border-top:2px solid #d5e0f0;padding:12px 28px;z-index:3}
 .aviso-av{background:#fff4d6;border:1.5px solid #e3a600;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:.92rem;color:#6b4a00;line-height:1.4}
 .aviso-av.grande{font-size:1rem;padding:12px 14px;margin:10px 0}
+.aviso-info{background:#e6f1ff;border:1.5px solid #2f6fd0;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:.95rem;color:#12376e;line-height:1.45}
+/* Requisição: tabela de incluídos mais legível */
+#itensEx table{width:100%;border-collapse:separate;border-spacing:0 8px}
+#itensEx thead th{background:#1a4fa0;color:#fff;padding:8px 10px;text-align:left;font-size:.9rem}
+#itensEx thead th:first-child{border-radius:8px 0 0 8px}#itensEx thead th:last-child{border-radius:0 8px 8px 0}
+#itensEx tbody tr[data-k] td{background:#f6f9ff;padding:10px;border-top:1px solid #d5e0f0;border-bottom:1px solid #d5e0f0;vertical-align:top}
+#itensEx tbody tr[data-k] td:first-child{border-left:5px solid #2f6fd0;border-radius:8px 0 0 8px}#itensEx tbody tr[data-k] td:last-child{border-right:1px solid #d5e0f0;border-radius:0 8px 8px 0}
+.modal.modal-cheio #pacBusca{font-size:1.1rem;padding:12px}
