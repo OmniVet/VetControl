@@ -11,6 +11,7 @@ import { iniciarEntrevista } from "./entrevista.js";
 import { iniciarReunioes } from "./reunioes.js";
 import { iniciarEstagiarios } from "./estagiarios.js";
 import { iniciarDocs } from "./documentacao.js";
+import { NOTAS_EXAMES } from "./notas-exames.js";
 import { iniciarFornCat } from "./fornecedores-cat.js";
 import { iniciarBanco } from "./banco-servicos.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
@@ -112,7 +113,7 @@ function comprimirFoto(file) {
 
 /* ================= MODAL ================= */
 function abrirModal(titulo, corpo, onSubmit, okTxt = "Salvar") {
-  $("#modalTitulo").textContent = titulo; $("#modalCorpo").innerHTML = corpo; $("#modalErro").textContent = ""; $("#modalOk").textContent = okTxt;
+  $("#modal").classList.remove("modal-cheio"); $("#modalTitulo").textContent = titulo; $("#modalCorpo").innerHTML = corpo; $("#modalErro").textContent = ""; $("#modalOk").textContent = okTxt;
   $("#modal").classList.remove("hidden");
   $("#modalForm").onsubmit = async (e) => {
     e.preventDefault(); $("#modalOk").disabled = true;
@@ -121,7 +122,7 @@ function abrirModal(titulo, corpo, onSubmit, okTxt = "Salvar") {
     finally { $("#modalOk").disabled = false; }
   };
 }
-function fecharModal() { $("#modal").classList.add("hidden"); }
+function fecharModal() { $("#modal").classList.add("hidden"); $("#modal").classList.remove("modal-cheio"); }
 $("#modalCancelar").onclick = fecharModal;
 const opts = (arr, sel) => arr.map((o) => { const v = typeof o === "string" ? o : o.id, t = typeof o === "string" ? o : o.nome; return `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`; }).join("");
 
@@ -197,9 +198,9 @@ onAuthStateChanged(auth, async (u) => {
 window.addEventListener("hashchange", render);
 // Setores do Início (quadrados grandes). abas: [rota, nome]
 const SETORES = [
-  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1 Nova requisição de exames"], ["exames-executar", "1.2 Requisições a executar"], ["exames-andamento", "1.3 Aguardando resultado (por laboratório)"], ["exames-historico", "1.4 Histórico do mês (cores)"], ["exames-concluidas", "1.5 Todas as requisições (tabela)"], ["busca-exames", "1.6 Busca inteligente (menor preço)"]] },
+  { id: "solic", mod: "exames", n: "1", titulo: "Requisição de exames", icone: "🧪", abas: [["nova-solicitacao", "1.1.1 Criar requisição de exames"], ["exames-executar", "1.1.2 Esteira de requisição de exames"], ["exames-andamento", "1.1.3 Requisições aguardando laudos (laboratórios, LAB VETPLUS e médicos volantes)"], ["exames-concluidas", "1.1.4 Consulta de requisições realizadas"], ["busca-exames", "1.2 Buscador de exames inteligente"], ["exames-historico", "1.3 Histórico de requisições"]] },
   { id: "laudos", mod: "exames", n: "2", titulo: "Laudos", icone: "📝", abas: [["laudos-pendentes", "2.1 Liberar laudos"], ["modelos", "2.2 Modelos de laudos"], ["laudos-liberados", "2.3 Consultar laudos liberados"]] },
-  { id: "historico", mod: "exames", n: "3", titulo: "Histórico de exames", icone: "📊", abas: [["planilha", "Exames laboratoriais"], ["prestadores", "Imagem e prestadores"], ["producao", "Produção por médico (semana)"], ["comparativo", "Comparativo com laboratório"], ["exportar-exames", "Exportar relatórios de exames"]] },
+  { id: "financeiro", mod: "financeiro", n: "8", titulo: "Financeiro", icone: "💵", abas: [["planilha", "8.1 Histórico de pagamentos — exames laboratoriais"], ["prestadores", "8.1 Histórico de pagamentos — imagem e prestadores"], ["producao", "Produção por médico (semana)"], ["comparativo", "Comparativo com laboratório"], ["exportar-exames", "Exportar relatórios de pagamentos"]] },
   { id: "compras", mod: "estoque", n: "4", titulo: "Solicitação de compras", icone: "🛒", abas: [["solicitacoes", "Pedir algo ao estoquista"]] },
   { id: "forn-cat", mod: "estoque", n: "", titulo: "Fornecedores", icone: "🏷️", abas: [["forn-cat", "Fornecedores por categoria (preços e comparação)"]] },
   { id: "repasse", mod: "estoque", n: "", titulo: "Repasse ou venda", icone: "🤝", abas: [["repasses", "Empréstimos e vendas (pessoa ou empresa)"]] },
@@ -211,12 +212,12 @@ const SETORES = [
   { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
   { id: "taxas", mod: "ambul", n: "", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "Maquininhas, taxas e regras"]] },
-  { id: "agenda", mod: "ambul", n: "", titulo: "Agenda geral", icone: "📅", abas: [["agenda", "Agenda geral (buscar, editar, apagar)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
-  { id: "tutores", mod: "ambul", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
+  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda", "7.1 Agenda Geral (compras, vendas, mensagens e prazos)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
+  { id: "tutores", mod: "crm", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
-  { id: "ambulatorio", mod: "ambul", n: "7", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
+  { id: "ambulatorio", mod: "ambul", n: "", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
   { id: "listagem", mod: "ambul", n: "", titulo: "Listagem de serviços", icone: "📋", abas: [["banco-servicos", "Listagem de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"]] },
-  { id: "orcamentos", mod: "ambul", n: "8", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "8.1 Histórico de orçamentos"], ["orcamento", "8.2 Novo orçamento"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
+  { id: "orcamentos", mod: "ambul", n: "", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "Histórico de orçamentos"], ["orcamento", "Novo orçamento"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
   { id: "reunioes", mod: "time", n: "", titulo: "Reuniões", icone: "🤝", entrevista: true, abas: [["reunioes", "Reuniões, combinados e prazos"]] },
   { id: "estagiarios", mod: "time", n: "", titulo: "Relatórios do time — Estagiários", icone: "🎓", entrevista: true, abas: [["estagiarios", "Relatórios e histórico do estagiário"]] },
@@ -227,9 +228,11 @@ const SETORES = [
   { id: "entrevista", mod: "time", n: "", titulo: "Entrevista e descrição de cargo", icone: "🗣️", entrevista: true, abas: [["entrevista", "Entrevistas por tipo de vaga (ficha com o nome do candidato)"], ["time-cargos", "Descrição de cargo (imprimir com o nome)"]] },
 ];
 const MODULOS = [
-  { id: "exames", titulo: "Módulo Exames", sub: "Exames, Laudos e Histórico de Exames", icone: "🧪" },
+  { id: "exames", titulo: "Módulo Exames", sub: "Requisição de exames, Buscador inteligente, Laudos e Histórico de requisições", icone: "🧪" },
   { id: "estoque", titulo: "Módulo Estoque e Compras", sub: "Estoque, Inventário, Compras e Reposição por setor", icone: "📦" },
   { id: "ambul", titulo: "Módulo Ambulatorial e Recepção", sub: "Vacinação, Ambulatorial e Orçamentos", icone: "🩺" },
+  { id: "crm", titulo: "Módulo 7 · Agenda Geral - CRM", sub: "Agenda geral, mensagens aos clientes, lembretes e tutores", icone: "📅" },
+  { id: "financeiro", titulo: "Módulo 8 · Financeiro", sub: "Histórico de pagamentos, produção por médico e comparativos", icone: "💵" },
   { id: "time", titulo: "Módulo Nosso time", sub: "Agenda de atividades, relatórios/avaliações e presença", icone: "👥" },
   { id: "geral", titulo: "Geral", sub: "Relatórios gerais e configurações", icone: "⚙️" }
 ];
@@ -1644,14 +1647,18 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       const l = (o.linhas || []).find((l) => l.profissional && (() => { const tl = tk(l.nome); return te.length && (te.every((w) => tl.some((z) => z.includes(w) || w.includes(z))) || tl.length && tl.every((w) => te.some((z) => z.includes(w) || w.includes(z)))); })());
       if (l) return { prof: l.profissional, numero: o.numero }; }
     return null; };
+  let petsCad = []; try { petsCad = await carregarPets(); } catch (e) { console.error("pets", e); }
   let modoAdd = null, pend = null, tipoReq = "Laboratorial";
   const pag0 = itens[0] ? { pagamento: itens[0].pagamento, convenio: itens[0].convenio } : { pagamento: "Particular", convenio: "" };
   const nomesProf = [...new Set([...EXECUTORES_IMAGEM, ...imgTab.map((t) => t.profissional), ...profs.map((p) => p.nome)])], vetIni = x.veterinario || meuProfissional(profs)?.nome || "";
   abrirModal(x.id ? "Editar requisição de exames" : "Nova requisição de exames", `
     <h3 style="margin:4px 0">1. Dados do paciente</h3>
+    <div class="pane-s"><h3 class="pn-h">🔎 O paciente já tem cadastro?</h3><p class="pn-nota">Digite o nome do pet, do tutor, o CPF, o telefone ou o microchip. Ao tocar no resultado, os dados abaixo são preenchidos e a requisição fica ligada ao cadastro. Se não achar, preencha à mão: o sistema cria o cadastro ao salvar (precisa do CPF).</p>
+      <input id="pacBusca" autocomplete="off" placeholder="Pet, tutor, CPF, telefone ou microchip"><div id="pacRes" class="res-cat" style="max-height:180px"></div><div id="pacVinc" class="small"></div><input type="hidden" name="petId" value="${esc(x.petId || "")}"></div>
     <label>Prioridade<select name="prioridade">${opts(["Rotina", "Urgente"], x.prioridade)}</select></label>
     <div class="duas"><label>Nome e sobrenome do pet<input name="paciente" required value="${esc(x.paciente)}"></label>
     <label>Nome e sobrenome do tutor<input name="tutor" required value="${esc(x.tutor)}"></label></div>
+    <div class="duas"><label>Microchip do pet<input name="microchip" inputmode="numeric" value="${esc(x.microchip)}" placeholder="15 números"></label><label>CPF do tutor<input name="tutorCpf" inputmode="numeric" value="${esc(fmtCpf(x.tutorCpf))}" placeholder="000.000.000-00"></label></div>
     <div class="duas"><label>Espécie<input name="especie" list="dlEsp" value="${esc(x.especie)}" placeholder="Canina, Felina…"></label><label>Raça<input name="raca" value="${esc(x.raca)}"></label></div>
     <datalist id="dlEsp"><option>Canina</option><option>Felina</option><option>Silvestre</option></datalist>
     <div class="duas"><label>Sexo<input name="sexo" list="dlSexo" value="${esc(x.sexo)}"></label><label>Peso (kg)<input name="peso" value="${esc(x.peso)}"></label></div>
@@ -1681,7 +1688,18 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
       if (/vetplus/i.test(e.laboratorio || "") && e.laudo !== "SIM") e.laudoPendente = true; }); // VETPLUS = laudo feito aqui: vai para "Liberar laudos"
     const tipoDe = (g) => (g.every(isPrest) ? "Imagem" : g.some(isPrest) ? "Mista" : "Laboratorial"), grupos = [itens]; // uma REQUISIÇÃO DE EXAMES leva vários exames, de vários laboratórios/profissionais, cada um com seu pagamento
     const base = { paciente: f.paciente.trim(), especie: f.especie, raca: f.raca, idade: f.idade, peso: f.peso, sexo: f.sexo, tutor: f.tutor.trim(), telefone: f.telefone,
-      veterinario: f.veterinario.trim(), crmv: (f.crmv || "").trim(), prioridade: f.prioridade, obs: f.obs, dataColeta: f.dataColeta };
+      veterinario: f.veterinario.trim(), crmv: (f.crmv || "").trim(), prioridade: f.prioridade, obs: f.obs, dataColeta: f.dataColeta, microchip: soDig(f.microchip), tutorCpf: soDig(f.tutorCpf), petId: f.petId || "" };
+    try { // liga a requisição ao cadastro: cria/atualiza tutor e pet (microchip, telefone, CPF)
+      const cpf = soDig(f.tutorCpf);
+      if (cpf && cpfValido(cpf)) {
+        await setDoc(doc(db, "tutores", cpf), { cpf, nome: f.tutor.trim(), telefone: f.telefone || "", ...(f.telefone ? { whatsapp: f.telefone } : {}) }, { merge: true });
+        const esp = /fel|gat/i.test(f.especie || "") ? "Felina" : /can|c[ãa]o|cachorr/i.test(f.especie || "") ? "Canina" : "Outra";
+        const ja = petsCad.find((p) => p.id === f.petId) || petsCad.find((p) => soDig(p.tutorCpf) === cpf && norm(p.nome) === norm(f.paciente));
+        const campos = { ...(soDig(f.microchip) ? { microchip: soDig(f.microchip) } : {}), ...(f.telefone ? { telefone: f.telefone } : {}), ...(f.raca ? { raca: f.raca } : {}) };
+        if (ja) { if (Object.keys(campos).length) await updateDoc(doc(db, "pets", ja.id), campos); base.petId = ja.id; }
+        else { const r = await addDoc(collection(db, "pets"), { nome: f.paciente.trim(), especie: esp, raca: f.raca || "", sexo: f.sexo || "", tutorNome: f.tutor.trim(), tutorCpf: cpf, telefone: f.telefone || "", whatsapp: f.telefone || "", microchip: soDig(f.microchip), tutorUid: "", ativo: true, criadoEm: serverTimestamp() }); base.petId = r.id; }
+      } else if (f.tutorCpf) toast("CPF inválido: a requisição foi salva sem ligar ao cadastro.");
+    } catch (er) { console.error("cadastro", er); }
     const origTipo = null;
     let iOrig = grupos.findIndex((g) => tipoDe(g) === origTipo); if (iOrig < 0) iOrig = 0;
     for (const [i, g] of grupos.entries()) {
@@ -1692,6 +1710,17 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     toast("Requisição de exames salva. " + (itens.some((e) => e.laudoPendente || isPrest(e)) ? "Exames de imagem e do LAB VETPLUS foram para Laudos → Liberar laudos. " : "") + "Ela já está no histórico.");
     cfg.aposSalvar?.();
   });
+  $("#modal").classList.add("modal-cheio"); // requisição ocupa a tela inteira
+  const idadeDe = (n) => { if (!n) return ""; const d = new Date(n + "T12:00:00"), h = new Date(); let m = (h.getFullYear() - d.getFullYear()) * 12 + h.getMonth() - d.getMonth(); if (h.getDate() < d.getDate()) m--; return m < 0 ? "" : m >= 12 ? Math.floor(m / 12) + " ano(s)" + (m % 12 ? " e " + (m % 12) + " mês(es)" : "") : m + " mês(es)"; };
+  const setF = (n, v) => { const el = $(`#modalCorpo [name=${n}]`); if (el && v != null) el.value = v; };
+  const achaPac = () => { const t = $("#pacBusca").value.trim(), q = norm(t), dg = soDig(t); if (!t) return ($("#pacRes").innerHTML = "");
+    const r = petsCad.filter((p) => norm(`${p.nome} ${p.tutorNome}`).includes(q) || (dg.length >= 3 && [p.tutorCpf, p.telefone, p.whatsapp, p.microchip].some((z) => soDig(z).includes(dg)))).slice(0, 12);
+    $("#pacRes").innerHTML = r.map((p) => `<button type="button" class="res-item" data-pid="${p.id}"><b>${esc(p.nome)}</b> · ${esc(p.tutorNome || "")} <span class="muted small">${esc(p.especie || "")} ${p.microchip ? "· chip " + esc(p.microchip) : ""} ${p.telefone ? "· " + esc(p.telefone) : ""} ${p.tutorCpf ? "· CPF " + esc(fmtCpf(p.tutorCpf)) : ""}</span></button>`).join("") || `<span class="muted small">Nenhum cadastro encontrado — preencha os dados abaixo (com o CPF do tutor) e o cadastro será criado ao salvar.</span>`; };
+  $("#pacBusca").oninput = achaPac;
+  $("#pacRes").onclick = (ev) => { const b = ev.target.closest("[data-pid]"); if (!b) return; const p = petsCad.find((z) => z.id === b.dataset.pid); if (!p) return;
+    setF("petId", p.id); setF("paciente", p.nome); setF("tutor", p.tutorNome); setF("especie", p.especie); setF("raca", p.raca); setF("sexo", p.sexo); setF("telefone", p.whatsapp || p.telefone); setF("microchip", p.microchip || ""); setF("tutorCpf", fmtCpf(p.tutorCpf)); setF("idade", idadeDe(p.nascimento));
+    $("#pacRes").innerHTML = ""; $("#pacBusca").value = ""; $("#pacVinc").innerHTML = `<span class="tag ok">✔ Ligado ao cadastro: ${esc(p.nome)} · ${esc(p.tutorNome || "")}</span> <span class="muted">Confira os dados e complete o que faltar.</span>`; };
+  if (x.petId) { const p = petsCad.find((z) => z.id === x.petId); if (p) $("#pacVinc").innerHTML = `<span class="tag ok">✔ Ligado ao cadastro: ${esc(p.nome)}</span>`; }
   $("#dtColeta").onchange = (ev) => { lerItens(); itens.forEach((e) => (e.realizadoEm = ev.target.value)); desenhar(); };
   const setModo = (m) => { modoAdd = m; pend = null; $("#pendBox").classList.add("hidden"); $("#boxAdd").classList.remove("hidden"); $("#mLab").classList.toggle("primary", m === "Laboratorial"); $("#mImg").classList.toggle("primary", m === "Imagem"); $("#addCat").value = ""; $("#multiArea").classList.toggle("hidden", m !== "Laboratorial"); $("#multiBox").innerHTML = ""; buscar(); $("#addCat").focus(); };
   $("#mLab").onclick = () => setModo("Laboratorial"); $("#mImg").onclick = () => setModo("Imagem");
@@ -1699,6 +1728,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   $("#mOut").onclick = () => { pend = null; $("#boxAdd").classList.add("hidden"); $("#mLab").classList.remove("primary"); $("#mImg").classList.remove("primary");
     const bx = $("#pendBox"); bx.classList.remove("hidden");
     bx.innerHTML = `<b>📝 Outro exame (fora do catálogo)</b><p class="small muted" style="margin:2px 0">Use para exames que não estão na lista ou que já foram feitos e ficaram em aberto.</p>
+      <div class="aviso-av">⚠ <b>Exame fora da lista:</b> o sistema não sabe quantos tubos nem qual material ele pede. Pode ser necessário <b>mais de um tubo</b>, um <b>tubo diferente</b> ou <b>outro material de coleta</b>. Confirme com o laboratório e anote abaixo.</div>
+      <label>Material / tubo necessário (se souber)<input id="avMat" placeholder="ex.: 2 tubos roxos, soro congelado, swab, urina…"></label>
       <label>Nome do exame<input id="avNome" placeholder="ex.: Cortisol pós-dexametasona"></label>
       <div class="duas"><label>Tipo<select id="avTipo"><option>Laboratorial</option><option>Imagem</option></select></label>
       <label id="avLabL">Laboratório<input id="avLab" list="dlAvLab" placeholder="ex.: VETERINARY, LIAN, TECSA…"></label><label id="avProfL" class="hidden">Profissional que realizou<input id="avProf" list="dlAvProf" placeholder="nome do profissional"></label></div>
@@ -1712,7 +1743,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     $("#avOk").onclick = () => { const nome = $("#avNome").value.trim(), im = $("#avTipo").value === "Imagem", pl = $("#avPg").value === "Plano";
       if (!nome) return toast("Digite o nome do exame."); if (im && !$("#avProf").value.trim()) return toast("Diga qual profissional realizou."); if (!im && !$("#avLab").value.trim()) return toast("Diga qual laboratório.");
       lerItens(); const lab = $("#avLab").value.trim(), quando = $("#dtColeta").value || agoraLocal();
-      itens.push({ realizadoEm: quando, catId: "", nome, grupo: im ? "Imagem" : "Outros", avulso: true, realizadoPor: im ? $("#avProf").value.trim() : "", regiao: im ? $("#avDesc").value.trim() : "", laboratorio: im ? "" : (/vet ?plus/i.test(lab) ? "VETPLUS" : lab.toUpperCase()), pontos: 1,
+      itens.push({ realizadoEm: quando, catId: "", nome, grupo: im ? "Imagem" : "Outros", avulso: true, material: $("#avMat").value.trim(), realizadoPor: im ? $("#avProf").value.trim() : "", regiao: im ? $("#avDesc").value.trim() : "", laboratorio: im ? "" : (/vet ?plus/i.test(lab) ? "VETPLUS" : lab.toUpperCase()), pontos: 1,
         pagamento: pl ? "Convênio" : "Particular", convenio: pl ? $("#avPlano").value : "", valor: pl ? 0 : Number($("#avVal").value || 0), tubos: null, analitos: 0, prazo: "", composicao: [], coleta: im ? null : { status: "Aguardando" } });
       bx.classList.add("hidden"); desenhar(); toast("Exame incluído. Pode adicionar outro."); }; };
   function lerItens() {
@@ -1726,7 +1757,7 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
     const dest = (e) => isPrest(e) ? `Descrição <input class="id" value="${esc(e.regiao || "")}" placeholder="ex.: crânio e tórax (como o médico pediu)"><br>Realizado por <select class="ir"><option value="">— escolha —</option>${[...new Set([...nomesProf, e.realizadoPor].filter(Boolean))].map((n) => `<option ${n === e.realizadoPor ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><br>Laudo <select class="il">${`<option value="">—</option>` + profs.map((p) => `<option ${p.nome === e.laudoPor ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>` : `<select class="ilab">${labsSel.map((l) => `<option ${l === e.laboratorio ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     $("#cntInc").textContent = itens.length;
     $("#itensEx").innerHTML = itens.length ? `<datalist id="dlProf">${nomesProf.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><table><thead><tr><th>Exame</th><th>Laboratório / realizado por</th><th>Pagamento</th><th>Valor</th><th>Realização</th><th></th></tr></thead><tbody>${itens.map((e, k) => `<tr data-k="${k}">
-      <td><b>${esc(e.nome)}</b> ${bolinhasTubo(e)}${e.composicao?.length ? `<div class="muted small">Inclui: ${e.composicao.map(esc).join(", ")}</div>` : ""}<div class="small muted">⏱ Liberação: ${esc(prazoDe(e, isPrest(e)))}</div></td>
+      <td><b>${esc(e.nome)}</b> ${bolinhasTubo(e)}${e.avulso ? `<div class="aviso-av">⚠ Exame fora da lista: pode precisar de <b>mais de um tubo</b>, <b>tubo diferente</b> ou <b>outro material de coleta</b>. Confirme com o laboratório.${e.material ? `<br>Material informado: <b>${esc(e.material)}</b>` : ""}</div>` : ""}${e.composicao?.length ? `<div class="muted small">Inclui: ${e.composicao.map(esc).join(", ")}</div>` : ""}<div class="small muted">⏱ Liberação: ${esc(prazoDe(e, isPrest(e)))}</div></td>
       <td class="small">${dest(e)}</td>
       <td><select class="ip">${opts(["Particular", "Convênio"], e.pagamento || "Particular")}</select> <select class="ic ${e.pagamento === "Convênio" ? "" : "hidden"}">${opts(CONVENIOS, e.convenio)}</select></td>
       <td>${valorLinha(e) != null ? brl(valorLinha(e)) : e.pagamento === "Convênio" ? `<span class="muted small">plano</span>` : "—"}</td>
@@ -1746,7 +1777,8 @@ async function modalExame(x = {}, profs = [], cfg = {}) {
   }
   function rodape() {
     const part = itens.filter((e) => valorLinha(e) != null), soma = part.reduce((s, e) => s + valorLinha(e), 0), tb = tubosPorLab(itens);
-    $("#rodapeEx").innerHTML = (part.length ? `<p style="text-align:right"><b>Total particular: ${brl(soma)}</b> <span class="muted small">(exames por plano não entram)</span></p>` : "") +
+    const av = itens.filter((e) => e.avulso);
+    $("#rodapeEx").innerHTML = (av.length ? `<div class="aviso-av grande">⚠ <b>Atenção:</b> ${av.length === 1 ? "1 exame foi digitado à mão" : av.length + " exames foram digitados à mão"} (${av.map((e) => esc(e.nome)).join(", ")}). A contagem de tubos abaixo <b>não inclui</b> ${av.length === 1 ? "esse exame" : "esses exames"}. Ele pode precisar de mais de um tubo, de um tubo diferente ou de outro material de coleta — confirme com o laboratório antes de coletar.</div>` : "") + (part.length ? `<p style="text-align:right"><b>Total particular: ${brl(soma)}</b> <span class="muted small">(exames por plano não entram)</span></p>` : "") +
       (tb.labs.length ? `<div class="card tubos"><h3 class="pn-h" style="margin-top:0">🧪 Tubos e recipientes por laboratório</h3><p class="pn-nota">Laboratórios diferentes não dividem tubo. Vermelho = 1 tubo a cada 10 análises de soro.</p>
         <div class="tubos-grade">${tb.labs.map((l) => `<div class="labbox"><h4>${esc(l.lab)}</h4>${["roxo", "vermelho", "cinza", "azul", "lamina", "urina", "fezes", "histo", "outro"].filter((k) => l[k]).map((k) => `<div class="tl"><span class="dot" style="background:${COR_TUBO[k][1]}"></span>${COR_TUBO[k][0]}<b>${l[k]}</b></div>`).join("") || `<div class="muted">sem coleta</div>`}<p class="pn-nota" style="margin:8px 0 0">${esc(l.comentario || "")}</p></div>`).join("")}</div>
         <div class="tot">${Object.entries(tb.total).filter(([, n]) => n).map(([c, n]) => `<span class="tg"><span class="dot" style="background:${COR_TUBO[c][1]}"></span>${COR_TUBO[c][0].split(" (")[0]}: ${n}</span>`).join("") || "—"}</div></div>` : "");
@@ -3739,14 +3771,15 @@ function modalPet(p = {}) {
     <div class="duas"><label>Raça<input name="raca" value="${esc(p.raca)}"></label><label>Sexo<select name="sexo">${opts(["Macho", "Fêmea", "Macho castrado", "Fêmea castrada"], p.sexo)}</select></label></div>
     <div class="duas"><label>Nascimento<input type="date" name="nascimento" value="${esc(p.nascimento)}"></label><label>Pelagem / sinais<input name="pelagem" value="${esc(p.pelagem)}"></label></div>
     <hr><div class="duas"><label>Nome do tutor<input name="tutorNome" required value="${esc(p.tutorNome)}"></label><label>CPF do tutor<input name="tutorCpf" required value="${fmtCpf(p.tutorCpf)}"></label></div>
-    <div class="duas"><label>Telefone do tutor<input name="telefone" value="${esc(p.telefone)}" placeholder="(11) 3333-0000"></label><label>WhatsApp do tutor<input name="whatsapp" value="${esc(p.whatsapp)}" placeholder="(11) 99999-0000"></label></div>`,
+    <div class="duas"><label>Telefone do tutor<input name="telefone" value="${esc(p.telefone)}" placeholder="(11) 3333-0000"></label><label>WhatsApp do tutor<input name="whatsapp" value="${esc(p.whatsapp)}" placeholder="(11) 99999-0000"></label></div>
+    <label>Microchip do pet<input name="microchip" inputmode="numeric" value="${esc(p.microchip)}" placeholder="15 números (opcional)"></label>`,
   async (f) => {
     if (!cpfValido(f.tutorCpf)) throw new Error("CPF inválido.");
     const cpf = soDig(f.tutorCpf);
     const tut = await getDoc(doc(db, "tutores", cpf));
     const tutorUid = tut.exists() ? tut.data().uid || "" : "";
     await setDoc(doc(db, "tutores", cpf), { cpf, nome: f.tutorNome.trim(), telefone: f.telefone, whatsapp: f.whatsapp || "", ...(tut.exists() ? {} : { uid: "", criadoEm: serverTimestamp() }) }, { merge: true });
-    const d = { nome: f.nome.trim(), especie: f.especie, raca: f.raca, sexo: f.sexo, nascimento: f.nascimento, pelagem: f.pelagem, tutorNome: f.tutorNome.trim(), tutorCpf: cpf, telefone: f.telefone, whatsapp: f.whatsapp || "", tutorUid, ativo: true };
+    const d = { nome: f.nome.trim(), especie: f.especie, raca: f.raca, sexo: f.sexo, nascimento: f.nascimento, pelagem: f.pelagem, tutorNome: f.tutorNome.trim(), tutorCpf: cpf, telefone: f.telefone, whatsapp: f.whatsapp || "", microchip: soDig(f.microchip), tutorUid, ativo: true };
     p.id ? await updateDoc(doc(db, "pets", p.id), d) : await addDoc(collection(db, "pets"), { ...d, criadoEm: serverTimestamp() });
     toast("Pet salvo.");
   });
@@ -4184,21 +4217,23 @@ async function telaBuscaExames(v) {
     $("#beQuick").innerHTML = `<span class="muted small">Atalhos:</span>` + BUSCA_ATALHOS.filter((c) => LB[c] && !buscaSel.includes(c)).map((c) => `<button class="be-chip" data-add="${esc(c)}">+ ${esc(LB[c])}</button>`).join("");
     $("#beLabs").innerHTML = LABS.map((l) => `<button class="be-chip ${buscaOff.has(l) ? "off" : "on"}" data-lab="${esc(l)}">${esc(l)}</button>`).join("");
   };
+  const notasDe = (textos) => NOTAS_EXAMES.filter((n) => textos.some((t) => t && n.termos.some((k) => norm(t).includes(k) || (norm(t).length >= 3 && k.includes(norm(t)) && k.length - norm(t).length < 8))));
+  const htmlNotas = (l) => l.map((n) => `<div class="aviso-info"><b>ℹ ${esc(n.titulo)}</b><br>${esc(n.texto)}</div>`).join("");
   const desenharSug = () => {
     const q = norm($("#beQ").value.trim()), box = $("#beSug");
     const ws = q.split(/\s+/).filter(Boolean), r = IDS.filter((c) => !buscaSel.includes(c) && ws.every((w) => norm(LB[c]).includes(w)));
-    box.innerHTML = r.length ? `<div class="be-sug" style="max-height:260px">${r.map((c) => `<button data-add="${esc(c)}">${esc(LB[c])}</button>`).join("")}</div>` : `<p class="muted small">Nenhum exame com esse nome.</p>`;
+    box.innerHTML = htmlNotas(q.length >= 3 ? notasDe([q]) : []) + (r.length ? `<div class="be-sug" style="max-height:260px">${r.map((c) => `<button data-add="${esc(c)}">${esc(LB[c])}</button>`).join("")}</div>` : `<p class="muted small">Nenhum exame com esse nome.</p>`);
   };
   let resultado = [];
   const desenharResultado = () => {
     const o = $("#beOut");
     if (!buscaSel.length) { o.innerHTML = `<div class="card"><p class="muted small" style="margin:0">Escolha os exames acima. A busca testa perfis, painéis e exames avulsos de todos os laboratórios e mostra as 6 combinações mais baratas pelo valor Vet Plus.</p></div>`; return; }
     if (buscaSel.length > 16) { o.innerHTML = `<div class="card"><p class="erro">Escolha no máximo 16 exames por vez.</p></div>`; return; }
-    const pool = IT.filter((i) => !buscaOff.has(i[1])), r = resolverCombinacoes(pool, buscaSel, 6);
+    const pool = IT.filter((i) => !buscaOff.has(i[1])), r = resolverCombinacoes(pool, buscaSel, 6), notas = htmlNotas(notasDe(buscaSel.map((c) => LB[c])));
     if (r.missing) { o.innerHTML = `<div class="card"><p class="erro">Nenhum laboratório ligado faz “${esc(LB[r.missing])}”. Ligue outro laboratório ou retire o exame.</p></div>`; return; }
     const base = r.res[0].cost; resultado = r.res.map((x) => x.ch.map((i) => pool[i]));
     const tipo = (its) => { const p = its.filter((i) => i[3] === "Perfis/Painéis").length; return p === 0 ? "Somente exames avulsos" : p === its.length ? (p === 1 ? "Perfil / painel único" : "Perfis combinados") : "Perfil + avulsos"; };
-    o.innerHTML = `<h2>${r.res.length} combinações mais baratas</h2>` + r.res.map((x, k) => {
+    o.innerHTML = notas + `<h2>${r.res.length} combinações mais baratas</h2>` + r.res.map((x, k) => {
       const its = resultado[k], extra = [...new Set(its.flatMap((i) => i[4]))].filter((c) => !buscaSel.includes(c) && LB[c]), tb = tubosPorLab(its.map((i) => i[6])), nl = tb.labs.length;
       return `<div class="card be-rank"><div class="be-pos">${k + 1}º</div><div style="min-width:0">
         <div class="barra" style="justify-content:space-between;margin-bottom:6px"><div class="be-tot">${rs(x.cost)}</div><div class="barra" style="margin:0"><span class="tag neutro">${tipo(its)}</span><span class="tag neutro">${nl} ${nl === 1 ? "laboratório" : "laboratórios"}</span>${k ? `<span class="tag neutro">+${rs(x.cost - base)} que o 1º</span>` : `<span class="tag ok">Mais barato</span>`}</div></div>
