@@ -264,3 +264,8 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .ag-grupo{font-size:.75rem;font-weight:800;color:#0d4a8f;text-transform:uppercase;margin:8px 2px 3px}
 .ag-item{border-left:5px solid #1565c0;background:#f4f8fd;border-radius:8px;padding:6px 8px;margin-bottom:6px;cursor:pointer;font-size:.9rem}
 .ag-item:hover{background:#e3f0fc}.ag-st{display:inline-block;color:#fff;font-size:.7rem;border-radius:10px;padding:1px 8px;margin-top:3px}
+
+/* Perfil do colaborador */
+.cb-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.cb-card{display:flex;flex-direction:column;gap:6px;background:#fff;border-radius:14px;padding:14px;text-decoration:none;color:inherit;box-shadow:0 1px 4px rgba(13,74,143,.12);border-left:5px solid #1565c0}
+.cb-card:hover{background:#eef5ff}.cb-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid #e3e9f3}
