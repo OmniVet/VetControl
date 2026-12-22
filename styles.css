@@ -199,3 +199,17 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .btn.verde{background:#1f7a46;color:#fff;border-color:#1f7a46}.btn.verde:hover{background:#17603a}
 .btn.verde-claro{background:#4cc27f;color:#06361c;border-color:#4cc27f;font-weight:600}.btn.verde-claro:hover{background:#38ad6b}
 .btn.verde-escuro{background:#14532d;color:#fff;border-color:#14532d;font-weight:600}.btn.verde-escuro:hover{background:#0d3d20}
+
+/* Requisição em tela cheia + avisos */
+.modal.modal-cheio{padding:0;place-items:stretch;background:#e9f0fb}
+.modal.modal-cheio .modal-card{width:100%;max-width:none;height:100vh;max-height:100vh;border-radius:0;margin:0;padding:0;display:flex;flex-direction:column;box-shadow:none}
+.modal.modal-cheio .modal-card>h2{margin:0;padding:14px 28px;background:linear-gradient(90deg,#1a4fa0,#2f6fd0);color:#fff;font-size:1.4rem;position:sticky;top:0;z-index:3}
+.modal.modal-cheio #modalCorpo{flex:1;overflow:auto;padding:18px 28px;width:100%;max-width:1400px;margin:0 auto;box-sizing:border-box}
+.modal.modal-cheio #modalCorpo h3{background:#dbe8fb;border-left:6px solid #1a4fa0;padding:8px 12px;border-radius:6px;color:#12376e}
+.modal.modal-cheio #modalCorpo .pn-h{background:none;border:0;padding:0}
+.modal.modal-cheio #modalCorpo input,.modal.modal-cheio #modalCorpo select,.modal.modal-cheio #modalCorpo textarea{font-size:1.02rem}
+.modal.modal-cheio #modalCorpo .duas{gap:16px}
+.modal.modal-cheio #modalErro,.modal.modal-cheio .acoes{padding:0 28px}
+.modal.modal-cheio .acoes{position:sticky;bottom:0;background:#fff;border-top:2px solid #d5e0f0;padding:12px 28px;z-index:3}
+.aviso-av{background:#fff4d6;border:1.5px solid #e3a600;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:.92rem;color:#6b4a00;line-height:1.4}
+.aviso-av.grande{font-size:1rem;padding:12px 14px;margin:10px 0}
