@@ -244,6 +244,13 @@ async function render() {
   if (!usuario) return;
   const rota = location.hash.slice(1).split("?")[0] || "painel";
   const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota) || (x.ocultas || []).includes(rota));
+  const ehCrm = sec?.mod === "crm"; $("#app").classList.toggle("crm-on", !!ehCrm);
+  if (ehCrm) {
+    const ICO = { agenda: "📅", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
+    const itens = SETORES.filter((x) => x.mod === "crm").flatMap((x) => x.abas.map(([r, nm]) => [r, nm.replace(/^[\d.]+\s*/, "").replace(/\s*\(.*$/, "")]));
+    $("#subnav").innerHTML = `<nav class="crm-lat"><a class="crm-voltar" href="#painel">← Início</a><div class="crm-tit">📅 Agenda Geral<br><span>CRM</span></div>
+      ${itens.map(([r, nm]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}"><span>${ICO[r] || "•"}</span>${esc(nm)}</a>`).join("")}</nav>`;
+  } else
   $("#subnav").innerHTML = sec ? `<div class="setor-titulo"><span>${sec.icone}</span> ${sec.n ? sec.n + " · " : ""}${esc(sec.titulo)}</div>
     <div class="setor-abas">${sec.abas.map(([r, n]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}">${n}</a>`).join("")}</div>` : "";
   atualizarBadge();
