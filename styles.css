@@ -221,3 +221,19 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 #itensEx tbody tr[data-k] td{background:#f6f9ff;padding:10px;border-top:1px solid #d5e0f0;border-bottom:1px solid #d5e0f0;vertical-align:top}
 #itensEx tbody tr[data-k] td:first-child{border-left:5px solid #2f6fd0;border-radius:8px 0 0 8px}#itensEx tbody tr[data-k] td:last-child{border-right:1px solid #d5e0f0;border-radius:0 8px 8px 0}
 .modal.modal-cheio #pacBusca{font-size:1.1rem;padding:12px}
+
+/* Maquininhas */
+.mq-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:10px 0}
+.mq-card{background:#fff;border:1px solid #dbe3ee;border-top:5px solid #1565c0;border-radius:10px;padding:10px 14px}
+.mq-card h4{margin:0 0 2px}.mq-pct{font-size:2rem;font-weight:800;color:#1565c0}
+.mq-tag{display:inline-block;padding:1px 9px;border-radius:12px;font-weight:700;font-size:.85em}
+.mq-bloco{border-left:6px solid #1565c0;padding-left:12px;margin:16px 0}
+.mq-passos li{margin:6px 0}
+.mq-venda{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:18px;align-items:start}
+.mq-form{display:grid;gap:10px}
+.mq-res{background:#f4f8fd;border:1px solid #cfe0f5;border-radius:12px;padding:14px}
+.mq-nome{font-size:1.5rem;font-weight:800;padding-left:10px;margin:4px 0}
+.mq-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.mq-kv>div{background:#fff;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}
+.mq-kv span{color:#667;font-size:.8rem}.mq-kv b{font-size:1.15rem}
+@media(max-width:700px){.mq-venda{grid-template-columns:1fr}}
