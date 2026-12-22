@@ -237,3 +237,18 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .mq-kv>div{background:#fff;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}
 .mq-kv span{color:#667;font-size:.8rem}.mq-kv b{font-size:1.15rem}
 @media(max-width:700px){.mq-venda{grid-template-columns:1fr}}
+
+/* Agenda Geral - CRM: coluna à esquerda (~1/5 da tela) e o resto para o conteúdo */
+#app.crm-on{display:grid;grid-template-columns:minmax(210px,20%) 1fr;grid-template-rows:auto 1fr;min-height:100vh}
+#app.crm-on .topbar{grid-column:1/3}
+#app.crm-on #subnav{grid-column:1;grid-row:2;padding:0;background:none;border:0}
+#app.crm-on main{grid-column:2;grid-row:2;max-width:none;width:100%;margin:0;padding:20px 24px;background:#e8f0f8;border-radius:18px 0 0 0}
+.crm-lat{position:sticky;top:0;min-height:calc(100vh - 56px);padding:18px 14px;background:linear-gradient(180deg,#0e7aa8 0%,#0d4a8f 55%,#0a2f6b 100%);color:#fff;display:flex;flex-direction:column;gap:4px}
+.crm-lat .crm-tit{font-size:1.25rem;font-weight:800;margin:10px 4px 16px;line-height:1.2}.crm-lat .crm-tit span{font-size:.9rem;font-weight:500;opacity:.8}
+.crm-lat a{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;padding:11px 12px;border-radius:12px;font-weight:600;opacity:.9}
+.crm-lat a:hover{background:rgba(255,255,255,.14);opacity:1}
+.crm-lat a.ativo{background:#fff;color:#0d4a8f;opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.crm-lat a span{font-size:1.15rem;width:24px;text-align:center}
+.crm-lat .crm-voltar{font-size:.85rem;opacity:.75;padding:6px 8px}
+#app.crm-on main .card,#app.crm-on main .req-card{border-radius:14px;box-shadow:0 1px 4px rgba(13,74,143,.12);border:0}
+@media(max-width:800px){#app.crm-on{display:block}.crm-lat{position:static;min-height:0;flex-direction:row;flex-wrap:wrap}}
