@@ -15,6 +15,8 @@ import { NOTAS_EXAMES } from "./notas-exames.js";
 import { iniciarFornCat } from "./fornecedores-cat.js";
 import { iniciarBanco } from "./banco-servicos.js";
 import { iniciarMaquininhas, textoPagamento } from "./maquininhas.js";
+import { iniciarAgendaAtend } from "./agenda-atend.js";
+import { iniciarPerfil } from "./perfil-colab.js";
 import { CARGOS, CRITERIOS_AVALIACAO } from "./firebase-config.js";
 import { PROCEDIMENTOS_MANUAL } from "./procedimentos-manual.js";
 import { REGRAS_RECEBIMENTO } from "./firebase-config.js";
@@ -137,6 +139,8 @@ const ESTAGIARIOS = iniciarEstagiarios({ db, fb: { collection, doc, getDocs, add
 const REUNIOES = iniciarReunioes({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome });
 
 const FORNCAT = iniciarFornCat({ produtos: () => produtos, clinica: CLINICA.nome, db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, render: () => render(), norm: (t) => norm(t) });
+const PERFIL = iniciarPerfil({ db, fb: { collection, doc, getDoc, getDocs, addDoc, updateDoc, setDoc, deleteDoc, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, podeAcessar: () => podeDocs(), podeRH: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), CLINICA_NOME: CLINICA.nome, cltDe: (u) => !!CARGOS.find((x) => x.id === u.cargo)?.clt, CARGOS });
+const AGATEND = iniciarAgendaAtend({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, hoje, eu: () => usuario, render: () => render(), carregarPets: () => carregarPets(), carregarProfissionais: () => carregarProfissionais() });
 const MAQUIN = iniciarMaquininhas({ $, esc, toast: (t) => toast(t), abrirModal });
 const BANCO = iniciarBanco({ db, fb: { collection, doc, getDocs, writeBatch, setDoc, deleteDoc }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, render: () => render(), norm: (t) => norm(t), carregarXLSX: () => carregarXLSX() });
 
@@ -216,7 +220,7 @@ const SETORES = [
   { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
   { id: "taxas", mod: "financeiro", n: "8.2", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "8.2 Maquininhas: regras, taxas, realizar venda e descontos"]] },
-  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda", "7.1 Agenda Geral (compras, vendas, mensagens e prazos)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
+  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda-atend", "7.1 Agenda de atendimentos (semana, profissional e sala)"], ["agenda", "7.2 Agenda Geral (compras, vendas, mensagens e prazos)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["relatorio-dia", "Relatório do dia (para enviar no WhatsApp)"], ["mensagens", "Mensagens do dia (um por um)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]] },
   { id: "tutores", mod: "crm", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
@@ -227,7 +231,8 @@ const SETORES = [
   { id: "estagiarios", mod: "time", n: "", titulo: "Relatórios do time — Estagiários", icone: "🎓", entrevista: true, abas: [["estagiarios", "Relatórios e histórico do estagiário"]] },
   { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
   { id: "time-relatorios", mod: "time", n: "", titulo: "Relatórios e histórico do time", icone: "📑", abas: [["time-relatorios", "Relatórios, avaliações e assinaturas"]] },
-  { id: "docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", docs: true, abas: [["docs", "Documentação"]], ocultas: ["docs-banco", "docs-colab", "docs-prest", "docs-empresa", "time-docs", "time-check", "time-clinica"] },
+  { id: "meu-perfil", mod: "time", n: "", titulo: "Meu perfil (RH)", icone: "🙋", abas: [["meu-perfil", "Meu perfil: documentos, prazos, atestados e presença"]] },
+  { id: "docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", docs: true, abas: [["docs", "Documentação"]], ocultas: ["docs-banco", "docs-colab", "docs-perfil", "docs-prest", "docs-empresa", "time-docs", "time-check", "time-clinica"] },
   { id: "time-presenca", mod: "time", n: "", titulo: "Presença do time", icone: "⏱", abas: [["time-presenca", "Registro e espelho de presença"]] },
   { id: "entrevista", mod: "time", n: "", titulo: "Entrevista e descrição de cargo", icone: "🗣️", entrevista: true, abas: [["entrevista", "Entrevistas por tipo de vaga (ficha com o nome do candidato)"], ["time-cargos", "Descrição de cargo (imprimir com o nome)"]] },
 ];
@@ -246,7 +251,7 @@ async function render() {
   const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota) || (x.ocultas || []).includes(rota));
   const ehCrm = sec?.mod === "crm"; $("#app").classList.toggle("crm-on", !!ehCrm);
   if (ehCrm) {
-    const ICO = { agenda: "📅", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
+    const ICO = { "agenda-atend": "🗓️", agenda: "📅", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
     const itens = SETORES.filter((x) => x.mod === "crm").flatMap((x) => x.abas.map(([r, nm]) => [r, nm.replace(/^[\d.]+\s*/, "").replace(/\s*\(.*$/, "")]));
     $("#subnav").innerHTML = `<nav class="crm-lat"><a class="crm-voltar" href="#painel">← Início</a><div class="crm-tit">📅 Agenda Geral<br><span>CRM</span></div>
       ${itens.map(([r, nm]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}"><span>${ICO[r] || "•"}</span>${esc(nm)}</a>`).join("")}</nav>`;
@@ -256,7 +261,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, ...MAQUIN.telas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...PERFIL, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, ...MAQUIN.telas, ...AGATEND.telas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }

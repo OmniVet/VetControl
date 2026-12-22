@@ -141,6 +141,8 @@ service cloud.firestore {
       allow read: if ativo() || (logado() && resource.data.tutorUid == request.auth.uid);
       allow write: if ativo();
     }
+    // Agenda de atendimentos (semana por profissional e sala): qualquer usuário ativo lê e agenda; apagar só quem é ativo
+    match /agendaAtend/{id} { allow read, create, update, delete: if ativo(); }
     match /vacinacoes/{id} {
       allow read: if ativo() || (logado() && resource.data.tutorUid == request.auth.uid);
       allow create, update: if ativo();
@@ -227,7 +229,7 @@ service cloud.firestore {
     }
     // Ponto: só criar (horário do servidor). Sem alterar nem apagar, para ninguém, nem o master.
     match /timePonto/{id} {
-      allow read: if ativo() && (master() || resource.data.uid == request.auth.uid);
+      allow read: if ativo() && (master() || gerente() || resource.data.uid == request.auth.uid);
       allow create: if ativo() && perfil().cargo in ["auxiliar", "gerente", "recepcao", "assistente"] && request.resource.data.uid == request.auth.uid && request.resource.data.em == request.time;
       allow update, delete: if false;
     }
@@ -238,15 +240,18 @@ service cloud.firestore {
       allow delete: if false;
     }
     // Documentação e treinamentos do time: só Master e Gerente
-    match /timeDocModelos/{id} { allow read, write: if docsAcesso(); }
+    match /timeDocModelos/{id} { allow read: if ativo(); allow write: if docsAcesso(); }
     match /clinicaDocs/{id} { allow read, write: if docsAcesso(); }
     match /reunioes/{id} { allow read, write: if master() || gerente(); }
     match /docPessoas/{id} { allow read, write: if docsAcesso(); }
-    match /docEntregas/{id} { allow read, write: if docsAcesso(); }
+    match /docEntregas/{id} { allow read: if docsAcesso() || (ativo() && resource.data.pessoaId == request.auth.uid); allow write: if docsAcesso(); }
     match /timeEstagio/{id} { allow read, write: if master() || gerente(); }
     match /timeApontamentos/{id} { allow read, write: if master() || gerente(); }
     match /timeCheck/{id} { allow read, write: if docsAcesso(); }
-    match /timeDocAssin/{id} { allow read, write: if docsAcesso(); }
+    match /timeDocAssin/{id} { allow read: if docsAcesso() || (ativo() && resource.data.pessoaId == request.auth.uid); allow write: if docsAcesso(); }
+    // Perfil do colaborador (RH): ficha de contrato e registros (aso, atestado, férias, banco de horas, EPI). A própria pessoa só lê o dela.
+    match /rhFicha/{id} { allow read: if docsAcesso() || (ativo() && id == request.auth.uid); allow write: if docsAcesso(); }
+    match /rhRegistros/{id} { allow read: if docsAcesso() || (ativo() && resource.data.pessoaId == request.auth.uid); allow write: if docsAcesso(); }
     match /timeTreinos/{id} { allow read, write: if master() || gerente(); }
     match /timeConfig/{id} {
       allow read: if ativo();
