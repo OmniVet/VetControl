@@ -252,3 +252,15 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .crm-lat .crm-voltar{font-size:.85rem;opacity:.75;padding:6px 8px}
 #app.crm-on main .card,#app.crm-on main .req-card{border-radius:14px;box-shadow:0 1px 4px rgba(13,74,143,.12);border:0}
 @media(max-width:800px){#app.crm-on{display:block}.crm-lat{position:static;min-height:0;flex-direction:row;flex-wrap:wrap}}
+
+/* Agenda de atendimentos */
+.ag-topo{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin:8px 0 12px}
+.ag-nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ag-semana{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:10px;overflow-x:auto;align-items:start}
+.ag-dia{background:#fff;border-radius:14px;padding:8px;box-shadow:0 1px 4px rgba(13,74,143,.12);min-height:220px}
+.ag-dia.hoje{outline:3px solid #0e7aa8}
+.ag-dia-tit{display:flex;gap:6px;align-items:center;border-bottom:1px solid #e5e7eb;padding-bottom:6px;margin-bottom:6px}
+.ag-dia-tit span{color:#6b7280;font-size:.85rem;flex:1}.ag-mais{border:0;background:#e3f0fc;color:#1565c0;border-radius:8px;width:28px;height:28px;font-size:1.1rem;cursor:pointer}
+.ag-grupo{font-size:.75rem;font-weight:800;color:#0d4a8f;text-transform:uppercase;margin:8px 2px 3px}
+.ag-item{border-left:5px solid #1565c0;background:#f4f8fd;border-radius:8px;padding:6px 8px;margin-bottom:6px;cursor:pointer;font-size:.9rem}
+.ag-item:hover{background:#e3f0fc}.ag-st{display:inline-block;color:#fff;font-size:.7rem;border-radius:10px;padding:1px 8px;margin-top:3px}

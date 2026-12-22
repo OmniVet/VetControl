@@ -141,6 +141,8 @@ service cloud.firestore {
       allow read: if ativo() || (logado() && resource.data.tutorUid == request.auth.uid);
       allow write: if ativo();
     }
+    // Agenda de atendimentos (semana por profissional e sala): qualquer usuário ativo lê e agenda; apagar só quem é ativo
+    match /agendaAtend/{id} { allow read, create, update, delete: if ativo(); }
     match /vacinacoes/{id} {
       allow read: if ativo() || (logado() && resource.data.tutorUid == request.auth.uid);
       allow create, update: if ativo();
