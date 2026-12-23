@@ -3439,7 +3439,8 @@ function modalConcluir(it) {
 
 /* ================= AGENDA GERAL ================= */
 // Junta tudo que está marcado (vacinas, medicações, quimio, exames de acompanhamento, pós-operatório, roteiro do ambulatório) em uma lista só, com busca.
-let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" };
+let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "", faixa: "" };
+const agFaixaOk = (d, f) => { const h = hoje(); return !f || (f === "atrasados" ? d < h : f === "hoje" ? d === h : f === "prox3" ? d > h && d <= addDias(3) : f === "prox7" ? d > h && d <= addDias(7) : f === "prox30" ? d > h && d <= addDias(30) : true); };
 async function telaAgenda(v) {
   const [pets, vacs, prog] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(collection(db, "programados")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
   const pm = Object.fromEntries(pets.map((p) => [p.id, p]));
@@ -3450,13 +3451,14 @@ async function telaAgenda(v) {
   ];
   const TIPOS = [...new Set(A.map((a) => a.tipo))].sort();
   const lista = () => { const q = norm(agF.q), qd = soDig(agF.q);
-    return A.filter((a) => (agF.vista === "todos" || (agF.vista === "feitos" ? a.feito : !a.feito)) && (!agF.proc || a.tipo === agF.proc) && (!agF.de || a.data >= agF.de) && (!agF.ate || a.data <= agF.ate)
+    return A.filter((a) => (agF.vista === "todos" || (agF.vista === "feitos" ? a.feito : !a.feito)) && (!agF.proc || a.tipo === agF.proc) && (agF.vista === "feitos" || agFaixaOk(a.data, agF.faixa)) && (!agF.de || a.data >= agF.de) && (!agF.ate || a.data <= agF.ate)
       && (!q || norm(`${a.pet} ${a.tutor} ${a.oque} ${a.tipo} ${a.prot} ${a.obs}`).includes(q) || (qd.length >= 3 && soDig(`${a.cpf} ${a.tel}`).includes(qd))))
       .sort((x, y) => (agF.vista === "feitos" ? y.data.localeCompare(x.data) : x.data.localeCompare(y.data)) || (x.hora || "").localeCompare(y.hora || "")); };
   v.innerHTML = `<div class="barra"><h2>Agenda geral</h2></div>
     <div class="card" style="padding:8px"><div class="duas"><label>🔎 Buscar por paciente, tutor, CPF, telefone ou procedimento<input id="agQ" value="${esc(agF.q)}" placeholder="ex.: Bob, Rita, 123.456…, quimio, vacina"></label>
     <label>Procedimento<select id="agP"><option value="">Todos</option>${opts(TIPOS, agF.proc)}</select></label></div>
     <div class="duas"><label>De<input type="date" id="agDe" value="${agF.de}"></label><label>Até<input type="date" id="agAte" value="${agF.ate}"></label></div></div>
+    <div class="tabs" id="agFx">${[["", "Tudo a fazer"], ["atrasados", "🔴 Atrasados"], ["hoje", "🟡 Hoje"], ["prox3", "Próximos 3 dias"], ["prox7", "Próximos 7 dias"], ["prox30", "Próximos 30 dias"]].map(([k, n]) => `<button class="btn ${agF.vista !== "feitos" && agF.faixa === k ? "ativo" : ""}" data-fx="${k}">${n}${k ? ` <b>(${A.filter((a) => !a.feito && (agF.proc ? a.tipo === agF.proc : true) && agFaixaOk(a.data, k)).length})</b>` : ""}</button>`).join("")}</div>
     <div class="tabs">${[["abertos", "A fazer"], ["feitos", "Já feitos"], ["todos", "Todos"]].map(([k, n]) => `<button class="btn ${agF.vista === k ? "ativo" : ""}" data-vi="${k}">${n}</button>`).join("")}
       <button class="btn small" id="agHoje">Hoje</button><button class="btn small" id="agSem">Próx. 7 dias</button><button class="btn small" id="agLimpa">Limpar</button><button class="btn small danger" id="agApaga" title="Apaga só o que ainda não foi feito, de hoje em diante, dentro do filtro atual">🗑 Apagar pendentes de hoje em diante</button></div>
     <div class="tabela-wrap"><table><thead><tr><th>Data / hora</th><th>Procedimento</th><th>Paciente / tutor</th><th>O quê</th><th>Situação</th><th></th></tr></thead><tbody id="agTb"></tbody></table></div><p class="muted small" id="agN"></p>`;
@@ -3470,13 +3472,14 @@ async function telaAgenda(v) {
   $("#agQ").oninput = (e) => { agF.q = e.target.value; des(); };
   $("#agP").onchange = (e) => { agF.proc = e.target.value; des(); }; $("#agDe").onchange = (e) => { agF.de = e.target.value; des(); }; $("#agAte").onchange = (e) => { agF.ate = e.target.value; des(); };
   v.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { agF.vista = b.dataset.vi; render(); }));
-  $("#agHoje").onclick = () => { agF.de = agF.ate = hoje(); agF.vista = "abertos"; render(); }; $("#agSem").onclick = () => { agF.de = hoje(); agF.ate = addDias(7); agF.vista = "abertos"; render(); };
+  v.querySelectorAll("[data-fx]").forEach((b) => (b.onclick = () => { agF.faixa = b.dataset.fx; agF.vista = "abertos"; agF.de = agF.ate = ""; render(); }));
+  $("#agHoje").onclick = () => { agF.faixa = ""; agF.de = agF.ate = hoje(); agF.vista = "abertos"; render(); }; $("#agSem").onclick = () => { agF.faixa = ""; agF.de = hoje(); agF.ate = addDias(7); agF.vista = "abertos"; render(); };
   $("#agApaga").onclick = async () => { const h = hoje(), L = lista().filter((a) => !a.feito && a.data >= h);
     if (!L.length) return toast("Não há nada pendente de hoje em diante neste filtro.");
     const pets2 = [...new Set(L.map((a) => a.pet))]; if (!agF.q && !agF.proc) { if (!confirm(`Você NÃO escolheu paciente nem procedimento: isso apaga ${L.length} item(ns) de ${pets2.length} paciente(s). Continuar?`)) return; }
     if (!confirm(`Apagar ${L.length} item(ns) que ainda não foram feitos, de hoje em diante?\n\nPaciente(s): ${pets2.slice(0, 8).join(", ")}${pets2.length > 8 ? "…" : ""}\n\nO que já foi feito (histórico) NÃO é apagado.`)) return;
     for (const a of L) await deleteDoc(doc(db, a.src === "vac" ? "vacinacoes" : "programados", a.id)); toast(`${L.length} item(ns) apagado(s).`); render(); };
-  $("#agLimpa").onclick = () => { agF = { q: "", proc: "", vista: "abertos", de: "", ate: "" }; render(); };
+  $("#agLimpa").onclick = () => { agF = { q: "", proc: "", vista: "abertos", de: "", ate: "", faixa: "" }; render(); };
   $("#agTb").onclick = async (e) => { const b = e.target.closest("[data-ok],[data-ed],[data-ap]"); if (!b) return; const a = A.find((x) => x.id === (b.dataset.ok || b.dataset.ed || b.dataset.ap)); if (!a) return;
     const col = a.src === "vac" ? "vacinacoes" : "programados";
     if (b.dataset.ok) { if ((a.raw.tipo || "Vacina") === "Vacina") { const pet = pets.find((x) => x.id === a.raw.petId); return pet ? modalVacina(pet, { vacina: a.raw.vacina, agendamento: a.raw, hist: vacs.filter((x) => x.petId === pet.id) }) : toast("Paciente não encontrado."); } return modalConcluir(a.raw); }
