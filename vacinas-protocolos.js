@@ -97,7 +97,8 @@ export function lembreteDevido(it, hojeIso, enviados) {
   return cand;
 }
 
-export function corpoLembrete(it, pet, off) {
+// n = quantas vezes já avisamos sobre este mesmo item (muda o jeito de falar para não parecer robô)
+export function corpoLembrete(it, pet, off, n = 0) {
   const pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
   const quando = off === -1 ? "amanhã" : `em ${-off} dias`;
   let c;
@@ -105,9 +106,12 @@ export function corpoLembrete(it, pet, off) {
     : off === 0 ? `🔔 Hoje é o dia de *${v}* do(a) *${pn}*. Estamos esperando vocês!`
     : off >= 30 ? `🔔 Olá! Já faz mais de 1 mês que o(a) *${pn}* deveria ter realizado *${v}* (previsto para ${d}). Esse acompanhamento é importante para a saúde dele(a). Vamos agendar o quanto antes?`
     : `🔔 Olá! O(a) *${pn}* deveria ter realizado *${v}* no dia ${d} e ainda não registramos. Vamos agendar? É importante manter o acompanhamento em dia.`;
-  if (it.modelo === "posquimio") return `💙 Olá, tudo bem? Estamos passando para saber como o(a) *${pn}* está após a sessão de quimioterapia. Qualquer dúvida, estamos à disposição.`;
+  if (it.modelo === "posquimio") return n === 0 ? `💙 Gostaria de saber como o(a) *${pn}* está depois da sessão de quimioterapia. Qualquer dúvida ou se notar algo diferente, é só nos chamar.`
+    : n === 1 ? `💙 Ficamos pensando no(a) *${pn}* por aqui. Como ele(a) tem passado desde a quimioterapia?` : `💙 Passando só para saber como o(a) *${pn}* está. Teve alguma novidade?`;
   if (it.modelo === "preexame") return `🩸 Lembre-se de realizar os exames de sangue (hemograma e bioquímico) do(a) *${pn}* antes da sessão de quimioterapia${it.sessao ? " de " + br(it.sessao) : ""} e enviar o resultado para a recepção. Caso seja necessária uma nova requisição, peça com antecedência.`;
-  if (it.modelo === "posop") return `🐾 Olá, tudo bem? Estamos passando para saber como o(a) *${pn}* está após o procedimento${it.procedimento ? " (" + it.procedimento + ")" : ""}. Qualquer dúvida, estamos à disposição.`;
+  if (it.modelo === "posop") { const pr = it.procedimento ? " (" + it.procedimento + ")" : "";
+    return n === 0 ? `🐾 Gostaria de saber como o(a) *${pn}* está depois do procedimento${pr}. Qualquer dúvida, estamos à disposição.`
+      : n === 1 ? `🐾 Lembramos do(a) *${pn}* por aqui e queríamos saber: como ele(a) está se recuperando${pr}?` : `🐾 Passando para saber como o(a) *${pn}* está. Está tudo bem na recuperação?`; }
   if (it.modelo === "pontos") return `✂️ O(a) *${pn}* já deve estar próximo do período de retirar os pontos${it.procedimento ? " (" + it.procedimento + ")" : ""}. É importante retirar no prazo certo. Vamos agendar o retorno?`;
   if (it.modelo === "pontos2") return `✂️ Chegou o momento de retirar os pontos do(a) *${pn}*${it.procedimento ? " (" + it.procedimento + ")" : ""}. Podemos agendar o retorno?`;
   if (it.categoria === "Exame pré-quimio") {
@@ -136,12 +140,14 @@ export function corpoLembrete(it, pet, off) {
       : off === 0 ? `🔔 Hoje: ${o} *${v}* do(a) *${pn}*.`
       : `🔔 ${o[0].toUpperCase() + o.slice(1)} *${v}* do(a) *${pn}* estava previst${o === "a medicação" ? "a" : "o"} para ${d} e ainda não foi registrad${o === "a medicação" ? "a" : "o"} (${atraso} dia(s)). Precisa de ajuda?`;
   }
+  if (n > 0 && off > 0 && c) c = c.replace(/^(\S+ )/, "$1Só reforçando: ");
   return c;
 }
 
 // Uma mensagem só por tutor: junta todos os lembretes dos pets dele (itens = [{it, pet, off}])
 export function textoGrupo(itens, clinica) {
-  const nome = (itens[0].pet.tutorNome || "").split(" ")[0];
-  return `Olá, ${nome}! Aqui é da ${clinica} 🐾\n${itens.map((x) => corpoLembrete(x.it, x.pet, x.real ?? x.off)).join("\n\n")}\n\nQualquer dúvida, é só responder esta mensagem.`;
+  const nome = (itens[0].pet.tutorNome || "").split(" ")[0], rep = Math.max(...itens.map((x) => x.n || 0)) > 0;
+  const abre = rep ? `Oi, ${nome}! Aqui é da ${clinica} de novo 🐾` : `Oi, ${nome}, tudo bem? Aqui é da ${clinica} 🐾`;
+  return `${abre}\n${itens.map((x) => corpoLembrete(x.it, x.pet, x.real ?? x.off, x.n || 0)).join("\n\n")}\n\n${rep ? "Se precisar de algo, estamos por aqui." : "Qualquer dúvida, é só responder esta mensagem."}`;
 }
 export const textoLembrete = (it, pet, off, clinica) => textoGrupo([{ it, pet, off }], clinica);
