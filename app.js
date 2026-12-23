@@ -3460,7 +3460,7 @@ async function telaAgenda(v) {
     <div class="duas"><label>De<input type="date" id="agDe" value="${agF.de}"></label><label>Até<input type="date" id="agAte" value="${agF.ate}"></label></div></div>
     <div class="tabs" id="agFx">${[["", "Tudo a fazer"], ["atrasados", "🔴 Atrasados"], ["hoje", "🟡 Hoje"], ["prox3", "Próximos 3 dias"], ["prox7", "Próximos 7 dias"], ["prox30", "Próximos 30 dias"]].map(([k, n]) => `<button class="btn ${agF.vista !== "feitos" && agF.faixa === k ? "ativo" : ""}" data-fx="${k}">${n}${k ? ` <b>(${A.filter((a) => !a.feito && (agF.proc ? a.tipo === agF.proc : true) && agFaixaOk(a.data, k)).length})</b>` : ""}</button>`).join("")}</div>
     <div class="tabs">${[["abertos", "A fazer"], ["feitos", "Já feitos"], ["todos", "Todos"]].map(([k, n]) => `<button class="btn ${agF.vista === k ? "ativo" : ""}" data-vi="${k}">${n}</button>`).join("")}
-      <button class="btn small" id="agHoje">Hoje</button><button class="btn small" id="agSem">Próx. 7 dias</button><button class="btn small" id="agLimpa">Limpar</button><button class="btn small danger" id="agApaga" title="Apaga só o que ainda não foi feito, de hoje em diante, dentro do filtro atual">🗑 Apagar pendentes de hoje em diante</button></div>
+      <button class="btn small" id="agLimpa">Limpar</button><button class="btn small danger" id="agApaga" title="Apaga só o que ainda não foi feito, de hoje em diante, dentro do filtro atual">🗑 Apagar pendentes de hoje em diante</button></div>
     <div class="tabela-wrap"><table><thead><tr><th>Data / hora</th><th>Procedimento</th><th>Paciente / tutor</th><th>O quê</th><th>Situação</th><th></th></tr></thead><tbody id="agTb"></tbody></table></div><p class="muted small" id="agN"></p>`;
   const des = () => { const L = lista().slice(0, 300), h = hoje();
     $("#agN").textContent = `${lista().length} item(ns)${lista().length > 300 ? " — mostrando os 300 primeiros; use a busca" : ""}.`;
@@ -3473,7 +3473,6 @@ async function telaAgenda(v) {
   $("#agP").onchange = (e) => { agF.proc = e.target.value; des(); }; $("#agDe").onchange = (e) => { agF.de = e.target.value; des(); }; $("#agAte").onchange = (e) => { agF.ate = e.target.value; des(); };
   v.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { agF.vista = b.dataset.vi; render(); }));
   v.querySelectorAll("[data-fx]").forEach((b) => (b.onclick = () => { agF.faixa = b.dataset.fx; agF.vista = "abertos"; agF.de = agF.ate = ""; render(); }));
-  $("#agHoje").onclick = () => { agF.faixa = ""; agF.de = agF.ate = hoje(); agF.vista = "abertos"; render(); }; $("#agSem").onclick = () => { agF.faixa = ""; agF.de = hoje(); agF.ate = addDias(7); agF.vista = "abertos"; render(); };
   $("#agApaga").onclick = async () => { const h = hoje(), L = lista().filter((a) => !a.feito && a.data >= h);
     if (!L.length) return toast("Não há nada pendente de hoje em diante neste filtro.");
     const pets2 = [...new Set(L.map((a) => a.pet))]; if (!agF.q && !agF.proc) { if (!confirm(`Você NÃO escolheu paciente nem procedimento: isso apaga ${L.length} item(ns) de ${pets2.length} paciente(s). Continuar?`)) return; }
