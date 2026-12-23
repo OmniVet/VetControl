@@ -1,4 +1,4 @@
-// Painel de Agenda de Atendimentos (Agenda Geral - CRM): semana com os dias, cada atendimento no seu dia,
+// Agenda de consultas (Agenda Geral - CRM): semana com os dias, cada atendimento no seu dia,
 // separado por profissional ou por sala. Coleção `agendaAtend`. Não envia nada sozinho.
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const STATUS = ["Agendado", "Confirmado", "Atendido", "Faltou", "Cancelado"];
@@ -63,7 +63,7 @@ export function iniciarAgendaAtend(c) {
     const vis = lista.filter((x) => !filtro || chave(x) === filtro);
     const h = hoje();
     const resumo = lista.filter((x) => x.status !== "Cancelado").length;
-    v.innerHTML = `<div class="barra"><h2>Agenda de atendimentos</h2><button class="btn primary" id="agNovo">+ Novo agendamento</button></div>
+    v.innerHTML = `<div class="barra"><h2>Agenda de consultas</h2><button class="btn primary" id="agNovo">+ Novo agendamento</button></div>
       <div class="ag-topo"><div class="ag-nav"><button class="btn" id="agAnt">◀</button><b>Semana de ${br(de)} a ${br(ate)}</b><button class="btn" id="agProx">▶</button><button class="btn" id="agHoje">Hoje</button></div>
         <div class="ag-nav"><label style="flex-direction:row;gap:6px;align-items:center;margin:0">Separar por
           <select id="agPor"><option value="profissional" ${por === "profissional" ? "selected" : ""}>Profissional</option><option value="sala" ${por === "sala" ? "selected" : ""}>Sala</option></select></label>
