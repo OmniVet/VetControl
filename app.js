@@ -220,7 +220,7 @@ const SETORES = [
   { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
   { id: "taxas", mod: "financeiro", n: "8.2", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "8.2 Maquininhas: regras, taxas, realizar venda e descontos"]] },
-  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda-atend", "7.1 Agenda de consultas (semana, profissional e sala)"], ["agenda", "7.2 Agenda Geral (compras, vendas, mensagens e prazos)"], ["amb-paciente", "Agendar para um paciente (quimio, medicação, exames, lembrete)"], ["mensagens", "Mensagens do dia (filtrar por tipo, enviar e baixar relatório)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]], ocultas: ["relatorio-dia"] },
+  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda-atend", "7.1 Agenda de consultas (semana, profissional e sala)"], ["agenda", "7.2 Análise da agenda (atrasos, faltas e retornos)"], ["amb-paciente", "Programar atendimento (medicação, quimio, exames, mensagens do dia)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]], ocultas: ["relatorio-dia", "mensagens"] },
   { id: "tutores", mod: "crm", n: "", titulo: "Tutores e pacientes", icone: "👥", abas: [["tutores", "Tutores e pacientes (perfil, faleceu, inativar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
@@ -251,7 +251,7 @@ async function render() {
   const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota) || (x.ocultas || []).includes(rota));
   const ehCrm = sec?.mod === "crm"; $("#app").classList.toggle("crm-on", !!ehCrm);
   if (ehCrm) {
-    const ICO = { "agenda-atend": "🗓️", agenda: "📅", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
+    const ICO = { "agenda-atend": "🗓️", agenda: "🔎", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
     const itens = SETORES.filter((x) => x.mod === "crm").flatMap((x) => x.abas.map(([r, nm]) => [r, nm.replace(/^[\d.]+\s*/, "").replace(/\s*\(.*$/, "")]));
     $("#subnav").innerHTML = `<nav class="crm-lat"><a class="crm-voltar" href="#painel">← Início</a><div class="crm-tit">📅 Agenda Geral<br><span>CRM</span></div>
       ${itens.map(([r, nm]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}"><span>${ICO[r] || "•"}</span>${esc(nm)}</a>`).join("")}</nav>`;
@@ -261,7 +261,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...PERFIL, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, ...MAQUIN.telas, ...AGATEND.telas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaAmbPaciente, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...PERFIL, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, ...MAQUIN.telas, ...AGATEND.telas, tutores: telaTutores, "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaProgramar, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -3437,6 +3437,27 @@ function modalConcluir(it) {
 }
 
 
+/* ================= ANÁLISE DA AGENDA (resumo do dia, faltas, retornos repetidos, serviços frequentes) ================= */
+async function analiseAgenda(el, A, vacs, pets) {
+  const h = hoje(), ag = (await getDocs(collection(db, "agendaAtend")).catch(() => ({ docs: [] }))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const dif = (x, y) => Math.abs(difDias(x, y)), k = (x) => norm(`${x.pet || ""}|${x.tutor || ""}`), nome = (x) => `${x.pet || "?"} <span class="muted small">(${esc(x.tutor || "")})</span>`;
+  const abertos = A.filter((x) => !x.feito), dia = abertos.filter((x) => x.data === h), atr = abertos.filter((x) => x.data < h);
+  const porTipo = {}; dia.forEach((x) => (porTipo[x.tipo] = (porTipo[x.tipo] || 0) + 1));
+  const agrup = (L, f) => { const m = {}; L.forEach((x) => (m[k(x)] ??= []).push(x)); return Object.values(m).filter(f); };
+  const d90 = addDias(-90), faltas = agrup(ag.filter((x) => x.status === "Faltou" && x.data >= d90), (g) => g.length >= 1).sort((x, y) => y.length - x.length);
+  // retorno marcado mais de uma vez em 30 dias (consultas com "retorno" no procedimento + lembretes de retorno)
+  const ret = [...ag.filter((x) => x.status !== "Cancelado" && /retorno/i.test(x.procedimento || "")).map((x) => ({ pet: x.pet, tutor: x.tutor, data: x.data })), ...A.filter((x) => x.tipo === "Lembrete / retorno" && !x.cancelado).map((x) => ({ pet: x.pet, tutor: x.tutor, data: x.data }))];
+  const retRep = agrup(ret, (g) => g.some((a1, i) => g.some((b, j) => i < j && dif(a1.data, b.data) <= 30)));
+  const m2 = {}; ag.filter((x) => x.status !== "Cancelado" && x.data >= d90 && x.procedimento).forEach((x) => { const c = `${k(x)}|${norm(x.procedimento)}`; (m2[c] ??= []).push(x); });
+  const repet = Object.values(m2).filter((g) => g.length >= 3).sort((x, y) => y.length - x.length);
+  const card = (t, cor, corpo) => `<div class="card" style="padding:10px;border-left:5px solid ${cor};min-width:250px;flex:1">${`<b>${t}</b>`}<div class="small" style="margin-top:6px">${corpo}</div></div>`;
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px;margin:8px 0">
+    ${card("📋 Resumo do dia", "#1565c0", `Hoje (${fmtData(h)}): <b>${dia.length}</b> a fazer · <b style="color:#c0392b">${atr.length}</b> atrasado(s)${Object.keys(porTipo).length ? "<br>" + Object.entries(porTipo).map(([t, n]) => `${esc(t)}: ${n}`).join(" · ") : ""}${new Date(h + "T12:00:00").getDay() === 0 ? "<br>☀️ Domingo: sem mensagens." : ""}`)}
+    ${card("🚫 Faltas (90 dias)", "#c0392b", faltas.length ? faltas.slice(0, 8).map((g) => `${nome(g[0])}: <b>${g.length}</b> falta(s)${g.length >= 2 ? ' <span class="tag critico">repetida</span>' : ""}`).join("<br>") : "Nenhuma falta registrada. (Marque “Faltou” na Agenda de consultas.)")}
+    ${card("🔁 Retorno marcado mais de 1 vez em 30 dias", "#e67e22", retRep.length ? retRep.slice(0, 8).map((g) => `${nome(g[0])}: ${g.length} retornos`).join("<br>") : "Nenhum caso.")}
+    ${card("⭐ Mesmo serviço 3 ou mais vezes (90 dias)", "#1f9d55", repet.length ? repet.slice(0, 8).map((g) => `${nome(g[0])}: ${esc(g[0].procedimento)} — <b>${g.length}x</b>`).join("<br>") : "Nenhum caso.")}</div>`;
+}
+
 /* ================= AGENDA GERAL ================= */
 // Junta tudo que está marcado (vacinas, medicações, quimio, exames de acompanhamento, pós-operatório, roteiro do ambulatório) em uma lista só, com busca.
 let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "", faixa: "" };
@@ -3454,13 +3475,14 @@ async function telaAgenda(v) {
     return A.filter((a) => (agF.vista === "todos" || (agF.vista === "feitos" ? a.feito : !a.feito)) && (!agF.proc || a.tipo === agF.proc) && (agF.vista === "feitos" || agFaixaOk(a.data, agF.faixa)) && (!agF.de || a.data >= agF.de) && (!agF.ate || a.data <= agF.ate)
       && (!q || norm(`${a.pet} ${a.tutor} ${a.oque} ${a.tipo} ${a.prot} ${a.obs}`).includes(q) || (qd.length >= 3 && soDig(`${a.cpf} ${a.tel}`).includes(qd))))
       .sort((x, y) => (agF.vista === "feitos" ? y.data.localeCompare(x.data) : x.data.localeCompare(y.data)) || (x.hora || "").localeCompare(y.hora || "")); };
-  v.innerHTML = `<div class="barra"><h2>Agenda geral</h2></div>
+  v.innerHTML = `<div class="barra"><h2>Análise da agenda</h2></div>
+    <div id="agAnal"></div>
     <div class="card" style="padding:8px"><div class="duas"><label>🔎 Buscar por paciente, tutor, CPF, telefone ou procedimento<input id="agQ" value="${esc(agF.q)}" placeholder="ex.: Bob, Rita, 123.456…, quimio, vacina"></label>
     <label>Procedimento<select id="agP"><option value="">Todos</option>${opts(TIPOS, agF.proc)}</select></label></div>
     <div class="duas"><label>De<input type="date" id="agDe" value="${agF.de}"></label><label>Até<input type="date" id="agAte" value="${agF.ate}"></label></div></div>
     <div class="tabs" id="agFx">${[["", "Tudo a fazer"], ["atrasados", "🔴 Atrasados"], ["hoje", "🟡 Hoje"], ["prox3", "Próximos 3 dias"], ["prox7", "Próximos 7 dias"], ["prox30", "Próximos 30 dias"]].map(([k, n]) => `<button class="btn ${agF.vista !== "feitos" && agF.faixa === k ? "ativo" : ""}" data-fx="${k}">${n}${k ? ` <b>(${A.filter((a) => !a.feito && (agF.proc ? a.tipo === agF.proc : true) && agFaixaOk(a.data, k)).length})</b>` : ""}</button>`).join("")}</div>
     <div class="tabs">${[["abertos", "A fazer"], ["feitos", "Já feitos"], ["todos", "Todos"]].map(([k, n]) => `<button class="btn ${agF.vista === k ? "ativo" : ""}" data-vi="${k}">${n}</button>`).join("")}
-      <button class="btn small" id="agHoje">Hoje</button><button class="btn small" id="agSem">Próx. 7 dias</button><button class="btn small" id="agLimpa">Limpar</button><button class="btn small danger" id="agApaga" title="Apaga só o que ainda não foi feito, de hoje em diante, dentro do filtro atual">🗑 Apagar pendentes de hoje em diante</button></div>
+      <button class="btn small" id="agLimpa">Limpar</button><button class="btn small danger" id="agApaga" title="Apaga só o que ainda não foi feito, de hoje em diante, dentro do filtro atual">🗑 Apagar pendentes de hoje em diante</button></div>
     <div class="tabela-wrap"><table><thead><tr><th>Data / hora</th><th>Procedimento</th><th>Paciente / tutor</th><th>O quê</th><th>Situação</th><th></th></tr></thead><tbody id="agTb"></tbody></table></div><p class="muted small" id="agN"></p>`;
   const des = () => { const L = lista().slice(0, 300), h = hoje();
     $("#agN").textContent = `${lista().length} item(ns)${lista().length > 300 ? " — mostrando os 300 primeiros; use a busca" : ""}.`;
@@ -3469,11 +3491,11 @@ async function telaAgenda(v) {
       <td>${a.feito ? `<span class="tag ok">Feito</span>` : a.data < h ? `<span class="tag critico">Atrasado</span>` : a.data === h ? `<span class="tag alerta">Hoje</span>` : `<span class="tag neutro">Agendado</span>`}</td>
       <td class="acoes-linha">${!a.feito && a.src === "vac" ? `<button class="btn small primary" data-ok="${a.id}">✔ Feito</button>` : ""}<button class="btn small" data-ed="${a.id}">✏️ Editar</button>${!a.feito || isMaster() ? `<button class="btn small danger" data-ap="${a.id}">🗑</button>` : ""}${a.tel && !a.feito ? `<a class="btn small" target="_blank" href="${waLink(a.tel, `Olá, ${(a.tutor || "").split(" ")[0]}! Lembrete da ${CLINICA.nome} 🐾: ${a.oque} do(a) *${a.pet}* em ${fmtData(a.data)}${a.hora ? " às " + a.hora : ""}.`)}">WhatsApp</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nada encontrado.</td></tr>`; };
   des();
+  analiseAgenda($("#agAnal"), A, vacs, pets);
   $("#agQ").oninput = (e) => { agF.q = e.target.value; des(); };
   $("#agP").onchange = (e) => { agF.proc = e.target.value; des(); }; $("#agDe").onchange = (e) => { agF.de = e.target.value; des(); }; $("#agAte").onchange = (e) => { agF.ate = e.target.value; des(); };
   v.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { agF.vista = b.dataset.vi; render(); }));
   v.querySelectorAll("[data-fx]").forEach((b) => (b.onclick = () => { agF.faixa = b.dataset.fx; agF.vista = "abertos"; agF.de = agF.ate = ""; render(); }));
-  $("#agHoje").onclick = () => { agF.faixa = ""; agF.de = agF.ate = hoje(); agF.vista = "abertos"; render(); }; $("#agSem").onclick = () => { agF.faixa = ""; agF.de = hoje(); agF.ate = addDias(7); agF.vista = "abertos"; render(); };
   $("#agApaga").onclick = async () => { const h = hoje(), L = lista().filter((a) => !a.feito && a.data >= h);
     if (!L.length) return toast("Não há nada pendente de hoje em diante neste filtro.");
     const pets2 = [...new Set(L.map((a) => a.pet))]; if (!agF.q && !agF.proc) { if (!confirm(`Você NÃO escolheu paciente nem procedimento: isso apaga ${L.length} item(ns) de ${pets2.length} paciente(s). Continuar?`)) return; }
@@ -3521,11 +3543,12 @@ async function telaMensagens(v) {
     <button class="btn primary" id="msModo" ${comNum.length ? "" : "disabled"}>▶ Enviar um por um</button><button class="btn" id="msCopia">📋 Copiar lista</button><button class="btn" id="msImp">🖨 Imprimir</button></div>
   ${domingo ? `<p class="tag alerta" style="padding:8px">☀️ Hoje é domingo: não enviamos mensagens aos tutores. Os avisos voltam na segunda-feira.</p>` : ""}
   <p class="muted small">Todo dia, abra esta tela: ${msgModo === "tudo" ? "ela puxa <b>tudo que está registrado e agendado</b> (vacinas, medicações, exames, quimioterapia, exames seriados) — <b>atrasados</b>, <b>hoje</b>, <b>próximos 3 dias</b> e <b>demais</b> (escolha a faixa). Quem já foi avisado hoje sai da lista; os atrasados só voltam depois de 3 dias." : "aqui estão só os tutores que precisam receber lembrete <b>hoje</b> pela régua automática."} Uma mensagem por tutor (os pets dele juntos). Use <b>▶ Enviar um por um</b>: abre o WhatsApp com o texto pronto, marca como enviado e já passa para o próximo.</p>
-  <div class="tabela-wrap"><table><thead><tr><th>Tutor / WhatsApp</th><th>Lembretes</th><th>Mensagem</th><th></th></tr></thead><tbody>${lista.map((l, i) =>
-    `<tr><td><b>${esc(l.pet.tutorNome || "")}</b><div class="muted small">${esc(l.zap || "sem WhatsApp")}</div></td>
-      <td class="small">${l.g.map((x) => `<div>${ICONE_TIPO[x.it.tipo || "Vacina"] || ""} <b>${esc(x.pet.nome)}</b> — ${esc(x.it.vacina)}<div class="muted">${fmtData(x.it.data)} · ${lbl(x.real)}</div></div>`).join("")}</td>
-      <td class="small" style="white-space:pre-line;max-width:380px">${esc(l.texto)}</td>
-      <td class="acoes-linha">${l.zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(l.zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nenhuma mensagem pendente. 👍</td></tr>`}</tbody></table></div>
+  <div id="msCards">${lista.map((l, i) => { const pior = Math.max(...l.g.map((x) => x.real)), st = pior > 0 ? ["Atrasado", "msb-atr"] : pior === 0 ? ["Hoje", "msb-hoje"] : ["Próximos dias", "msb-prox"], pets = [...new Set(l.g.map((x) => x.pet.nome))].join(", ");
+    return `<details class="ms-card" ${i < 3 ? "open" : ""}><summary><span class="ms-badge ${st[1]}">${st[0]}</span> <span class="ms-tit">${esc(l.pet.tutorNome || "")} — <b>${esc(pets)}</b></span> <span class="muted small">${l.g.length} lembrete(s)</span></summary>
+      <div class="ms-corpo"><div class="ms-col"><p><b>Tutor:</b> ${esc(l.pet.tutorNome || "")}</p><p><b>WhatsApp:</b> ${esc(l.zap || "sem número")}</p><p><b>Paciente(s):</b> ${esc(pets)}</p>
+        <div class="acoes-linha">${l.zap ? `<a class="btn small primary" target="_blank" data-wa="${i}" href="${waLink(l.zap, l.texto)}">WhatsApp</a>` : `<span class="tag critico">sem número</span>`}<button class="btn small" data-ok="${i}">Já avisei</button><button class="btn small" data-pula="${i}">Pular</button></div></div>
+        <div class="ms-col"><h4>Lembretes</h4><ul>${l.g.map((x) => `<li>${ICONE_TIPO[x.it.tipo || "Vacina"] || ""} <b>${esc(x.pet.nome)}</b> — ${esc(x.it.vacina)} <span class="muted small">(${fmtData(x.it.data)} · ${lbl(x.real)})</span></li>`).join("")}</ul>
+        <h4>Mensagem</h4><div class="small" style="white-space:pre-line">${esc(l.texto)}</div></div></div></details>`; }).join("") || `<p class="muted">Nenhuma mensagem pendente. 👍</p>`}</div>
   ${bloq.length ? `<h3>🚫 Bloqueados (não enviar)</h3><div class="tabela-wrap"><table><tbody>${bloq.map((x) => `<tr style="opacity:.7"><td><b>${esc(x.pet.nome)}</b> <span class="muted small">${esc(x.pet.tutorNome || "")}</span></td><td>${esc(x.it.vacina)} · ${fmtData(x.it.data)}</td><td><span class="tag critico">${esc(x.pet.motivoSemAviso || "Sem avisos")}</span></td></tr>`).join("")}</tbody></table></div>` : ""}`;
   $("#msM").value = msgModo; $("#msM").onchange = (e) => { msgModo = e.target.value; render(); };
   if ($("#msFx")) { $("#msFx").value = msgFaixa; $("#msFx").onchange = (e) => { msgFaixa = e.target.value; render(); }; }
@@ -3967,11 +3990,16 @@ function modalProgramar(pets) {
 // Busca o paciente (já com todo o histórico) e monta a prescrição de medicações: nome, concentração, dose, via e os dias (gerados ou escolhidos um a um).
 // Cada dia vira um registro em `vacinacoes` (tipo Medicação), então aparece na agenda do paciente, em "Medicações de hoje" e em Mensagens do dia. Sem regra nova.
 const VIAS_MED = ["Oral (VO)", "Subcutânea (SC)", "Intramuscular (IM)", "Intravenosa (IV)", "Tópica", "Oftálmica", "Otológica", "Retal", "Nebulização / inalatória", "Intradérmica", "Outra"];
-let ambPet = "", ambBusca = "";
+let ambPet = "", ambBusca = "", progAba = "prog";
+async function telaProgramar(v) {
+  v.innerHTML = `<div class="tabs"><button class="btn ${progAba === "prog" ? "ativo" : ""}" data-pa="prog">📅 Programar atendimento</button><button class="btn ${progAba === "msg" ? "ativo" : ""}" data-pa="msg">💬 Mensagens do dia</button></div><div id="progCorpo"></div>`;
+  v.querySelectorAll("[data-pa]").forEach((b) => (b.onclick = () => { progAba = b.dataset.pa; render(); }));
+  const c = $("#progCorpo"); return progAba === "msg" ? telaMensagens(c) : telaAmbPaciente(c);
+}
 async function telaAmbPaciente(v) {
   const [pets, vacs] = await Promise.all([carregarPets(), carregarVacinacoes()]);
   const p = pets.find((x) => x.id === ambPet);
-  v.innerHTML = `<div class="barra"><h2>Agendar para um paciente</h2><input id="apB" placeholder="Buscar pet, tutor, CPF ou telefone…" value="${esc(ambBusca)}" style="min-width:260px"><button class="btn" id="apNovo">+ Novo paciente</button></div>
+  v.innerHTML = `<div class="barra"><h2>Programar atendimento</h2><input id="apB" placeholder="Buscar pet, tutor, CPF ou telefone…" value="${esc(ambBusca)}" style="min-width:260px"><button class="btn" id="apNovo">+ Novo paciente</button></div>
   <p class="muted small">Digite o nome do pet ou do tutor (ex.: Bob Marley / Rita Maria). Ao escolher, aparece o histórico e os botões para agendar: medicação, quimioterapia, exames seriados, pós-operatório e lembrete de retorno. Tudo o que for agendado aparece na <a href="#agenda">Agenda geral</a>, onde também dá para editar ou apagar.</p><div id="apLista"></div><div id="apPainel"></div>`;
   const lista = () => { const b = ambBusca.toLowerCase().trim(), bd = soDig(ambBusca);
     const ach = b ? pets.filter((x) => `${x.nome} ${x.tutorNome}`.toLowerCase().includes(b) || (bd && (x.tutorCpf?.includes(bd) || soDig(x.telefone || "").includes(bd) || soDig(x.whatsapp || "").includes(bd)))).slice(0, 15) : [];

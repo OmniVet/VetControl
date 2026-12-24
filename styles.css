@@ -269,3 +269,15 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .cb-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .cb-card{display:flex;flex-direction:column;gap:6px;background:#fff;border-radius:14px;padding:14px;text-decoration:none;color:inherit;box-shadow:0 1px 4px rgba(13,74,143,.12);border-left:5px solid #1565c0}
 .cb-card:hover{background:#eef5ff}.cb-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid #e3e9f3}
+
+/* Mensagens do dia em cartões (estilo "Solicitação": selo de situação + dados em duas colunas) */
+.ms-card{background:#fff;border:1px solid #d6e2f2;border-radius:14px;margin:10px 0;overflow:hidden}
+.ms-card summary{cursor:pointer;padding:12px 16px;background:#f4f8fd;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
+.ms-card summary::-webkit-details-marker{display:none}
+.ms-card summary::after{content:"⌃";margin-left:auto;color:#1565c0;font-weight:700;transform:rotate(180deg)}
+.ms-card[open] summary::after{transform:none}
+.ms-badge{font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px}
+.msb-atr{background:#fde3e0;color:#b3261e}.msb-hoje{background:#fff1c2;color:#8a6100}.msb-prox{background:#dcebff;color:#0d47a1}
+.ms-corpo{display:grid;grid-template-columns:1fr 1.4fr;gap:20px;padding:16px}
+.ms-col p{margin:6px 0}.ms-col h4{margin:0 0 6px;color:#1a237e}.ms-col ul{margin:0 0 10px;padding-left:18px}
+@media(max-width:760px){.ms-corpo{grid-template-columns:1fr}}
