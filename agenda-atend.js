@@ -7,6 +7,7 @@ const COR = { Bloqueio: "#6b7280", Agendado: "#1565c0", Confirmado: "#1b7a43", A
 const SALAS_SUG = ["Consultório 1", "Consultório 2", "Consultório 3", "Sala de coleta", "Sala de imagem", "Internamento"];
 // Duração padrão (min) de cada serviço — confirmada pela clínica; ao escolher o serviço a duração é preenchida (pode trocar)
 const DURACOES = { "Clínico geral": 60, "Retorno clínico": 30, "Protocolo vacinal": 30, "Periodontal": 30, "Castração": 40, "Pré-operatória": 40, "Oncologia": 60, "Geriatria": 40, "Retorno de especialista": 30, "Retorno oncológico": 30, "Microchip": 10, "Raio-X": 15, "Ultrassom": 30 };
+const TIPOS_ATEND = ["Consulta clínica", "Consulta dermatológica", "Otoscopia", "Consulta oftalmológica", "Consulta nutrológica", "Consulta endocrinológica", "Consulta ortopédica", "Consulta cardiológica", "Oncologia", "Geriatria", "Ultrassom", "Raio-X"];
 const ESPEC = ["Clínico geral", "Cirurgia", "Oncologia", "Geriatria", "Dermatologia", "Oftalmologia", "Nutrologia", "Endocrinologia", "Ortopedia", "Cardiologia", "Ultrassom", "Raio-X", "Outra"];
 const RACAS_FOCINHEIRA = ["pit bull", "pitbull", "american staffordshire", "staffordshire bull terrier", "american bully", "rottweiler", "fila", "dogo argentino", "cane corso", "doberman"];
 // Alertas do paciente (regras confirmadas pela clínica): cão → focinheira; gato → caixa de transporte
@@ -125,27 +126,51 @@ export function iniciarAgendaAtend(c) {
     v.querySelectorAll(".ag-mais").forEach((b) => (b.onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados, b.dataset.dia)));
     v.querySelectorAll(".ag-item").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
   }
-  // ---- Escala de profissionais: quem atende qual especialidade em quais dias (coleção escalaProf)
+  // ---- Escala de profissionais: profissional → tipo de atendimento → dias → horários (várias faixas) → incluir mais atendimentos
   async function telaEscala(v) {
     const [s, profs] = await Promise.all([getDocs(collection(db, "escalaProf")), carregarProfissionais().catch(() => [])]);
-    const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => (x.profissional || "").localeCompare(y.profissional || "", "pt") || (x.especialidade || "").localeCompare(y.especialidade || "", "pt"));
+    const todos = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const L = todos.filter((x) => !x.tipoApenas).sort((x, y) => (x.profissional || "").localeCompare(y.profissional || "", "pt") || (x.especialidade || "").localeCompare(y.especialidade || "", "pt"));
+    const tipos = [...new Set([...TIPOS_ATEND, ...todos.map((x) => x.especialidade)].filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt"));
+    const faixasDe = (x) => (x.faixas && x.faixas.length ? x.faixas : [{ ini: x.ini, fim: x.fim }]);
     const nomeDias = (ds) => (ds || []).slice().sort().map((d) => DIAS[d].slice(0, 3)).join(", ");
-    v.innerHTML = `<div class="barra"><h2>Escala de profissionais</h2><button class="btn primary" id="esNovo">+ Criar escala</button></div>
-      <p class="muted small">Cadastre o profissional, a especialidade e os dias/horários em que ele atende. O mesmo profissional pode ter escalas diferentes (ex.: dermatologia na segunda, endocrinologia na quinta).</p>
-      <div class="tabela-wrap"><table><thead><tr><th>Profissional</th><th>Especialidade</th><th>Dias</th><th>Horário</th><th>Período</th><th></th></tr></thead><tbody>${L.map((x) => `<tr><td><b>${esc(x.profissional)}</b></td><td>${esc(x.especialidade)}</td><td>${nomeDias(x.dias)}</td><td>${esc(x.ini)}–${esc(x.fim)}</td><td class="small">${x.de ? "de " + x.de.split("-").reverse().join("/") : "sempre"}${x.ate ? " até " + x.ate.split("-").reverse().join("/") : ""}</td><td class="acoes-linha"><button class="btn small" data-ed="${x.id}">✏</button><button class="btn small" data-del="${x.id}">🗑</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nenhuma escala cadastrada.</td></tr>`}</tbody></table></div>`;
-    const form = (x) => {
-      x = { profissional: "", especialidade: ESPEC[0], dias: [], ini: "08:00", fim: "12:00", de: "", ate: "", obs: "", ...x };
-      abrirModal(x.id ? "Editar escala" : "Criar escala de profissional", `<label>Profissional<input name="profissional" list="dlEsProf" required value="${esc(x.profissional)}"></label><datalist id="dlEsProf">${profs.map((p) => `<option value="${esc(p.nome)}">`).join("")}</datalist>
-        <label>Especialidade<input name="especialidade" list="dlEsp" required value="${esc(x.especialidade)}"></label><datalist id="dlEsp">${ESPEC.map((e) => `<option value="${e}">`).join("")}</datalist>
-        <div><b class="small">Dias da semana</b><div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="d${d}" ${x.dias.includes(d) ? "checked" : ""}> ${DIAS[d]}</label>`).join("")}</div></div>
-        <div class="duas"><label>Das<input type="time" name="ini" value="${x.ini}" required></label><label>Até<input type="time" name="fim" value="${x.fim}" required></label></div>
-        <div class="duas"><label>Vale a partir de (opcional)<input type="date" name="de" value="${x.de}"></label><label>Até (opcional, ex.: 4 meses)<input type="date" name="ate" value="${x.ate}"></label></div>
-        <label>Observações<input name="obs" value="${esc(x.obs)}"></label>`,
-      async (f) => { const dias = [0, 1, 2, 3, 4, 5, 6].filter((d) => f["d" + d]); if (!dias.length) throw new Error("Marque pelo menos um dia.");
-        const d = { profissional: f.profissional.trim(), especialidade: f.especialidade.trim(), dias, ini: f.ini, fim: f.fim, de: f.de || "", ate: f.ate || "", obs: (f.obs || "").trim() };
-        x.id ? await updateDoc(doc(db, "escalaProf", x.id), d) : await addDoc(collection(db, "escalaProf"), { ...d, criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() }); });
+    const nomes = [...new Set([...profs.map((p) => p.nome), ...L.map((x) => x.profissional)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "pt"));
+    v.innerHTML = `<div class="barra"><h2>Escala de profissionais</h2><span><button class="btn" id="esTipo">+ Criar tipo de atendimento</button> <button class="btn primary" id="esNovo">+ Criar escala</button></span></div>
+      <p class="muted small">Escolha o profissional, o tipo de atendimento, os dias e os horários disponíveis. Dá para incluir vários atendimentos do mesmo profissional (ex.: consulta dermatológica na segunda e otoscopia na quinta).</p>
+      <p class="small"><b>Tipos de atendimento:</b> ${tipos.map((t) => `<span class="tag neutro">${esc(t)}</span>`).join(" ")}</p>
+      ${nomes.map((n) => { const ls = L.filter((x) => x.profissional === n); return ls.length ? `<div class="card" style="padding:10px;margin:8px 0"><h3 style="margin:0 0 6px">👩‍⚕️ ${esc(n)}</h3><div class="tabela-wrap"><table><thead><tr><th>Atendimento</th><th>Dias</th><th>Horários</th><th>Período</th><th></th></tr></thead><tbody>${ls.map((x) => `<tr><td><b>${esc(x.especialidade)}</b></td><td>${nomeDias(x.dias)}</td><td>${faixasDe(x).map((f) => `${esc(f.ini)}–${esc(f.fim)}`).join(" e ")}</td><td class="small">${x.de ? "de " + x.de.split("-").reverse().join("/") : "sempre"}${x.ate ? " até " + x.ate.split("-").reverse().join("/") : ""}</td><td class="acoes-linha"><button class="btn small" data-ed="${x.id}">✏</button><button class="btn small" data-del="${x.id}">🗑</button></td></tr>`).join("")}</tbody></table></div></div>` : ""; }).join("") || `<p class="muted">Nenhuma escala cadastrada.</p>`}`;
+    const novoBloco = () => ({ tipo: "", dias: [], faixas: [{ ini: "08:00", fim: "12:00" }, { ini: "14:00", fim: "17:00" }], de: "", ate: "" });
+    const form = (edit) => {
+      let prof = edit ? edit.profissional : "";
+      const B = [edit ? { id: edit.id, tipo: edit.especialidade, dias: edit.dias || [], faixas: faixasDe(edit).map((f) => ({ ...f })), de: edit.de || "", ate: edit.ate || "" } : novoBloco()];
+      abrirModal(edit ? "Editar escala" : "Criar escala de profissional", `<label>Profissional<input id="esProf" list="dlEsProf" value="${esc(prof)}" placeholder="Escolha ou digite o nome" autocomplete="off"></label><datalist id="dlEsProf">${nomes.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+        <datalist id="dlEsTipo">${tipos.map((t) => `<option value="${esc(t)}">`).join("")}</datalist><div id="esBlocos"></div>${edit ? "" : `<button type="button" class="btn" id="esMais">➕ Incluir mais atendimentos</button>`}`,
+      async () => {
+        prof = $("#esProf").value.trim(); if (!prof) throw new Error("Escolha o profissional.");
+        for (const [k, b] of B.entries()) { if (!b.tipo.trim()) throw new Error(`Atendimento ${k + 1}: escolha o tipo de atendimento.`); if (!b.dias.length) throw new Error(`Atendimento ${k + 1}: marque pelo menos um dia.`); if (!b.faixas.length || b.faixas.some((f) => !f.ini || !f.fim || f.fim <= f.ini)) throw new Error(`Atendimento ${k + 1}: confira os horários.`); }
+        for (const b of B) { const d = { profissional: prof, especialidade: b.tipo.trim(), dias: b.dias, faixas: b.faixas, ini: b.faixas[0].ini, fim: b.faixas[b.faixas.length - 1].fim, de: b.de || "", ate: b.ate || "" };
+          b.id ? await updateDoc(doc(db, "escalaProf", b.id), d) : await addDoc(collection(db, "escalaProf"), { ...d, criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() }); }
+      }, "Salvar escala");
+      const desenha = () => { $("#esBlocos").innerHTML = B.map((b, i) => `<div class="card" data-i="${i}" style="margin:8px 0;padding:10px;border-left:5px solid #2f6fd0">
+          <div class="barra" style="margin:0 0 4px"><b>Atendimento ${i + 1}</b>${B.length > 1 ? `<button type="button" class="btn small danger" data-rm="${i}">Remover</button>` : ""}</div>
+          <label>Tipo de atendimento<input data-k="tipo" list="dlEsTipo" value="${esc(b.tipo)}" placeholder="ex.: Consulta dermatológica, Otoscopia" autocomplete="off"></label>
+          <div><b class="small">Dias da semana</b><div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" data-d="${d}" ${b.dias.includes(d) ? "checked" : ""}> ${DIAS[d]}</label>`).join("")}</div></div>
+          <b class="small">Horários disponíveis</b>${b.faixas.map((f, k) => `<div class="duas" data-f="${k}" style="align-items:end"><label>Das<input type="time" data-fk="ini" value="${f.ini}"></label><label>Até<input type="time" data-fk="fim" value="${f.fim}"></label>${b.faixas.length > 1 ? `<button type="button" class="btn small" data-rf="${k}">tirar</button>` : ""}</div>`).join("")}
+          <button type="button" class="btn small" data-af="1">＋ outro horário</button>
+          <div class="duas"><label>Vale a partir de (opcional)<input type="date" data-k="de" value="${esc(b.de)}"></label><label>Até (opcional, ex.: 4 meses)<input type="date" data-k="ate" value="${esc(b.ate)}"></label></div></div>`).join(""); };
+      desenha();
+      const corpo = $("#modalCorpo"), bl = (el) => B[Number(el.closest("[data-i]").dataset.i)];
+      corpo.oninput = (e) => { const t = e.target, el = t.closest("[data-i]"); if (!el) return; const b = bl(t);
+        if (t.dataset.k) b[t.dataset.k] = t.value; else if (t.dataset.fk) b.faixas[Number(t.closest("[data-f]").dataset.f)][t.dataset.fk] = t.value; };
+      corpo.onchange = (e) => { const t = e.target; if (t.dataset.d === undefined) return; const b = bl(t), d = Number(t.dataset.d); b.dias = t.checked ? [...new Set([...b.dias, d])] : b.dias.filter((x) => x !== d); };
+      corpo.onclick = (e) => { const t = e.target; if (t.id === "esMais") { B.push(novoBloco()); return desenha(); }
+        const rm = t.closest("[data-rm]"); if (rm) { B.splice(Number(rm.dataset.rm), 1); return desenha(); }
+        if (t.dataset?.af) { bl(t).faixas.push({ ini: "14:00", fim: "17:00" }); return desenha(); }
+        const rf = t.closest("[data-rf]"); if (rf) { bl(rf).faixas.splice(Number(rf.dataset.rf), 1); desenha(); } };
     };
-    $("#esNovo").onclick = () => form({});
+    $("#esNovo").onclick = () => form(null);
+    $("#esTipo").onclick = () => abrirModal("Criar tipo de atendimento", `<label>Nome do atendimento<input name="nome" required placeholder="ex.: Otoscopia"></label><p class="muted small">Depois ele aparece na lista ao criar a escala de um profissional.</p>`,
+      async (f) => { await addDoc(collection(db, "escalaProf"), { tipoApenas: true, especialidade: f.nome.trim(), criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() }); }, "Criar");
     v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => form(L.find((x) => x.id === b.dataset.ed))));
     v.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { if (confirm("Apagar esta escala?")) { await deleteDoc(doc(db, "escalaProf", b.dataset.del)); c.render(); } }));
   }
