@@ -3931,7 +3931,7 @@ function imprimirCartao(p, vacs) {
   const w = window.open("", "_blank");
   w.document.write(`<html><head><meta charset="utf-8"><title>${esc(arq)}</title><style>${CARTAO_CSS} body{margin:0} @page{size:A4 landscape;margin:8mm}
     .barra-pdf{position:sticky;top:0;background:#1d4f9f;color:#fff;padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:9}.barra-pdf button{padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:600}@media print{.barra-pdf{display:none}}
-    #folha{padding:10mm}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script></head><body>${barra}<div id="folha">${cartaoHtml(p, vacs, CLINICA, { aberto: true })}</div>
+    #folha{padding:10mm} *{animation:none!important;transition:none!important} .cv-livro{opacity:1!important;transform:none!important} .cv-fechar{display:none!important} *{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script></head><body>${barra}<div id="folha">${cartaoHtml(p, vacs, CLINICA, { aberto: true })}</div>
     <script>function baixar(){ if(!window.html2pdf){ alert('Na janela de impressão escolha "Salvar como PDF".'); return window.print(); }
       html2pdf().set({margin:[6,6,6,6],filename:${JSON.stringify(arq + ".pdf")},image:{type:"jpeg",quality:.96},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:"mm",format:"a4",orientation:"landscape"}}).from(document.getElementById("folha")).save(); }<\/script></body></html>`);
   w.document.close();
