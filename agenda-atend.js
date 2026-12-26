@@ -2,9 +2,12 @@
 // separado por profissional ou por sala. Coleção `agendaAtend`. Não envia nada sozinho.
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const STATUS = ["Agendado", "Confirmado", "Atendido", "Faltou", "Cancelado"];
-const COR = { Agendado: "#1565c0", Confirmado: "#1b7a43", Atendido: "#6b7280", Faltou: "#b45309", Cancelado: "#b42318" };
+const COR = { Bloqueio: "#6b7280", Agendado: "#1565c0", Confirmado: "#1b7a43", Atendido: "#6b7280", Faltou: "#b45309", Cancelado: "#b42318" };
 // Sugestões de salas (podem ser trocadas digitando outro nome; o sistema também lembra as já usadas)
 const SALAS_SUG = ["Consultório 1", "Consultório 2", "Consultório 3", "Sala de coleta", "Sala de imagem", "Internamento"];
+// Duração padrão (min) de cada serviço — confirmada pela clínica; ao escolher o serviço a duração é preenchida (pode trocar)
+const DURACOES = { "Clínico geral": 60, "Retorno clínico": 30, "Protocolo vacinal": 30, "Periodontal": 30, "Castração": 40, "Pré-operatória": 40, "Oncologia": 60, "Geriatria": 40, "Retorno de especialista": 30, "Retorno oncológico": 30, "Microchip": 10, "Raio-X": 15, "Ultrassom": 30 };
+const TIPOS = ["Atendimento", "Bloqueio de horário", "Feriado"];
 const SALA_PROF = { "Consultório 1": "Dr. Hernani Bezerra" };
 
 export function iniciarAgendaAtend(c) {
@@ -28,21 +31,24 @@ export function iniciarAgendaAtend(c) {
     const novo = !a.id; a = { data: dataIni || hoje(), hora: "08:00", dur: 30, status: "Agendado", ...a };
     const dl = (id, arr) => `<datalist id="${id}">${[...new Set(arr.filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt")).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`;
     abrirModal(novo ? "Novo agendamento" : "Editar agendamento", `
+      <label>Tipo<select name="tipo">${TIPOS.map((t) => `<option ${t === (a.tipo || "Atendimento") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <div class="duas"><label>Data<input type="date" name="data" value="${a.data}" required></label><label>Hora<input type="time" name="hora" value="${a.hora}" required></label></div>
       <div class="duas"><label>Duração (minutos)<input type="number" name="dur" min="10" step="5" value="${a.dur}"></label>
         <label>Situação<select name="status">${STATUS.map((s) => `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}</select></label></div>
-      <div class="duas"><label>Profissional<input name="profissional" list="dlProf" value="${esc(a.profissional || "")}" required placeholder="Quem vai atender"></label>
+      <div class="duas"><label>Profissional<input name="profissional" list="dlProf" value="${esc(a.profissional || "")}" placeholder="Quem vai atender"></label>
         <label>Sala<input name="sala" list="dlSala" value="${esc(a.sala || "")}" placeholder="Onde será"></label></div>
-      <label>Paciente (digite o nome do pet; se já estiver cadastrado, escolha na lista)<input name="pet" id="agPet" list="dlPet" value="${esc(a.pet || "")}" required autocomplete="off"></label>
+      <label>Paciente (digite o nome do pet; se já estiver cadastrado, escolha na lista)<input name="pet" id="agPet" list="dlPet" value="${esc(a.pet || "")}" autocomplete="off"></label>
       <div class="duas"><label>Tutor<input name="tutor" id="agTutor" value="${esc(a.tutor || "")}"></label><label>Telefone<input name="telefone" id="agTel" value="${esc(a.telefone || "")}"></label></div>
-      <label>Procedimento / motivo<input name="procedimento" value="${esc(a.procedimento || "")}" placeholder="Ex.: consulta, ultrassom, retorno"></label>
+      <label>Procedimento / motivo (bloqueio/feriado: escreva o motivo)<input name="procedimento" id="agProc" list="dlServ" value="${esc(a.procedimento || "")}" placeholder="Ex.: consulta, ultrassom, retorno"></label>
       <label>Observações<textarea name="obs" rows="2">${esc(a.obs || "")}</textarea></label>
       ${novo ? "" : `<button type="button" class="btn" id="agDel" style="color:#b42318">🗑 Apagar este agendamento</button>`}
-      ${dl("dlProf", [...profs.map((p) => p.nome), ...usados.prof])}${dl("dlSala", [...SALAS_SUG, ...usados.sala])}
+      <datalist id="dlServ">${Object.keys(DURACOES).map((s) => `<option value="${s}">`).join("")}</datalist>${dl("dlProf", [...profs.map((p) => p.nome), ...usados.prof])}${dl("dlSala", [...SALAS_SUG, ...usados.sala])}
       <datalist id="dlPet">${pets.map((p) => `<option value="${esc(p.nome)} — ${esc(p.tutorNome || "")}">`).join("")}</datalist>`,
       async (f) => {
         const pet = (pets.find((p) => `${p.nome} — ${p.tutorNome || ""}` === f.pet)?.nome) || f.pet.split(" — ")[0];
-        const d = { data: f.data, hora: f.hora, dur: Number(f.dur) || 30, status: f.status, profissional: f.profissional.trim(), sala: (f.sala || "").trim(), pet: pet.trim(), tutor: (f.tutor || "").trim(), telefone: (f.telefone || "").trim(), procedimento: (f.procedimento || "").trim(), obs: (f.obs || "").trim() };
+        if ((f.tipo || "Atendimento") === "Atendimento" && (!f.pet?.trim() || !f.profissional?.trim())) throw new Error("Atendimento precisa de paciente e profissional.");
+        if (f.tipo === "Feriado") { f.sala = ""; f.pet = f.pet || "—"; }
+        const d = { tipo: f.tipo || "Atendimento", data: f.data, hora: f.hora, dur: Number(f.dur) || 30, status: f.status, profissional: f.profissional.trim(), sala: (f.sala || "").trim(), pet: (pet || (f.tipo !== "Atendimento" ? "—" : "")).trim(), tutor: (f.tutor || "").trim(), telefone: (f.telefone || "").trim(), procedimento: (f.procedimento || "").trim(), obs: (f.obs || "").trim() };
         if (d.status !== "Cancelado") {
           const dia = await carregar(d.data, d.data), ini1 = min(d.hora), fim1 = ini1 + d.dur;
           const choque = dia.find((x) => x.id !== a.id && x.status !== "Cancelado" && min(x.hora) < fim1 && min(x.hora) + Number(x.dur || 30) > ini1 && ((d.profissional && x.profissional === d.profissional) || (d.sala && x.sala === d.sala)));
@@ -50,6 +56,7 @@ export function iniciarAgendaAtend(c) {
         }
         novo ? await addDoc(collection(db, "agendaAtend"), { ...d, criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() }) : await updateDoc(doc(db, "agendaAtend", a.id), { ...d, editadoPor: eu()?.nome || "" });
       });
+    const pr = $("#agProc"); if (pr) pr.onchange = () => { const d1 = DURACOES[pr.value]; if (d1) document.querySelector("[name=dur]").value = d1; };
     const sel = $("#agPet"); if (sel) sel.onchange = () => { const p = pets.find((x) => `${x.nome} — ${x.tutorNome || ""}` === sel.value); if (p) { $("#agTutor").value = p.tutorNome || ""; $("#agTel").value = p.whatsapp || p.telefone || ""; } };
     if (!novo) $("#agDel").onclick = async () => { if (!confirm("Apagar este agendamento?")) return; await deleteDoc(doc(db, "agendaAtend", a.id)); $("#modal").classList.add("hidden"); c.render(); };
   }
@@ -69,7 +76,7 @@ export function iniciarAgendaAtend(c) {
       v.innerHTML = `<div class="barra"><h2>${nd}, ${diaSel.split("-").reverse().join("/")}</h2><span><button class="btn" id="agVolta">← Voltar à semana</button> <button class="btn" id="agDAnt">◀ Dia anterior</button> <button class="btn" id="agDProx">Dia seguinte ▶</button></span></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">${SALAS_SUG.map((s) => { const L = dd.filter((x) => (x.sala || "") === s);
           return `<div class="ag-dia"><div class="ag-dia-tit"><b>${s}</b>${SALA_PROF[s] ? `<span>${SALA_PROF[s]}</span>` : `<span>${L.filter((x) => x.status !== "Cancelado").length} atend.</span>`}<button class="ag-mais" data-sala="${esc(s)}" title="Novo atendimento nesta sala">＋</button></div>
-          ${L.map((x) => `<div class="ag-item" data-id="${x.id}" style="border-left-color:${COR[x.status] || "#1565c0"}"><b>${x.hora}–${fim(x)}</b> ${esc(x.pet)}${x.tutor ? `<div class="small muted">${esc(x.tutor)}</div>` : ""}<div class="small">${esc(x.procedimento || "")}${x.profissional ? " · " + esc(x.profissional) : ""}</div><span class="ag-st" style="background:${COR[x.status] || "#1565c0"}">${x.status}</span></div>`).join("") || `<div class="muted small" style="padding:10px 4px">Livre</div>`}</div>`; }).join("")}</div>
+          ${L.map((x) => `<div class="ag-item" data-id="${x.id}" style="border-left-color:${x.tipo && x.tipo !== "Atendimento" ? "#6b7280;background:#f1f1f1" : (COR[x.status] || "#1565c0")}"><b>${x.hora}–${fim(x)}</b> ${x.tipo === "Feriado" ? "🎌 Feriado" : x.tipo === "Bloqueio de horário" ? "⛔ Bloqueado" : esc(x.pet)}${x.tutor ? `<div class="small muted">${esc(x.tutor)}</div>` : ""}<div class="small">${esc(x.procedimento || "")}${x.profissional ? " · " + esc(x.profissional) : ""}</div><span class="ag-st" style="background:${COR[x.status] || "#1565c0"}">${x.status}</span></div>`).join("") || `<div class="muted small" style="padding:10px 4px">Livre</div>`}</div>`; }).join("")}</div>
         ${dd.filter((x) => !SALAS_SUG.includes(x.sala || "")).length ? `<h4>Sem sala / outra sala</h4>${dd.filter((x) => !SALAS_SUG.includes(x.sala || "")).map((x) => `<div class="ag-item" data-id="${x.id}"><b>${x.hora}</b> ${esc(x.pet)} · ${esc(x.procedimento || "")} · ${esc(x.sala || "sem sala")}</div>`).join("")}` : ""}`;
       $("#agVolta").onclick = () => { diaSel = ""; tela(v); }; $("#agDAnt").onclick = () => { diaSel = somaDias(diaSel, -1); ini = segunda(diaSel); tela(v); }; $("#agDProx").onclick = () => { diaSel = somaDias(diaSel, 1); ini = segunda(diaSel); tela(v); };
       v.querySelectorAll("[data-sala]").forEach((b) => (b.onclick = () => abre(b.dataset.sala, diaSel)));
@@ -88,7 +95,7 @@ export function iniciarAgendaAtend(c) {
         const grupos = [...new Set(ags.map(chave))];
         return `<div class="ag-dia ${dia === h ? "hoje" : ""}"><div class="ag-dia-tit"><b class="ag-abrir" data-abrir="${dia}" style="cursor:pointer;text-decoration:underline" title="Abrir a agenda deste dia">${DIAS[(i + 1) % 7]}</b><span>${br(dia)}</span><button class="ag-mais" data-dia="${dia}" title="Agendar neste dia">＋</button></div>
           ${ags.length ? grupos.map((g) => `<div class="ag-grupo">${esc(g)}</div>${ags.filter((x) => chave(x) === g).map((x) => `<div class="ag-item" data-id="${x.id}" style="border-left-color:${COR[x.status] || "#1565c0"}${x.status === "Cancelado" ? ";opacity:.55" : ""}">
-            <b>${x.hora}–${fim(x)}</b> ${esc(x.pet)}${x.tutor ? `<div class="small muted">${esc(x.tutor)}</div>` : ""}
+            <b>${x.hora}–${fim(x)}</b> ${x.tipo === "Feriado" ? "🎌 Feriado" : x.tipo === "Bloqueio de horário" ? "⛔ Bloqueado" : esc(x.pet)}${x.tutor ? `<div class="small muted">${esc(x.tutor)}</div>` : ""}
             <div class="small">${esc(x.procedimento || "")}${por === "sala" ? (x.profissional ? " · " + esc(x.profissional) : "") : (x.sala ? " · " + esc(x.sala) : "")}</div>
             <span class="ag-st" style="background:${COR[x.status] || "#1565c0"}">${x.status}</span></div>`).join("")}`).join("") : `<div class="muted small" style="padding:10px 4px">Sem atendimentos</div>`}</div>`;
       }).join("")}</div>`;
