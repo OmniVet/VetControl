@@ -77,8 +77,8 @@ export function sessoes(inicio, n, cada) { return Array.from({ length: Math.max(
 // Dias em relação à data do compromisso: negativo = antes, 0 = no dia, positivo = depois (atraso).
 export const REGUAS = {
   Vacina: [-15, -7, -3, 0, 7, 15, 30, 90],
-  "Medicação": [-2, 1, 2, 3], Exame: [-2, 1, 2, 3], "Notificação": [-2, 0, 1, 3],
-  Quimioterapia: [-1, 0, 1, 3],
+  "Medicação": [-2, 1, 2], Exame: [-2, 1, 2], "Notificação": [-2, 0, 1, 3], // medicação/exame: aviso 48 h antes e, se atrasar, 24 h e 48 h depois (depois disso só fica atrasado na agenda)
+  Quimioterapia: [0, 1], // no dia da sessão (os avisos de 72 h/48 h antes e o "como está" são itens próprios)
   Lembrete: [-5, 0, 10, 30], // retornos e procedimentos: 5 dias antes, no dia, 10 dias e 1 mês de atraso
   "Exame pré-quimio": [-1, 0, 1], // data do item = 48 h antes da sessão; -1 = 72 h antes
 };
@@ -101,14 +101,15 @@ export function lembreteDevido(it, hojeIso, enviados) {
 export function corpoLembrete(it, pet, off, n = 0) {
   const pn = pet.nome, v = it.vacina, d = br(it.data), t = it.tipo || "Vacina", atraso = Math.max(0, off);
   const quando = off === -1 ? "amanhã" : `em ${-off} dias`;
+  const T = it.trat === "Imunoterapia" ? ["imunoterapia", "imunoterápico"] : ["quimioterapia", "quimioterápico"];
   let c;
   if (it.modelo === "lembrete") return off < 0 ? `🔔 Olá, tudo bem? Passando para lembrar que o(a) *${pn}* deve realizar *${v}* no dia *${d}*. Vamos agendar? Manter esse acompanhamento em dia é muito importante.`
     : off === 0 ? `🔔 Hoje é o dia de *${v}* do(a) *${pn}*. Estamos esperando vocês!`
     : off >= 30 ? `🔔 Olá! Já faz mais de 1 mês que o(a) *${pn}* deveria ter realizado *${v}* (previsto para ${d}). Esse acompanhamento é importante para a saúde dele(a). Vamos agendar o quanto antes?`
     : `🔔 Olá! O(a) *${pn}* deveria ter realizado *${v}* no dia ${d} e ainda não registramos. Vamos agendar? É importante manter o acompanhamento em dia.`;
-  if (it.modelo === "posquimio") return n === 0 ? `💙 Gostaria de saber como o(a) *${pn}* está depois da sessão de quimioterapia. Qualquer dúvida ou se notar algo diferente, é só nos chamar.`
-    : n === 1 ? `💙 Ficamos pensando no(a) *${pn}* por aqui. Como ele(a) tem passado desde a quimioterapia?` : `💙 Passando só para saber como o(a) *${pn}* está. Teve alguma novidade?`;
-  if (it.modelo === "preexame") return `🩸 Lembre-se de realizar os exames de sangue (hemograma e bioquímico) do(a) *${pn}* antes da sessão de quimioterapia${it.sessao ? " de " + br(it.sessao) : ""} e enviar o resultado para a recepção. Caso seja necessária uma nova requisição, peça com antecedência.`;
+  if (it.modelo === "posquimio") return (it.apos || 1) >= 3 ? `💙 Passando de novo para saber como o(a) *${pn}* tem passado desde a ${T[0]}. Estamos aguardando notícias.` : `💙 Estamos passando para saber como o(a) *${pn}* está agora após a administração do ${T[1]}. Estamos aguardando notícias.`;
+  if (it.modelo === "preexame") return it.horas === 48 ? `🩸 Lembrando que a ${T[0]} do(a) *${pn}* é no dia *${br(it.sessao)}*. Os exames de sangue (hemograma e bioquímica) devem ser feitos agora, até 48 horas antes da sessão. Assim que tiver o resultado, é só nos enviar. Ficamos aguardando. Até logo.`
+    : `🩸 Estamos passando para informar que a ${T[0]} do(a) *${pn}* está programada para o dia *${br(it.sessao)}* e é importante realizar os exames de sangue (hemograma e bioquímica) entre 72 e 48 horas antes da sessão e nos enviar o resultado. Ficamos aguardando. Até logo.`;
   if (it.modelo === "posop") { const pr = it.procedimento ? " (" + it.procedimento + ")" : "";
     return n === 0 ? `🐾 Gostaria de saber como o(a) *${pn}* está depois do procedimento${pr}. Qualquer dúvida, estamos à disposição.`
       : n === 1 ? `🐾 Lembramos do(a) *${pn}* por aqui e queríamos saber: como ele(a) está se recuperando${pr}?` : `🐾 Passando para saber como o(a) *${pn}* está. Está tudo bem na recuperação?`; }
@@ -124,9 +125,9 @@ export function corpoLembrete(it, pet, off, n = 0) {
     if (marco === "ultima" && off <= 0) c = off < 0 ? `🎉 O(a) *${pn}* está de parabéns! Chegamos à última sessão deste protocolo e estamos muito felizes por realizarmos esta última administração (*${med}*). Estamos aguardando vocês no dia *${d}*.`
       : `🎉 Hoje é a última sessão deste protocolo do(a) *${pn}*! Parabéns, estamos muito felizes por realizarmos esta última administração (*${med}*). Estamos esperando vocês!`;
     else {
-      c = off < 0 ? `💙 ${quando[0].toUpperCase() + quando.slice(1)} é o dia da *${med}* do(a) *${pn}*, dia ${d}. Traga os resultados do hemograma e da bioquímica.`
-        : off === 0 ? `💙 Hoje é o dia da *${med}* do(a) *${pn}*. Estamos esperando vocês!`
-        : `💙 A *${med}* do(a) *${pn}* estava prevista para ${d} e ainda não foi realizada (${atraso} dia(s)). Vamos reagendar?`;
+      c = off < 0 ? `💙 ${quando[0].toUpperCase() + quando.slice(1)} é o dia da ${T[0]} do(a) *${pn}* (*${med}*), dia ${d}. Traga os resultados do hemograma e da bioquímica.`
+        : off === 0 ? `💙 Hoje é dia da ${T[0]} do(a) *${pn}* (*${med}*). Estamos esperando vocês!`
+        : `💙 A ${T[0]} do(a) *${pn}* (*${med}*) estava prevista para ${d} e ainda não foi realizada (${atraso} dia(s)). Vamos reagendar?`;
       if (off <= 0 && marco === "primeira") c += `\n\nÉ importante nos mantermos informados neste primeiro momento. É normal surgirem dúvidas: estamos aqui para esclarecer e você pode contar com o nosso apoio durante todo o tratamento.`;
       if (off <= 0 && marco === "penultima") c += `\n\nO(a) *${pn}* está chegando próximo ao final das sessões de quimioterapia. Seguimos firmes para completarmos este ciclo de tratamento! 💪`;
     }

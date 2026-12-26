@@ -281,3 +281,9 @@ tr.cor-vermelho td{background:#ffe1e1} tr.cor-azul td{background:#dcebff} tr.cor
 .ms-corpo{display:grid;grid-template-columns:1fr 1.4fr;gap:20px;padding:16px}
 .ms-col p{margin:6px 0}.ms-col h4{margin:0 0 6px;color:#1a237e}.ms-col ul{margin:0 0 10px;padding-left:18px}
 @media(max-width:760px){.ms-corpo{grid-template-columns:1fr}}
+
+/* Programar atendimento: blocos de escolha */
+.ms-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.ms-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border:1px solid #cddcf0;border-radius:14px;background:#fff;cursor:pointer;font-weight:600;color:#17407a}
+.ms-tile span{font-size:26px}.ms-tile small{font-weight:400;color:#6b7c93}
+.ms-tile:hover{background:#eef5ff}.ms-tile.ativo{background:#1565c0;color:#fff;border-color:#1565c0}.ms-tile.ativo small{color:#dbe9ff}
