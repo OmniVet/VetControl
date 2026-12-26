@@ -220,7 +220,7 @@ const SETORES = [
   { id: "usuarios-gestao", mod: "geral", n: "", titulo: "Usuários e acessos", icone: "👥", usuarios: true, abas: [["usuarios", "Usuários"]] },
   // Módulos que vão virar um sistema próprio (continuam funcionando aqui enquanto isso)
   { id: "taxas", mod: "financeiro", n: "8.2", titulo: "Taxas de maquininha", icone: "💳", abas: [["taxas", "8.2 Maquininhas: regras, taxas, realizar venda e descontos"]] },
-  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda-atend", "7.1 Agenda de consultas (semana, profissional e sala)"], ["agenda", "7.2 Análise da agenda (atrasos, faltas e retornos)"], ["amb-paciente", "Programar atendimento (medicação, quimio, exames, mensagens do dia)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]], ocultas: ["relatorio-dia", "mensagens"] },
+  { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda-atend", "7.1 Agenda de consultas (semana, profissional e sala)"], ["escala-prof", "Escala de profissionais (especialidade e dias)"], ["agenda", "7.2 Análise da agenda (atrasos, faltas e retornos)"], ["amb-paciente", "Programar atendimento (medicação, quimio, exames, mensagens do dia)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]], ocultas: ["relatorio-dia", "mensagens"] },
   { id: "tutores", mod: "crm", n: "", titulo: "Tutores e animais", icone: "👥", abas: [["tutores", "Tutores e animais (perfil, histórico, pré-cadastro)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
   { id: "ambulatorio", mod: "ambul", n: "", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
@@ -251,7 +251,7 @@ async function render() {
   const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota) || (x.ocultas || []).includes(rota));
   const ehCrm = sec?.mod === "crm"; $("#app").classList.toggle("crm-on", !!ehCrm);
   if (ehCrm) {
-    const ICO = { "agenda-atend": "🗓️", agenda: "🔎", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
+    const ICO = { "escala-prof": "👩‍⚕️", "agenda-atend": "🗓️", agenda: "🔎", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
     const itens = SETORES.filter((x) => x.mod === "crm").flatMap((x) => x.abas.map(([r, nm]) => [r, nm.replace(/^[\d.]+\s*/, "").replace(/\s*\(.*$/, "")]));
     $("#subnav").innerHTML = `<nav class="crm-lat"><a class="crm-voltar" href="#painel">← Início</a><div class="crm-tit">📅 Agenda Geral<br><span>CRM</span></div>
       ${itens.map(([r, nm]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}"><span>${ICO[r] || "•"}</span>${esc(nm)}</a>`).join("")}</nav>`;
@@ -3882,7 +3882,8 @@ function modalPet(p = {}) {
     <div class="duas"><label>Nascimento<input type="date" name="nascimento" value="${esc(p.nascimento)}"></label><label>Pelagem / sinais<input name="pelagem" value="${esc(p.pelagem)}"></label></div>
     <hr><div class="duas"><label>Nome do tutor<input name="tutorNome" required value="${esc(p.tutorNome)}"></label><label>CPF do tutor<input name="tutorCpf" required value="${fmtCpf(p.tutorCpf)}"></label></div>
     <div class="duas"><label>Telefone do tutor<input name="telefone" value="${esc(p.telefone)}" placeholder="(11) 3333-0000"></label><label>WhatsApp do tutor<input name="whatsapp" value="${esc(p.whatsapp)}" placeholder="(11) 99999-0000"></label></div>
-    <label>Microchip do pet<input name="microchip" inputmode="numeric" value="${esc(p.microchip)}" placeholder="15 números (opcional)"></label>`,
+    <label>Microchip do pet<input name="microchip" inputmode="numeric" value="${esc(p.microchip)}" placeholder="15 números (opcional)"></label>
+    <div class="duas"><label>Peso (kg)<input name="peso" value="${esc(p.peso)}" placeholder="ex.: 12,5"></label><label>Temperamento<select name="temperamento">${opts(["", "Tranquilo", "Muito medroso", "Arisco / reativo", "Não gosta de outros animais"], p.temperamento)}</select></label></div>`,
   async (f) => {
     if (!cpfValido(f.tutorCpf)) throw new Error("CPF inválido.");
     const cpf = soDig(f.tutorCpf);
@@ -3890,6 +3891,7 @@ function modalPet(p = {}) {
     const tutorUid = tut.exists() ? tut.data().uid || "" : "";
     await setDoc(doc(db, "tutores", cpf), { cpf, nome: f.tutorNome.trim(), telefone: f.telefone, whatsapp: f.whatsapp || "", ...(tut.exists() ? {} : { uid: "", criadoEm: serverTimestamp() }) }, { merge: true });
     const d = { nome: f.nome.trim(), especie: f.especie, raca: f.raca, sexo: f.sexo, nascimento: f.nascimento, pelagem: f.pelagem, tutorNome: f.tutorNome.trim(), tutorCpf: cpf, telefone: f.telefone, whatsapp: f.whatsapp || "", microchip: soDig(f.microchip), tutorUid, ativo: true };
+    d.peso = f.peso || ""; d.temperamento = f.temperamento || "";
     p.id ? await updateDoc(doc(db, "pets", p.id), d) : await addDoc(collection(db, "pets"), { ...d, criadoEm: serverTimestamp() });
     toast("Pet salvo.");
   });

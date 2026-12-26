@@ -7,6 +7,21 @@ const COR = { Bloqueio: "#6b7280", Agendado: "#1565c0", Confirmado: "#1b7a43", A
 const SALAS_SUG = ["Consultório 1", "Consultório 2", "Consultório 3", "Sala de coleta", "Sala de imagem", "Internamento"];
 // Duração padrão (min) de cada serviço — confirmada pela clínica; ao escolher o serviço a duração é preenchida (pode trocar)
 const DURACOES = { "Clínico geral": 60, "Retorno clínico": 30, "Protocolo vacinal": 30, "Periodontal": 30, "Castração": 40, "Pré-operatória": 40, "Oncologia": 60, "Geriatria": 40, "Retorno de especialista": 30, "Retorno oncológico": 30, "Microchip": 10, "Raio-X": 15, "Ultrassom": 30 };
+const ESPEC = ["Clínico geral", "Cirurgia", "Oncologia", "Geriatria", "Dermatologia", "Oftalmologia", "Nutrologia", "Endocrinologia", "Ortopedia", "Cardiologia", "Ultrassom", "Raio-X", "Outra"];
+const RACAS_FOCINHEIRA = ["pit bull", "pitbull", "american staffordshire", "staffordshire bull terrier", "american bully", "rottweiler", "fila", "dogo argentino", "cane corso", "doberman"];
+// Alertas do paciente (regras confirmadas pela clínica): cão → focinheira; gato → caixa de transporte
+export function alertasPet(p) {
+  if (!p) return [];
+  const raca = String(p.raca || "").toLowerCase(), esp = String(p.especie || "").toLowerCase(), peso = parseFloat(String(p.peso || "").replace(",", ".")) || 0, t = p.temperamento || "";
+  if (esp.startsWith("fel")) return ["🐱 Caixa de transporte com manta." + (t === "Arisco / reativo" ? " Arisco/reativo: pode precisar de sedação, senão não atende." : "")];
+  if (!esp.startsWith("can")) return [];
+  const motivos = [];
+  if (t === "Arisco / reativo" || t === "Não gosta de outros animais") motivos.push(t.toLowerCase());
+  if (peso > 10) motivos.push("mais de 10 kg");
+  if (RACAS_FOCINHEIRA.some((x) => raca.includes(x))) motivos.push("raça de risco");
+  const out = []; if (motivos.length) out.push(`🦮 Focinheira OBRIGATÓRIA (${motivos.join(", ")}).`); else if (t === "Muito medroso") out.push("🦮 Focinheira recomendada (muito medroso).");
+  return out;
+}
 const TIPOS = ["Atendimento", "Bloqueio de horário", "Feriado"];
 const SALA_PROF = { "Consultório 1": "Dr. Hernani Bezerra" };
 
@@ -43,6 +58,7 @@ export function iniciarAgendaAtend(c) {
       <label>Observações<textarea name="obs" rows="2">${esc(a.obs || "")}</textarea></label>
       ${novo ? "" : `<button type="button" class="btn" id="agDel" style="color:#b42318">🗑 Apagar este agendamento</button>`}
       <datalist id="dlServ">${Object.keys(DURACOES).map((s) => `<option value="${s}">`).join("")}</datalist>${dl("dlProf", [...profs.map((p) => p.nome), ...usados.prof])}${dl("dlSala", [...SALAS_SUG, ...usados.sala])}
+      <div id="agAlerta" class="small" style="color:#b42318;font-weight:600"></div>
       <datalist id="dlPet">${pets.map((p) => `<option value="${esc(p.nome)} — ${esc(p.tutorNome || "")}">`).join("")}</datalist>`,
       async (f) => {
         const pet = (pets.find((p) => `${p.nome} — ${p.tutorNome || ""}` === f.pet)?.nome) || f.pet.split(" — ")[0];
@@ -57,6 +73,8 @@ export function iniciarAgendaAtend(c) {
         novo ? await addDoc(collection(db, "agendaAtend"), { ...d, criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() }) : await updateDoc(doc(db, "agendaAtend", a.id), { ...d, editadoPor: eu()?.nome || "" });
       });
     const pr = $("#agProc"); if (pr) pr.onchange = () => { const d1 = DURACOES[pr.value]; if (d1) document.querySelector("[name=dur]").value = d1; };
+    const mostraAlerta = () => { const p = pets.find((x) => `${x.nome} — ${x.tutorNome || ""}` === $("#agPet")?.value) || pets.find((x) => x.nome === $("#agPet")?.value); const el = $("#agAlerta"); if (el) el.innerHTML = alertasPet(p).map(esc).join("<br>"); };
+    if ($("#agPet")) { $("#agPet").addEventListener("input", mostraAlerta); mostraAlerta(); }
     const sel = $("#agPet"); if (sel) sel.onchange = () => { const p = pets.find((x) => `${x.nome} — ${x.tutorNome || ""}` === sel.value); if (p) { $("#agTutor").value = p.tutorNome || ""; $("#agTel").value = p.whatsapp || p.telefone || ""; } };
     if (!novo) $("#agDel").onclick = async () => { if (!confirm("Apagar este agendamento?")) return; await deleteDoc(doc(db, "agendaAtend", a.id)); $("#modal").classList.add("hidden"); c.render(); };
   }
@@ -84,7 +102,7 @@ export function iniciarAgendaAtend(c) {
       return;
     }
     const resumo = lista.filter((x) => x.status !== "Cancelado").length;
-    v.innerHTML = `<div class="barra"><h2>Agenda de consultas</h2><button class="btn primary" id="agNovo">+ Novo agendamento</button></div>
+    v.innerHTML = `<div class="barra"><h2>Agenda de consultas</h2><span><button class="btn" id="agPonte" title="Ligar esta agenda ao site de marcação do cliente">⚙ Criar ponte com o site</button> <button class="btn primary" id="agNovo">+ Novo agendamento</button></span></div>
       <div class="ag-topo"><div class="ag-nav"><button class="btn" id="agAnt">◀</button><b>Semana de ${br(de)} a ${br(ate)}</b><button class="btn" id="agProx">▶</button><button class="btn" id="agHoje">Hoje</button></div>
         <div class="ag-nav"><label style="flex-direction:row;gap:6px;align-items:center;margin:0">Separar por
           <select id="agPor"><option value="profissional" ${por === "profissional" ? "selected" : ""}>Profissional</option><option value="sala" ${por === "sala" ? "selected" : ""}>Sala</option></select></label>
@@ -102,9 +120,34 @@ export function iniciarAgendaAtend(c) {
     v.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => { diaSel = b.dataset.abrir; tela(v); }));
     $("#agAnt").onclick = () => { ini = somaDias(ini, -7); tela(v); }; $("#agProx").onclick = () => { ini = somaDias(ini, 7); tela(v); }; $("#agHoje").onclick = () => { ini = segunda(hoje()); tela(v); };
     $("#agPor").onchange = (e) => { por = e.target.value; filtro = ""; tela(v); }; $("#agFil").onchange = (e) => { filtro = e.target.value; tela(v); };
+    $("#agPonte").onclick = () => abrirModal("⚙ Ponte com o site de marcação", `<p>Aqui vai ficar a ligação entre esta agenda e o site onde o cliente marca pelo link do WhatsApp.</p><p class="muted small">Ainda não está ligada. Será feita em um segundo momento, quando o site do cliente estiver pronto. Nada do que você usa hoje muda.</p>`, async () => {}, "Ok");
     $("#agNovo").onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados);
     v.querySelectorAll(".ag-mais").forEach((b) => (b.onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados, b.dataset.dia)));
     v.querySelectorAll(".ag-item").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
   }
-  return { telas: { "agenda-atend": tela } };
+  // ---- Escala de profissionais: quem atende qual especialidade em quais dias (coleção escalaProf)
+  async function telaEscala(v) {
+    const [s, profs] = await Promise.all([getDocs(collection(db, "escalaProf")), carregarProfissionais().catch(() => [])]);
+    const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => (x.profissional || "").localeCompare(y.profissional || "", "pt") || (x.especialidade || "").localeCompare(y.especialidade || "", "pt"));
+    const nomeDias = (ds) => (ds || []).slice().sort().map((d) => DIAS[d].slice(0, 3)).join(", ");
+    v.innerHTML = `<div class="barra"><h2>Escala de profissionais</h2><button class="btn primary" id="esNovo">+ Criar escala</button></div>
+      <p class="muted small">Cadastre o profissional, a especialidade e os dias/horários em que ele atende. O mesmo profissional pode ter escalas diferentes (ex.: dermatologia na segunda, endocrinologia na quinta).</p>
+      <div class="tabela-wrap"><table><thead><tr><th>Profissional</th><th>Especialidade</th><th>Dias</th><th>Horário</th><th>Período</th><th></th></tr></thead><tbody>${L.map((x) => `<tr><td><b>${esc(x.profissional)}</b></td><td>${esc(x.especialidade)}</td><td>${nomeDias(x.dias)}</td><td>${esc(x.ini)}–${esc(x.fim)}</td><td class="small">${x.de ? "de " + x.de.split("-").reverse().join("/") : "sempre"}${x.ate ? " até " + x.ate.split("-").reverse().join("/") : ""}</td><td class="acoes-linha"><button class="btn small" data-ed="${x.id}">✏</button><button class="btn small" data-del="${x.id}">🗑</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nenhuma escala cadastrada.</td></tr>`}</tbody></table></div>`;
+    const form = (x) => {
+      x = { profissional: "", especialidade: ESPEC[0], dias: [], ini: "08:00", fim: "12:00", de: "", ate: "", obs: "", ...x };
+      abrirModal(x.id ? "Editar escala" : "Criar escala de profissional", `<label>Profissional<input name="profissional" list="dlEsProf" required value="${esc(x.profissional)}"></label><datalist id="dlEsProf">${profs.map((p) => `<option value="${esc(p.nome)}">`).join("")}</datalist>
+        <label>Especialidade<input name="especialidade" list="dlEsp" required value="${esc(x.especialidade)}"></label><datalist id="dlEsp">${ESPEC.map((e) => `<option value="${e}">`).join("")}</datalist>
+        <div><b class="small">Dias da semana</b><div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="d${d}" ${x.dias.includes(d) ? "checked" : ""}> ${DIAS[d]}</label>`).join("")}</div></div>
+        <div class="duas"><label>Das<input type="time" name="ini" value="${x.ini}" required></label><label>Até<input type="time" name="fim" value="${x.fim}" required></label></div>
+        <div class="duas"><label>Vale a partir de (opcional)<input type="date" name="de" value="${x.de}"></label><label>Até (opcional, ex.: 4 meses)<input type="date" name="ate" value="${x.ate}"></label></div>
+        <label>Observações<input name="obs" value="${esc(x.obs)}"></label>`,
+      async (f) => { const dias = [0, 1, 2, 3, 4, 5, 6].filter((d) => f["d" + d]); if (!dias.length) throw new Error("Marque pelo menos um dia.");
+        const d = { profissional: f.profissional.trim(), especialidade: f.especialidade.trim(), dias, ini: f.ini, fim: f.fim, de: f.de || "", ate: f.ate || "", obs: (f.obs || "").trim() };
+        x.id ? await updateDoc(doc(db, "escalaProf", x.id), d) : await addDoc(collection(db, "escalaProf"), { ...d, criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() }); });
+    };
+    $("#esNovo").onclick = () => form({});
+    v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => form(L.find((x) => x.id === b.dataset.ed))));
+    v.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { if (confirm("Apagar esta escala?")) { await deleteDoc(doc(db, "escalaProf", b.dataset.del)); c.render(); } }));
+  }
+  return { telas: { "agenda-atend": tela, "escala-prof": telaEscala } };
 }
