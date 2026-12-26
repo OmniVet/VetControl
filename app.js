@@ -3931,7 +3931,7 @@ function imprimirCartao(p, vacs) {
   const w = window.open("", "_blank");
   w.document.write(`<html><head><meta charset="utf-8"><title>${esc(arq)}</title><style>${CARTAO_CSS} body{margin:0} @page{size:A4 landscape;margin:8mm}
     .barra-pdf{position:sticky;top:0;background:#1d4f9f;color:#fff;padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:9}.barra-pdf button{padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:600}@media print{.barra-pdf{display:none}}
-    #folha{padding:10mm}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script></head><body>${barra}<div id="folha">${cartaoHtml(p, vacs, CLINICA, { aberto: true })}</div>
+    #folha{padding:10mm} *{animation:none!important;transition:none!important} .cv-livro{opacity:1!important;transform:none!important} .cv-fechar{display:none!important} *{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script></head><body>${barra}<div id="folha">${cartaoHtml(p, vacs, CLINICA, { aberto: true })}</div>
     <script>function baixar(){ if(!window.html2pdf){ alert('Na janela de impressão escolha "Salvar como PDF".'); return window.print(); }
       html2pdf().set({margin:[6,6,6,6],filename:${JSON.stringify(arq + ".pdf")},image:{type:"jpeg",quality:.96},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:"mm",format:"a4",orientation:"landscape"}}).from(document.getElementById("folha")).save(); }<\/script></body></html>`);
   w.document.close();
@@ -4053,7 +4053,7 @@ async function telaAmbPaciente(v) {
   const lista = () => { const b = ambBusca.toLowerCase().trim(), bd = soDig(ambBusca);
     const ach = b ? pets.filter((x) => `${x.nome} ${x.tutorNome}`.toLowerCase().includes(b) || (bd && (x.tutorCpf?.includes(bd) || soDig(x.telefone || "").includes(bd) || soDig(x.whatsapp || "").includes(bd)))).slice(0, 15) : [];
     $("#apLista").innerHTML = ach.length ? `<div class="card" style="padding:8px;display:flex;flex-wrap:wrap;gap:6px">${ach.map((x) => `<button class="btn small ${x.id === ambPet ? "primary" : ""}" data-pet="${x.id}">${esc(x.nome)} <span class="muted">· ${esc(x.tutorNome || "")}</span></button>`).join("")}</div>` : b ? `<p class="muted">Ninguém encontrado. Use “+ Novo paciente”.</p>` : ""; };
-  const meds = (arr, col = "O quê") => `<div class="tabela-wrap"><table><thead><tr><th>Data</th><th>${col}</th><th>Observação</th><th>Situação</th><th></th></tr></thead><tbody>${arr.map((x) => `<tr class="${x.status === "Agendada" && x.data < hoje() ? "linha-alerta" : ""}"><td><b>${fmtData(x.data)}</b></td><td>${ICONE_TIPO[x.tipo || "Vacina"] || "💊"} <b>${esc(x.vacina)}</b></td><td class="small">${x.obs ? "" : "—"}${x.obs ? `<div class="muted">${esc(x.obs)}</div>` : ""}</td>
+  const meds = (arr, col = "O quê") => `<div class="tabela-wrap"><table><thead><tr><th>Data</th><th>${col}</th><th>Observação</th><th>Situação</th><th></th></tr></thead><tbody>${arr.map((x) => `<tr class="${x.status === "Agendada" && x.data < hoje() ? "linha-alerta" : ""}"><td><b>${fmtData(x.data)}</b></td><td>${ICONE_TIPO[x.tipo || "Vacina"] || "💊"} <b>${esc(x.vacina)}</b>${x.frequencia ? ` <span class="muted small">· ${esc(x.frequencia)}</span>` : ""}</td><td class="small">${x.obs ? "" : "—"}${x.obs ? `<div class="muted">${esc(x.obs)}</div>` : ""}</td>
     <td>${x.status === "Agendada" ? (x.data < hoje() ? `<span class="tag critico">Atrasada</span>` : x.data === hoje() ? `<span class="tag alerta">Hoje</span>` : `<span class="tag neutro">Agendada</span>`) : `<span class="tag ${x.status === "Realizada" ? "ok" : "neutro"}">${esc(x.status)}</span>${x.feitoPor ? `<div class="small muted">${esc(x.feitoPor)}</div>` : ""}`}</td>
     <td class="acoes-linha">${x.status === "Agendada" ? `<button class="btn small primary" data-feito="${x.id}">✔ Feito</button><button class="btn small" data-data="${x.id}">Mudar data</button><button class="btn small" data-canc="${x.id}">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nada aqui.</td></tr>`}</tbody></table></div>`;
   const painel = async () => {
@@ -4122,46 +4122,46 @@ function fichaMedicacoes(p, itens) {
       <table border="1" cellpadding="4" style="border-collapse:collapse;width:100%"><thead><tr><th>#</th><th>Data</th><th>Hora</th><th>Feito (✔)</th><th>Por</th></tr></thead><tbody>${l.map((y, i) => `<tr><td>${i + 1}</td><td>${fmtData(y.data)}</td><td>${esc(y.hora || "")}</td><td style="text-align:center">${y.status === "Realizada" ? "✔" : "☐"}</td><td>${esc(y.feitoPor || "")}</td></tr>`).join("")}</tbody></table>`; }).join("")}`, "a4", `Ficha de medicações — ${p.nome}`);
 }
 
-// Prescrição: para cada medicação — nome, concentração, via, dose, uma linha livre e o esquema (início, intervalo, duração)
+// Prescrição: UMA linha escrita à mão por medicação (nome, concentração, via, volume) + quantas vezes ao dia + por quantos dias
 async function modalPrescricao(p) {
-  await carregarProdutos();
-  const novaM = () => ({ nome: "", conc: "", via: VIAS_MED[1] || "", dose: "", linha: "", ini: hoje(), cada: 1, modo: "n", qtd: 5, ate: "" });
-  const M = [novaM()], nomesProd = [...new Set(produtos.map((x) => x.nome))].sort();
-  const INT = [[1, "24 horas (1 dia)"], [2, "48 horas (2 dias)"], [3, "72 horas (3 dias)"], [4, "A cada 4 dias"], [5, "A cada 5 dias"], [7, "A cada 7 dias (semanal)"], [15, "A cada 15 dias"], [21, "A cada 21 dias"]];
+  const novaM = () => ({ linha: "", vezes: "1", horas: "", cada: 1, ini: hoje(), modo: "n", qtd: 5, ate: "" });
+  const M = [novaM()];
+  const VZ = [["1", "1 vez ao dia (a cada 24 h)"], ["2", "2 vezes ao dia (a cada 12 h)"], ["3", "3 vezes ao dia (a cada 8 h)"], ["4", "4 vezes ao dia (a cada 6 h)"], ["0", "Outro (digitar a cada quantas horas)"]];
+  const DI = [[1, "Todos os dias"], [2, "Dia sim, dia não (48 h)"], [3, "A cada 3 dias"], [4, "A cada 4 dias"], [5, "A cada 5 dias"], [7, "A cada 7 dias (semanal)"], [15, "A cada 15 dias"], [21, "A cada 21 dias"]];
   const diasDe = (m) => { if (!m.ini) return []; const passo = Math.max(1, Number(m.cada) || 1), out = [];
     if (m.modo === "ate") { if (!m.ate || m.ate < m.ini) return []; for (let d = m.ini, k = 0; d <= m.ate && k < 200; d = somaDias(d, passo), k++) out.push(d); }
     else if (m.modo === "cont") { const lim = somaDias(m.ini, 90); for (let d = m.ini, k = 0; d <= lim && k < 100; d = somaDias(d, passo), k++) out.push(d); }
     else for (let k = 0; k < Math.min(200, Math.max(1, Number(m.qtd) || 1)); k++) out.push(somaDias(m.ini, k * passo));
     return out; };
-  const resumo = (m) => { const d = diasDe(m); return d.length ? `= <b>${d.length} aplicação(ões)</b>, de ${fmtData(d[0])} a ${fmtData(d[d.length - 1])}${m.modo === "cont" ? " (contínuo: programa os próximos 90 dias; renove depois)" : ""}` : `<span style="color:#c0392b">Confira o início e a duração.</span>`; };
+  const freq = (m) => m.vezes === "0" ? (m.horas ? `a cada ${m.horas} h` : "") : `${m.vezes}x ao dia (a cada ${24 / Number(m.vezes)} h)`;
+  const resumo = (m) => { const d = diasDe(m); return d.length ? `= <b>${d.length} dia(s)</b> de aplicação, de ${fmtData(d[0])} a ${fmtData(d[d.length - 1])}${m.vezes !== "1" && freq(m) ? ` — ${freq(m)}` : ""}${m.modo === "cont" ? " (contínuo: programa 90 dias; renove depois)" : ""}` : `<span style="color:#c0392b">Confira o início e a duração.</span>`; };
   abrirModal(`Prescrição de medicações — ${p.nome}`, `<p class="small muted">Paciente: <b>${esc(p.nome)}</b> · Tutor: <b>${esc(p.tutorNome || "")}</b>.</p>
-    <datalist id="dlMedProd">${nomesProd.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><div id="rxMeds"></div><button type="button" class="btn" id="rxAdd">➕ Incluir outra medicação</button>
+    <div id="rxMeds"></div><button type="button" class="btn" id="rxAdd">➕ Incluir outra medicação</button>
     <div class="card" style="margin-top:10px;padding:8px"><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="feitoHoje"> A aplicação de <b>hoje</b> já foi feita (marcar como concluída)</label>
     <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="avisar"> Avisar o tutor por WhatsApp (48 h antes; se atrasar, 24 h e 48 h depois) — indicado para aplicações a cada 7 dias ou mais</label></div>`,
   async (f) => {
     const id = "rx-" + Date.now(); let n = 0;
-    for (const [i, m] of M.entries()) { if (!m.nome.trim()) throw new Error(`Medicação ${i + 1}: falta o nome.`); if (!diasDe(m).length) throw new Error(`${m.nome}: confira o início e a duração.`); }
+    for (const [i, m] of M.entries()) { if (!m.linha.trim()) throw new Error(`Medicação ${i + 1}: escreva a linha da medicação.`); if (!diasDe(m).length) throw new Error(`Medicação ${i + 1}: confira o início e a duração.`); }
     for (const m of M) for (const data of diasDe(m)) { const feito = f.feitoHoje && data === hoje();
-      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: m.nome.trim(), tipo: "Medicação", categoria: "Ambulatório", concentracao: m.conc.trim(), via: m.via, dose: m.dose.trim(), obs: m.linha.trim(), intervaloDias: Number(m.cada), data, prescricaoId: id, prescritoPor: usuario.nome, ...(f.avisar ? {} : { semLembrete: true }),
+      await addDoc(collection(db, "vacinacoes"), { ...baseDoc(p), vacina: m.linha.trim(), tipo: "Medicação", categoria: "Ambulatório", frequencia: freq(m), vezesDia: m.vezes === "0" ? 0 : Number(m.vezes), intervaloDias: Number(m.cada), data, prescricaoId: id, prescritoPor: usuario.nome, ...(f.avisar ? {} : { semLembrete: true }),
         status: feito ? "Realizada" : "Agendada", ...(feito ? { realizadoEm: hoje(), feitoPor: usuario.nome, veterinario: usuario.nome } : {}) }); n++; }
-    toast(`${n} aplicação(ões) programadas.`);
+    toast(`${n} dia(s) de aplicação programados.`);
   }, "Salvar prescrição");
-  $("#modal .modal-card").style.width = "min(820px,100%)";
+  $("#modal .modal-card").style.width = "min(760px,100%)";
   const desenha = () => { $("#rxMeds").innerHTML = M.map((m, i) => `<div class="card" data-i="${i}" style="margin:8px 0;padding:10px;border-left:5px solid #2f6fd0">
       <div class="barra" style="margin:0 0 4px"><b>💊 Medicação ${i + 1}</b>${M.length > 1 ? `<button type="button" class="btn small danger" data-del="${i}">Remover</button>` : ""}</div>
-      <div class="duas"><label>Nome do medicamento<input data-k="nome" list="dlMedProd" value="${esc(m.nome)}" placeholder="ex.: Dexametasona"></label><label>Concentração<input data-k="conc" value="${esc(m.conc)}" placeholder="ex.: 2%"></label></div>
-      <div class="duas"><label>Via de aplicação<select data-k="via">${VIAS_MED.map((v2) => `<option ${v2 === m.via ? "selected" : ""}>${esc(v2)}</option>`).join("")}</select></label><label>Dose<input data-k="dose" value="${esc(m.dose)}" placeholder="ex.: 0,5 ml"></label></div>
-      <label>Em uma linha (como vai aparecer na ficha)<input data-k="linha" value="${esc(m.linha)}" placeholder="ex.: Dexametasona a 2%, aplicar 0,5 ml subcutâneo"></label>
-      <h4 style="margin:8px 0 4px">Como aplicar</h4>
-      <div class="duas"><label>Iniciar em<input type="date" data-k="ini" value="${esc(m.ini)}"></label><label>Repetir a cada<select data-k="cada">${INT.map(([n, t]) => `<option value="${n}" ${Number(m.cada) === n ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
-      <div class="duas"><label>Durante<select data-k="modo"><option value="n" ${m.modo === "n" ? "selected" : ""}>Um número de aplicações</option><option value="cont" ${m.modo === "cont" ? "selected" : ""}>Contínuo (uso contínuo)</option><option value="ate" ${m.modo === "ate" ? "selected" : ""}>Terminar em uma data</option></select></label>
-        ${m.modo === "n" ? `<label>Quantas aplicações<input type="number" min="1" data-k="qtd" value="${m.qtd}"></label>` : m.modo === "ate" ? `<label>Terminar em<input type="date" data-k="ate" value="${esc(m.ate)}"></label>` : `<div></div>`}</div>
+      <label>Escreva a medicação (nome, concentração, via e volume)<input data-k="linha" value="${esc(m.linha)}" placeholder="ex.: Dexametasona 2%, aplicar via subcutânea, 0,5 ml" autocomplete="off"></label>
+      <div class="duas"><label>Quantas vezes ao dia<select data-k="vezes">${VZ.map(([k, t]) => `<option value="${k}" ${m.vezes === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        ${m.vezes === "0" ? `<label>A cada quantas horas<input type="number" min="1" data-k="horas" value="${esc(m.horas)}" placeholder="ex.: 5"></label>` : `<div></div>`}</div>
+      <div class="duas"><label>Iniciar em<input type="date" data-k="ini" value="${esc(m.ini)}"></label><label>Nos dias<select data-k="cada">${DI.map(([n, t]) => `<option value="${n}" ${Number(m.cada) === n ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+      <div class="duas"><label>Durante<select data-k="modo"><option value="n" ${m.modo === "n" ? "selected" : ""}>Um número de dias</option><option value="cont" ${m.modo === "cont" ? "selected" : ""}>Contínuo (uso contínuo)</option><option value="ate" ${m.modo === "ate" ? "selected" : ""}>Terminar em uma data</option></select></label>
+        ${m.modo === "n" ? `<label>Quantos dias de aplicação<input type="number" min="1" data-k="qtd" value="${m.qtd}"></label>` : m.modo === "ate" ? `<label>Terminar em<input type="date" data-k="ate" value="${esc(m.ate)}"></label>` : `<div></div>`}</div>
       <p class="small" id="rxR${i}" style="margin:4px 0">${resumo(m)}</p></div>`).join(""); };
   desenha();
   const corpo = $("#modalCorpo"), med = (el) => M[Number(el.closest("[data-i]").dataset.i)];
   corpo.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); };
   corpo.oninput = (e) => { const k = e.target.dataset?.k; if (!k) return; const m = med(e.target); m[k] = ["cada", "qtd"].includes(k) ? Number(e.target.value || 1) : e.target.value;
-    if (k === "modo") return desenha(); const r2 = $(`#rxR${M.indexOf(m)}`); if (r2) r2.innerHTML = resumo(m); };
+    if (k === "modo" || k === "vezes") return desenha(); const r2 = $(`#rxR${M.indexOf(m)}`); if (r2) r2.innerHTML = resumo(m); };
   corpo.onclick = (e) => { if (e.target.id === "rxAdd") { M.push(novaM()); return desenha(); } const b = e.target.closest("[data-del]"); if (b) { M.splice(Number(b.dataset.del), 1); desenha(); } };
 }
 
