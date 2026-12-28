@@ -223,6 +223,7 @@ const SETORES = [
   { id: "agenda", mod: "crm", n: "7", titulo: "Agenda Geral - CRM", icone: "📅", abas: [["agenda-atend", "7.1 Agenda de consultas (semana, profissional e sala)"], ["escala-prof", "Escala de profissionais (especialidade e dias)"], ["agenda", "7.2 Análise da agenda (atrasos, faltas e retornos)"], ["amb-paciente", "Programar atendimento (medicação, quimio, exames, mensagens do dia)"], ["cobranca-laudos", "Lembretes para profissionais (laudos atrasados)"], ["lembretes-forn", "Lembretes a fornecedores (certificados, notas…)"]], ocultas: ["relatorio-dia", "mensagens"] },
   { id: "tutores", mod: "crm", n: "", titulo: "Tutores e animais", icone: "👥", abas: [["tutores", "Cadastrados (tutores e animais)"], ["tutores-pre", "Pré-cadastrados (marcaram pelo site, a validar)"]] },
   { id: "vacinas", mod: "ambul", n: "6", titulo: "Vacinas", icone: "💉", abas: [["protocolos", "Pacientes e protocolos (aplicar)"], ["protocolos-cad", "Protocolos (criar e editar)"], ["vacinas", "Situação das vacinas"], ["vencimentos", "Vencimentos"], ["pets", "Pets e cartões"]] },
+  { id: "quimio", mod: "ambul", n: "", titulo: "Quimioterapia e Imunoterapia", icone: "💊", abas: [["quimio", "Pacientes e próximas sessões"]] },
   { id: "ambulatorio", mod: "ambul", n: "", titulo: "Ambulatório", icone: "🩺", abas: [["ambulatorio", "Roteiro programado"]] },
   { id: "listagem", mod: "ambul", n: "", titulo: "Listagem de serviços", icone: "📋", abas: [["banco-servicos", "Listagem de serviços VetPlus (importar / exportar)"], ["servicos", "Tabela por peso e plano (antiga)"]] },
   { id: "orcamentos", mod: "ambul", n: "", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "Histórico de orçamentos"], ["orcamento", "Novo orçamento"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
@@ -251,7 +252,7 @@ async function render() {
   const sec = SETORES.find((x) => x.abas.some(([r]) => r === rota) || (x.ocultas || []).includes(rota));
   const ehCrm = sec?.mod === "crm"; $("#app").classList.toggle("crm-on", !!ehCrm);
   if (ehCrm) {
-    const ICO = { "tutores-pre": "📝", "escala-prof": "👩‍⚕️", "agenda-atend": "🗓️", agenda: "🔎", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
+    const ICO = { quimio: "💊", "tutores-pre": "📝", "escala-prof": "👩‍⚕️", "agenda-atend": "🗓️", agenda: "🔎", "amb-paciente": "💉", "relatorio-dia": "📋", mensagens: "💬", "cobranca-laudos": "🔔", "lembretes-forn": "🚚", tutores: "👥" };
     const itens = SETORES.filter((x) => x.mod === "crm").flatMap((x) => x.abas.map(([r, nm]) => [r, nm.replace(/^[\d.]+\s*/, "").replace(/\s*\(.*$/, "")]));
     $("#subnav").innerHTML = `<nav class="crm-lat"><a class="crm-voltar" href="#painel">← Início</a><div class="crm-tit">📅 Agenda Geral<br><span>CRM</span></div>
       ${itens.map(([r, nm]) => `<a href="#${r}" class="${r === rota ? "ativo" : ""}"><span>${ICO[r] || "•"}</span>${esc(nm)}</a>`).join("")}</nav>`;
@@ -261,7 +262,7 @@ async function render() {
   atualizarBadge();
   const v = $("#view"); v.innerHTML = `<p class="muted">Carregando…</p>`;
   const telas = { "nova-solicitacao": telaNovaSolicitacao, validades: telaValidades, "exames-executar": (v) => telaEsteira(v, "executar"), "exames-andamento": (v) => telaEsteira(v, "andamento"), "exames-historico": (v) => telaEsteira(v, "historico"), "exames-concluidas": (v) => telaExames(v, "concluidas"), "busca-exames": telaBuscaExames, repasses: telaRepasses, "laudos-pendentes": telaLaudosPendentes, "laudos-liberados": telaLaudosLiberados, producao: telaProducao, "exportar-exames": (v) => telaRelatorios(v, "exames"),
-    ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...PERFIL, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, ...MAQUIN.telas, ...AGATEND.telas, tutores: (v) => telaTutores(v, "completos"), "tutores-pre": (v) => telaTutores(v, "pre"), "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaProgramar, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
+    quimio: telaQuimio, ...TIME, ...ENTREVISTA, ...REUNIOES, ...ESTAGIARIOS, ...DOCS, ...PERFIL, ...FORNCAT, ...BANCO.telas, agenda: telaAgenda, "relatorio-dia": telaRelatorioDia, "cobranca-laudos": telaCobrancaLaudos, roteiros: telaRoteiros, "docs-modelos": telaDocsModelos, ...MAQUIN.telas, ...AGATEND.telas, tutores: (v) => telaTutores(v, "completos"), "tutores-pre": (v) => telaTutores(v, "pre"), "protocolos-cad": telaProtoCad, equivalentes: telaEquivalentes, vencimentos: telaVencimentos, vacinas: telaVacinas, protocolos: telaProtocolos, mensagens: telaMensagens, pets: telaPets, ambulatorio: telaAmbulatorio, orcamento: telaOrcamento, orcamentos: telaOrcamentos, servicos: telaServicos, pacotes: telaPacotes, prestadores: (v) => telaPlanilha(v, "prest"), comparativo: telaComparativo, modelos: telaModelos, limbo: telaLimbo, pendencias: telaPendencias, planilha: telaPlanilha, catalogo: telaCatalogo, painel: telaPainel, alertas: telaAlertas, profissionais: telaProfissionais, cotacao: telaCotacao, inventario: telaInventario, nfe: telaNfe, solicitacoes: telaSolicitacoes, exames: telaExames, produtos: telaProdutos, salas: telaSalas, "amb-paciente": telaProgramar, ficha: telaFicha, semanal: telaSemanal, pedido: telaPedido, relatorios: telaRelatorios, fornecedores: telaFornecedores, usuarios: telaUsuarios };
   try { if (rota === "relatorios" && !podeGerente()) { v.innerHTML = `<p>Relatórios: somente Master e Gerente.</p>`; return; } await (telas[rota] || telaPainel)(v); } catch (e) { v.innerHTML = `<p class="erro">Erro: ${esc(e.message)}</p>`; console.error(e); }
   window.scrollTo(0, 0);
 }
@@ -3471,6 +3472,35 @@ async function analiseAgenda(el, A, vacs, pets) {
 /* ================= AGENDA GERAL ================= */
 // Junta tudo que está marcado (vacinas, medicações, quimio, exames de acompanhamento, pós-operatório, roteiro do ambulatório) em uma lista só, com busca.
 let agF = { q: "", proc: "", vista: "abertos", de: "", ate: "", faixa: "" };
+/* ================= QUIMIOTERAPIA E IMUNOTERAPIA ================= */
+let qmF = { vis: "sessoes", faixa: "7", q: "" };
+async function telaQuimio(v) {
+  const [pets, vacs] = await Promise.all([carregarPets(), carregarVacinacoes()]);
+  const pm = Object.fromEntries(pets.map((p) => [p.id, p]));
+  const S = vacs.filter((x) => x.categoria === "Quimioterapia" && x.status !== "Cancelada").map((x) => { const p = pm[x.petId] || {}; return { ...x, pet: x.petNome || p.nome || "", tutor: p.tutorNome || "", tel: p.whatsapp || p.telefone || "", feito: ["Realizada", "Aplicada"].includes(x.status), morto: !!(p.obito || p.tutorInativo) }; }).filter((x) => !x.morto);
+  const t = hoje(), dsem = (d) => ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(d + "T12:00:00").getDay()];
+  const lim = (n) => { const d = new Date(t + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const q = norm(qmF.q);
+  const pass = (x) => !q || norm(`${x.pet} ${x.tutor} ${x.vacina}`).includes(q);
+  const abertas = S.filter((x) => !x.feito).sort((x, y) => x.data.localeCompare(y.data));
+  const nAtr = abertas.filter((x) => x.data < t).length;
+  const FX = [["atr", `Atrasadas (${nAtr})`], ["0", "Hoje"], ["3", "3 dias"], ["7", "7 dias"], ["30", "30 dias"], ["todas", "Todas"]];
+  const noFx = (x) => qmF.faixa === "atr" ? x.data < t : qmF.faixa === "todas" ? x.data >= t : x.data >= t && x.data <= lim(Number(qmF.faixa));
+  const grupos = {}; S.forEach((x) => { (grupos[x.petId] = grupos[x.petId] || []).push(x); });
+  const cards = Object.values(grupos).map((g) => { const ab = g.filter((x) => !x.feito).sort((a, b) => a.data.localeCompare(b.data)); if (!ab.length) return null; const fe = g.filter((x) => x.feito).sort((a, b) => b.data.localeCompare(a.data));
+    return { g, p: g[0], ab, fe: fe[0], nf: fe.length, meds: [...new Set(g.map((x) => (x.vacina || "").replace(/\s*[—-]\s*sessão.*$/i, "")))].join(", ") }; }).filter(Boolean).filter((c) => pass(c.p)).sort((a, b) => a.ab[0].data.localeCompare(b.ab[0].data));
+  const tab = qmF.vis === "sessoes"
+    ? `<div class="tabs">${FX.map(([k, n]) => `<button class="${qmF.faixa === k ? "ativo" : ""}" data-fx="${k}">${n}</button>`).join("")}</div>
+      <table><thead><tr><th>Data</th><th>Paciente</th><th>Tutor</th><th>Medicamento</th><th>Sessão</th><th></th></tr></thead><tbody>${abertas.filter(noFx).filter(pass).map((x) => `<tr${x.data < t ? ' style="background:#fdecec"' : x.data === t ? ' style="background:#e8f3ff"' : ""}><td><b>${fmtData(x.data)}</b> <span class="muted small">${dsem(x.data)}</span></td><td>${esc(x.pet)}</td><td>${esc(x.tutor || "—")}</td><td>${esc((x.vacina || "").replace(/\s*[—-]\s*sessão.*$/i, ""))}</td><td>${x.ordemSessao ? `${x.ordemSessao}/${x.totalSessoes}` : "—"}${x.marco === "ultima" ? " · última" : ""}</td><td><button class="btn small" data-ok="${x.id}">✔ Feito</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nenhuma sessão nesta faixa.</td></tr>`}</tbody></table>`
+    : `<table><thead><tr><th>Paciente</th><th>Tutor</th><th>Medicamento</th><th>Feitas</th><th>Última</th><th>Próximas sessões</th></tr></thead><tbody>${cards.map((c) => `<tr><td><b>${esc(c.p.pet)}</b></td><td>${esc(c.p.tutor || "—")}</td><td>${esc(c.meds)}</td><td>${c.nf}/${c.g.length}</td><td>${c.fe ? fmtData(c.fe.data) : "—"}</td><td>${c.ab.slice(0, 3).map((x) => `<div${x.data < t ? ' style="color:#b3261e"' : ""}>${fmtData(x.data)} <span class="muted small">${dsem(x.data)}${x.ordemSessao ? ` · ${x.ordemSessao}/${x.totalSessoes}` : ""}</span></div>`).join("")}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nenhum paciente em tratamento.</td></tr>`}</tbody></table>`;
+  v.innerHTML = `<div class="barra"><h2>💊 Quimioterapia e Imunoterapia</h2><input id="qmB" placeholder="🔎 Paciente, tutor ou medicamento" value="${esc(qmF.q)}"></div>
+    <p class="muted small">Sessões programadas em Ambulatorial e Recepção → Programar atendimento → Quimio/imunoterapia. Para marcar novas sessões, use aquela tela.</p>
+    <div class="tabs"><button class="${qmF.vis === "sessoes" ? "ativo" : ""}" data-vis="sessoes">📅 Próximas sessões</button><button class="${qmF.vis === "pacientes" ? "ativo" : ""}" data-vis="pacientes">🐾 Pacientes em tratamento (${cards.length})</button></div>${tab}`;
+  $("#qmB").oninput = (e) => { qmF.q = e.target.value; const n = qmF.q.length; telaQuimio(v).then(() => { const i = $("#qmB"); i.focus(); i.setSelectionRange(n, n); }); };
+  v.querySelectorAll("[data-vis]").forEach((b) => (b.onclick = () => { qmF.vis = b.dataset.vis; render(); }));
+  v.querySelectorAll("[data-fx]").forEach((b) => (b.onclick = () => { qmF.faixa = b.dataset.fx; render(); }));
+  v.querySelectorAll("[data-ok]").forEach((b) => (b.onclick = () => modalConcluir(S.find((x) => x.id === b.dataset.ok))));
+}
 const agFaixaOk = (d, f) => { const h = hoje(); return !f || (f === "atrasados" ? d < h : f === "hoje" ? d === h : f === "prox3" ? d > h && d <= addDias(3) : f === "prox7" ? d > h && d <= addDias(7) : f === "prox30" ? d > h && d <= addDias(30) : true); };
 async function telaAgenda(v) {
   const [pets, vacs, prog] = await Promise.all([carregarPets(), carregarVacinacoes(), getDocs(collection(db, "programados")).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
