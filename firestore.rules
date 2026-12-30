@@ -145,6 +145,10 @@ service cloud.firestore {
     match /agendaAtend/{id} { allow read, create, update, delete: if ativo(); }
     match /escalaProf/{id} { allow read: if ativo(); allow create, update, delete: if ativo(); }
     // Ponte com o site Agendamento VetPlus: dados do projeto do site + conta técnica (equipe lê; só o Chefe/CEO altera)
+    // Tokens (senhas criptografadas no navegador): só Chefe/CEO e Gerente
+    match /tokensCat/{id} { allow read, write: if master() || gerente(); }
+    match /tokensItens/{id} { allow read, write: if master() || gerente(); }
+    match /tokensCofre/{id} { allow read, write: if master() || gerente(); }
     match /ponteSite/{id} { allow read: if ativo(); allow write: if master(); }
     match /vacinacoes/{id} {
       allow read: if ativo() || (logado() && resource.data.tutorUid == request.auth.uid);
