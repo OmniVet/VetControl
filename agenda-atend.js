@@ -103,7 +103,7 @@ export function iniciarAgendaAtend(c) {
       return;
     }
     const resumo = lista.filter((x) => x.status !== "Cancelado").length;
-    v.innerHTML = `<div class="barra"><h2>Agenda de consultas</h2><span><button class="btn" id="agPonte" title="Ligar esta agenda ao site de marcação do cliente">⚙ Criar ponte com o site</button> <button class="btn primary" id="agNovo">+ Novo agendamento</button></span></div>
+    v.innerHTML = `<div class="barra"><h2>Agenda de consultas</h2><span><button class="btn" id="agPonte" title="Ligar esta agenda ao site de marcação do cliente">📥 Pedidos do site</button> <button class="btn primary" id="agNovo">+ Novo agendamento</button></span></div>
       <div class="ag-topo"><div class="ag-nav"><button class="btn" id="agAnt">◀</button><b>Semana de ${br(de)} a ${br(ate)}</b><button class="btn" id="agProx">▶</button><button class="btn" id="agHoje">Hoje</button></div>
         <div class="ag-nav"><label style="flex-direction:row;gap:6px;align-items:center;margin:0">Separar por
           <select id="agPor"><option value="profissional" ${por === "profissional" ? "selected" : ""}>Profissional</option><option value="sala" ${por === "sala" ? "selected" : ""}>Sala</option></select></label>
@@ -121,7 +121,7 @@ export function iniciarAgendaAtend(c) {
     v.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => { diaSel = b.dataset.abrir; tela(v); }));
     $("#agAnt").onclick = () => { ini = somaDias(ini, -7); tela(v); }; $("#agProx").onclick = () => { ini = somaDias(ini, 7); tela(v); }; $("#agHoje").onclick = () => { ini = segunda(hoje()); tela(v); };
     $("#agPor").onchange = (e) => { por = e.target.value; filtro = ""; tela(v); }; $("#agFil").onchange = (e) => { filtro = e.target.value; tela(v); };
-    $("#agPonte").onclick = () => abrirModal("⚙ Ponte com o site de marcação", `<p>Aqui vai ficar a ligação entre esta agenda e o site onde o cliente marca pelo link do WhatsApp.</p><p class="muted small">Ainda não está ligada. Será feita em um segundo momento, quando o site do cliente estiver pronto. Nada do que você usa hoje muda.</p>`, async () => {}, "Ok");
+    $("#agPonte").onclick = () => { location.hash = "#pedidos-site"; };
     $("#agNovo").onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados);
     v.querySelectorAll(".ag-mais").forEach((b) => (b.onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados, b.dataset.dia)));
     v.querySelectorAll(".ag-item").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
