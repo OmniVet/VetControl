@@ -27,7 +27,7 @@ const TIPOS = ["Atendimento", "Bloqueio de horário", "Feriado"];
 const SALA_PROF = { "Consultório 1": "Dr. Hernani Bezerra" };
 
 export function iniciarAgendaAtend(c) {
-  const { db, fb, $, esc, toast, abrirModal, hoje, eu, carregarPets, carregarProfissionais } = c;
+  const { db, fb, $, esc, toast, abrirModal, hoje, eu, carregarPets, carregarProfissionais, ponte } = c;
   const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } = fb;
   const iso = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
   const somaDias = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -83,7 +83,12 @@ export function iniciarAgendaAtend(c) {
   async function tela(v) {
     const de = ini, ate = somaDias(ini, 6);
     v.innerHTML = `<p class="muted">Carregando agenda…</p>`;
-    const [lista, pets, profs] = await Promise.all([carregar(de, ate), carregarPets().catch(() => []), carregarProfissionais().catch(() => [])]);
+    const [lista, pets, profs, ped] = await Promise.all([carregar(de, ate), carregarPets().catch(() => []), carregarProfissionais().catch(() => []), Promise.race([ponte ? ponte().pendentes() : [], new Promise((r) => setTimeout(() => r([]), 7000))]).catch(() => [])]);
+    const pedHor = ped.filter((p) => p.horario?.data), pedSem = ped.filter((p) => !p.horario?.data);
+    const cardPed = (p) => { const t = p.tutor || {}, h = p.horario, pets2 = (p.pacientes || []).map((x) => x.nome).filter(Boolean).join(" + ") || "?";
+      return `<div class="ag-item ag-ped" style="border:2px dashed #d97706;background:#fff7e6;cursor:default"><b>${h ? h.inicio + "–" + fim({ hora: h.inicio, dur: h.duracao }) : "Pedido de sala"}</b> ⏳ <b>Pedido do site</b><div>${esc(pets2)} · ${esc(t.nome || "")}</div><div class="small">${esc(ponte().servico(p))}${h ? " · " + esc(ponte().salaNome(p)) : ""}</div>${h?.data === hoje() ? `<div class="small" style="color:#b42318"><b>HOJE: confirme com a recepção antes.</b></div>` : ""}<div class="acoes-linha" style="margin-top:4px"><button class="btn primary small" data-pconf="${p.id}">✅ Aprovar / ajustar</button> <button class="btn small" data-prec="${p.id}">✖ Recusar</button></div></div>`; };
+    const ligaPed = () => { v.querySelectorAll("[data-pconf]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ponte().confirmar(ped.find((x) => x.id === b.dataset.pconf)); })); v.querySelectorAll("[data-prec]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ponte().recusar(ped.find((x) => x.id === b.dataset.prec)); })); };
+    const faixaPed = ped.length ? `<div class="aviso" style="margin:8px 0">⏳ <b>${ped.length} pedido(s) do site aguardando você.</b> Eles aparecem em amarelo, no dia e horário que o cliente escolheu.${pedSem.length ? `<div style="margin-top:6px">${pedSem.map(cardPed).join("")}</div>` : ""}</div>` : "";
     const usados = { prof: lista.map((x) => x.profissional), sala: lista.map((x) => x.sala) };
     const chave = (x) => (por === "sala" ? x.sala || "Sem sala" : x.profissional || "Sem profissional");
     const opcoes = [...new Set([...lista.map(chave), ...(por === "sala" ? SALAS_SUG : profs.map((p) => p.nome))])].sort((a, b) => a.localeCompare(b, "pt"));
@@ -92,39 +97,42 @@ export function iniciarAgendaAtend(c) {
     if (diaSel) {
       const dd = lista.filter((x) => x.data === diaSel).sort((x, y) => min(x.hora) - min(y.hora)), nd = DIAS[new Date(diaSel + "T12:00:00").getDay()];
       const abre = (sala, data) => modal({ sala, profissional: SALA_PROF[sala] || "" }, pets, profs, usados, data);
-      v.innerHTML = `<div class="barra"><h2>${nd}, ${diaSel.split("-").reverse().join("/")}</h2><span><button class="btn" id="agVolta">← Voltar à semana</button> <button class="btn" id="agDAnt">◀ Dia anterior</button> <button class="btn" id="agDProx">Dia seguinte ▶</button></span></div>
+      v.innerHTML = `<div class="barra"><h2>${nd}, ${diaSel.split("-").reverse().join("/")}</h2><span><button class="btn" id="agVolta">← Voltar à semana</button> <button class="btn" id="agDAnt">◀ Dia anterior</button> <button class="btn" id="agDProx">Dia seguinte ▶</button></span></div>${faixaPed}
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">${SALAS_SUG.map((s) => { const L = dd.filter((x) => (x.sala || "") === s);
           return `<div class="ag-dia"><div class="ag-dia-tit"><b>${s}</b>${SALA_PROF[s] ? `<span>${SALA_PROF[s]}</span>` : `<span>${L.filter((x) => x.status !== "Cancelado").length} atend.</span>`}<button class="ag-mais" data-sala="${esc(s)}" title="Novo atendimento nesta sala">＋</button></div>
+          ${pedHor.filter((p) => p.horario.data === diaSel && ponte().salaNome(p) === s).map(cardPed).join("")}
           ${L.map((x) => `<div class="ag-item" data-id="${x.id}" style="border-left-color:${x.tipo && x.tipo !== "Atendimento" ? "#6b7280;background:#f1f1f1" : (COR[x.status] || "#1565c0")}"><b>${x.hora}–${fim(x)}</b> ${x.tipo === "Feriado" ? "🎌 Feriado" : x.tipo === "Bloqueio de horário" ? "⛔ Bloqueado" : esc(x.pet)}${x.tutor ? `<div class="small muted">${esc(x.tutor)}</div>` : ""}<div class="small">${esc(x.procedimento || "")}${x.profissional ? " · " + esc(x.profissional) : ""}</div><span class="ag-st" style="background:${COR[x.status] || "#1565c0"}">${x.status}</span></div>`).join("") || `<div class="muted small" style="padding:10px 4px">Livre</div>`}</div>`; }).join("")}</div>
         ${dd.filter((x) => !SALAS_SUG.includes(x.sala || "")).length ? `<h4>Sem sala / outra sala</h4>${dd.filter((x) => !SALAS_SUG.includes(x.sala || "")).map((x) => `<div class="ag-item" data-id="${x.id}"><b>${x.hora}</b> ${esc(x.pet)} · ${esc(x.procedimento || "")} · ${esc(x.sala || "sem sala")}</div>`).join("")}` : ""}`;
       $("#agVolta").onclick = () => { diaSel = ""; tela(v); }; $("#agDAnt").onclick = () => { diaSel = somaDias(diaSel, -1); ini = segunda(diaSel); tela(v); }; $("#agDProx").onclick = () => { diaSel = somaDias(diaSel, 1); ini = segunda(diaSel); tela(v); };
       v.querySelectorAll("[data-sala]").forEach((b) => (b.onclick = () => abre(b.dataset.sala, diaSel)));
-      v.querySelectorAll(".ag-item").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
+      ligaPed();
+      v.querySelectorAll(".ag-item[data-id]").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
       return;
     }
     const resumo = lista.filter((x) => x.status !== "Cancelado").length;
     v.innerHTML = `<div class="barra"><h2>Agenda de consultas</h2><span><button class="btn" id="agPonte" title="Ligar esta agenda ao site de marcação do cliente">📥 Pedidos do site</button> <button class="btn primary" id="agNovo">+ Novo agendamento</button></span></div>
-      <div class="ag-topo"><div class="ag-nav"><button class="btn" id="agAnt">◀</button><b>Semana de ${br(de)} a ${br(ate)}</b><button class="btn" id="agProx">▶</button><button class="btn" id="agHoje">Hoje</button></div>
+      ${faixaPed}<div class="ag-topo"><div class="ag-nav"><button class="btn" id="agAnt">◀</button><b>Semana de ${br(de)} a ${br(ate)}</b><button class="btn" id="agProx">▶</button><button class="btn" id="agHoje">Hoje</button></div>
         <div class="ag-nav"><label style="flex-direction:row;gap:6px;align-items:center;margin:0">Separar por
           <select id="agPor"><option value="profissional" ${por === "profissional" ? "selected" : ""}>Profissional</option><option value="sala" ${por === "sala" ? "selected" : ""}>Sala</option></select></label>
           <select id="agFil"><option value="">${por === "sala" ? "Todas as salas" : "Todos os profissionais"}</option>${opcoes.map((o) => `<option ${o === filtro ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
           <span class="muted small">${resumo} atendimento(s) na semana</span></div></div>
       <div class="ag-semana">${Array.from({ length: 7 }, (_, i) => {
         const dia = somaDias(de, i), ags = vis.filter((x) => x.data === dia).sort((a, b) => min(a.hora) - min(b.hora));
-        const grupos = [...new Set(ags.map(chave))];
+        const grupos = [...new Set(ags.map(chave))], peds = pedHor.filter((p) => p.horario.data === dia);
         return `<div class="ag-dia ${dia === h ? "hoje" : ""}"><div class="ag-dia-tit"><b class="ag-abrir" data-abrir="${dia}" style="cursor:pointer;text-decoration:underline" title="Abrir a agenda deste dia">${DIAS[(i + 1) % 7]}</b><span>${br(dia)}</span><button class="ag-mais" data-dia="${dia}" title="Agendar neste dia">＋</button></div>
-          ${ags.length ? grupos.map((g) => `<div class="ag-grupo">${esc(g)}</div>${ags.filter((x) => chave(x) === g).map((x) => `<div class="ag-item" data-id="${x.id}" style="border-left-color:${COR[x.status] || "#1565c0"}${x.status === "Cancelado" ? ";opacity:.55" : ""}">
+          ${peds.map(cardPed).join("")}${ags.length ? grupos.map((g) => `<div class="ag-grupo">${esc(g)}</div>${ags.filter((x) => chave(x) === g).map((x) => `<div class="ag-item" data-id="${x.id}" style="border-left-color:${COR[x.status] || "#1565c0"}${x.status === "Cancelado" ? ";opacity:.55" : ""}">
             <b>${x.hora}–${fim(x)}</b> ${x.tipo === "Feriado" ? "🎌 Feriado" : x.tipo === "Bloqueio de horário" ? "⛔ Bloqueado" : esc(x.pet)}${x.tutor ? `<div class="small muted">${esc(x.tutor)}</div>` : ""}
             <div class="small">${esc(x.procedimento || "")}${por === "sala" ? (x.profissional ? " · " + esc(x.profissional) : "") : (x.sala ? " · " + esc(x.sala) : "")}</div>
             <span class="ag-st" style="background:${COR[x.status] || "#1565c0"}">${x.status}</span></div>`).join("")}`).join("") : `<div class="muted small" style="padding:10px 4px">Sem atendimentos</div>`}</div>`;
       }).join("")}</div>`;
     v.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => { diaSel = b.dataset.abrir; tela(v); }));
+    ligaPed();
     $("#agAnt").onclick = () => { ini = somaDias(ini, -7); tela(v); }; $("#agProx").onclick = () => { ini = somaDias(ini, 7); tela(v); }; $("#agHoje").onclick = () => { ini = segunda(hoje()); tela(v); };
     $("#agPor").onchange = (e) => { por = e.target.value; filtro = ""; tela(v); }; $("#agFil").onchange = (e) => { filtro = e.target.value; tela(v); };
     $("#agPonte").onclick = () => { location.hash = "#pedidos-site"; };
     $("#agNovo").onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados);
     v.querySelectorAll(".ag-mais").forEach((b) => (b.onclick = () => modal({ profissional: por === "profissional" ? filtro : "", sala: por === "sala" ? filtro : "" }, pets, profs, usados, b.dataset.dia)));
-    v.querySelectorAll(".ag-item").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
+    v.querySelectorAll(".ag-item[data-id]").forEach((b) => (b.onclick = () => modal(lista.find((x) => x.id === b.dataset.id), pets, profs, usados)));
   }
   // ---- Escala de profissionais: profissional → tipo de atendimento → dias → horários (várias faixas) → incluir mais atendimentos
   async function telaEscala(v) {

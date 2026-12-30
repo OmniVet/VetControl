@@ -92,7 +92,7 @@ export function iniciarPonte(c) {
         const ids = await garantirCadastro(p), t = dados(p), nomes = (p.pacientes || []).map((x) => x.nome).join(" + ");
         await addDoc(collection(db, "agendaAtend"), { tipo: "Atendimento", data: f.data, hora: f.hora, dur: Number(f.dur) || 30, status: "Agendado", profissional: f.profissional.trim(), sala: (f.sala || "").trim(), pet: nomes, tutor: t.nome || "", telefone: t.tel || "", procedimento: servTxt(p), obs: `Pedido do site · plano ${p.plano || "particular"}${p.estimativa?.texto ? " · estimativa: " + p.estimativa.texto : ""}`, pedidoSiteId: p.id, petIds: ids, criadoPor: eu()?.nome || "", criadoEm: serverTimestamp() });
         await M.fs.updateDoc(M.fs.doc(sdb, "pedidos", p.id), { status: "confirmado", confirmadoPor: eu()?.nome || "", atualizadoEm: M.fs.serverTimestamp() });
-        toast("Confirmado e colocado na agenda.");
+        toast("Confirmado e colocado na agenda."); render();
       }, "Confirmar");
   }
   async function recusar(p) {
@@ -101,7 +101,7 @@ export function iniciarPonte(c) {
       const b = M.fs.writeBatch(sdb);
       (p.reservaIds || []).forEach((id) => b.delete(M.fs.doc(sdb, "reservas", id)));
       b.update(M.fs.doc(sdb, "pedidos", p.id), { status: "recusado", motivoRecusa: motivo, confirmadoPor: eu()?.nome || "", atualizadoEm: M.fs.serverTimestamp() });
-      await b.commit(); toast("Pedido recusado e horário liberado.");
+      await b.commit(); toast("Pedido recusado e horário liberado."); render();
     } catch (e) { toast("Erro: " + e.message); }
   }
   async function tela(v) {
@@ -116,5 +116,13 @@ export function iniciarPonte(c) {
       v.innerHTML = `<div class="barra"><h2>📥 Pedidos do site</h2></div><p class="aviso">Não consegui entrar no site: ${esc(msg)}</p>${podeConfigurar() ? `<button class="btn" id="ptCfg">⚙ Configurar ponte</button>` : ""}`; if ($("#ptCfg")) $("#ptCfg").onclick = modalConfig;
     }
   }
-  return { telas: { "pedidos-site": tela }, abrirConfig: modalConfig };
+  async function pendentes() {
+    try {
+      if (!sdb || !sauth?.currentUser) { const ok = await conectar(); if (!ok) return []; }
+      const snap = await M.fs.getDocs(M.fs.collection(sdb, "pedidos"));
+      pedidos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return pedidos.filter((p) => (p.status || "pendente") === "pendente");
+    } catch (e) { return []; }
+  }
+  return { telas: { "pedidos-site": tela }, abrirConfig: modalConfig, pendentes, confirmar: modalConfirmar, recusar, salaNome: (p) => SALA[p.horario?.sala] || "", servico: servTxt };
 }
