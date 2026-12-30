@@ -61,7 +61,7 @@ export function iniciarPonte(c) {
     const L = (s) => pedidos.filter((p) => (p.status || "pendente") === s);
     const lista = L(aba).slice(0, aba === "pendente" ? 200 : 40);
     v.innerHTML = `<div class="barra"><h2>📥 Pedidos do site (Agendamento VetPlus)</h2><span>${podeConfigurar() ? `<button class="btn" id="ptCfg">⚙ Configurar ponte</button>` : ""}</span></div>
-      <p class="muted small">Conectado como ${esc(sauth?.currentUser?.email || "—")} · ${pedidos.length} pedido(s) lido(s) do site. Pedidos feitos pelo cliente no site. Ao confirmar, o horário entra na Agenda de consultas e o tutor/animal entram em Pré-cadastrados. Quem confirmar não precisa abrir o Firebase.</p>
+      <p class="muted small">Conectado como ${esc(sauth?.currentUser?.email || "—")} · ${pedidos.length} pedido(s) lido(s) do site · UID ${esc(sauth?.currentUser?.uid || "—")}.${estado.startsWith("erro") ? ` <b style="color:#b42318">ERRO ao ler: ${esc(estado.slice(5))}</b>` : ""} Pedidos feitos pelo cliente no site. Ao confirmar, o horário entra na Agenda de consultas e o tutor/animal entram em Pré-cadastrados. Quem confirmar não precisa abrir o Firebase.</p>
       <div class="tabs">${[["pendente", "Pendentes"], ["confirmado", "Confirmados"], ["recusado", "Recusados"]].map(([k, n]) => `<button class="${aba === k ? "ativo" : ""}" data-ab="${k}">${n} (${L(k).length})</button>`).join("")}</div>
       ${lista.map((p)=>{ try { return card(p); } catch (e) { return `<div class="req-card"><p class="aviso">Pedido ${esc(p.id)}: não consegui mostrar (${esc(e.message)})</p></div>`; } }).join("") || `<p class="muted">Nenhum pedido ${aba === "pendente" ? "pendente" : "aqui"}.</p>`}`;
     if ($("#ptCfg")) $("#ptCfg").onclick = modalConfig;
