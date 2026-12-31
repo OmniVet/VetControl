@@ -1,7 +1,7 @@
 // Maquininhas da clínica: regras de uso, taxas, "Realizando venda" (qual maquininha usar, quem paga a taxa e quanto cobrar) e descontos.
 // Fonte: guia interno "Maquininhas da clínica" (taxas em 18/12/2026). Os números ficam neste arquivo (constantes abaixo): para mudar uma taxa ou faixa, edite aqui.
-// Em aberto no guia: (1) confirmar se, na quimioterapia, a taxa repassada ao tutor também é a da PagBank PJ; (2) prazo de recebimento da C6, InfinityPay e PagBank PF;
-// (3) conta exata do desconto proporcional no pagamento misto (por enquanto o Financeiro define).
+// Em aberto no guia: (1) confirmar se, na quimioterapia, a taxa repassada ao tutor também é a da PagBank PJ; (2) prazo de recebimento da C6, InfinityPay e PagBank PF.
+// Pagamento misto (parte PIX/dinheiro, parte cartão): NÃO tem desconto (confirmado pela clínica).
 export const MAQ = {
   pj: { nome: "PagBank pessoa jurídica", sub: "ExaPay P1, a amarelinha", cor: "#d49a00", txt: "#1d1500" },
   c6: { nome: "C6 Bank", sub: "", cor: "#2b2f33", txt: "#fff" },
@@ -139,13 +139,9 @@ export function iniciarMaquininhas(c) {
   const htmlDescontos = () => `<p class="muted">A clínica não oferece desconto. Ele só é dado quando o cliente pede, e somente para pagamento em PIX ou dinheiro.</p>
     <div class="mq-grade"><div class="mq-card"><div class="mq-pct">5%</div><b>Serviço a partir de R$ 250,00</b><p class="small">Se o cliente pedir e pagar tudo em PIX ou dinheiro.</p></div>
       <div class="mq-card"><div class="mq-pct">7%</div><b>Cirurgia acima de R$ 3.000,00</b><p class="small">Desconto máximo. Só se o cliente pagar tudo em PIX ou dinheiro.</p></div>
-      <div class="mq-card"><div class="mq-pct">até 5%</div><b>Pagamento misto</b><p class="small">Proporcional ao que é pago em PIX ou dinheiro. Sem os 7%.</p></div>
       <div class="mq-card"><div class="mq-pct" style="color:#a32d2d">0%</div><b>Coparticipação de plano de saúde</b><p class="small">Nunca tem desconto, em nenhuma forma de pagamento.</p></div></div>
-    ${tabela(["Situação", "Desconto"], [["Particular, a partir de R$ 250,00, tudo em PIX ou dinheiro, se o cliente pedir", "Até 5%"], ["Procedimento cirúrgico acima de R$ 3.000,00, tudo em PIX ou dinheiro", "Máximo de 7%"], ["Parte em PIX ou dinheiro e parte no cartão", "Até 5%, proporcional, só sobre a parte do PIX ou dinheiro"], ["Tudo no cartão (débito ou crédito)", "Sem desconto"], ["Coparticipação de plano de saúde (Petlove e outros)", "Nunca tem desconto"]])}
-    <h3>Pagamento misto: PIX ou dinheiro com cartão</h3>
-    <ul><li><b>Os 7% não valem.</b> Quem paga uma parte no cartão perde o desconto de 7% da cirurgia.</li><li><b>O desconto é de até 5%, proporcional</b> ao valor pago em PIX ou dinheiro e ao número de parcelas que o cliente quer no cartão.</li><li><b>O desconto incide só sobre o valor pago em PIX ou dinheiro.</b> Nunca sobre o valor do cartão de crédito.</li></ul>
-    <div class="aviso-av"><b>Exemplo.</b> Serviço de R$ 1.800,00. O cliente quer pagar R$ 500,00 em PIX e o resto no cartão em 10x. Ele não recebe 5% cheios sobre os R$ 500,00: o desconto fica menor, por exemplo perto de 3%, porque tem de ser proporcional ao que ele de fato paga em PIX e ao parcelamento que pediu.</div>
-    <h3>Em aberto</h3><div class="aviso-av">Definir a conta exata do desconto proporcional no pagamento misto. Por enquanto, o percentual é definido pelo Financeiro da clínica.</div>`;
+    ${tabela(["Situação", "Desconto"], [["Particular, a partir de R$ 250,00, tudo em PIX ou dinheiro, se o cliente pedir", "Até 5%"], ["Procedimento cirúrgico acima de R$ 3.000,00, tudo em PIX ou dinheiro", "Máximo de 7%"], ["Parte em PIX ou dinheiro e parte no cartão (pagamento misto)", "Sem desconto"], ["Tudo no cartão (débito ou crédito)", "Sem desconto"], ["Coparticipação de plano de saúde (Petlove e outros)", "Nunca tem desconto"]])}
+    <div class="aviso-av"><b>Pagamento misto não tem desconto.</b> O desconto só vale quando o cliente pede e paga <b>tudo</b> em PIX ou dinheiro.</div>`;
 
   const formVenda = (ini = {}) => `<div class="mq-venda"><div class="mq-form">
       <label>Tipo de atendimento<select id="mqTipo"><option value="part" ${ini.tipo === "part" || !ini.tipo ? "selected" : ""}>Particular</option><option value="conv" ${ini.tipo === "conv" ? "selected" : ""}>Coparticipação de convênio</option><option value="quimio" ${ini.tipo === "quimio" ? "selected" : ""}>Quimioterapia ou eletroquimioterapia</option></select></label>
