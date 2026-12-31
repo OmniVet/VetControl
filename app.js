@@ -91,6 +91,7 @@ function statusEstoque(p) {
   return `<span class="tag ok">OK</span>`;
 }
 function statusSala(it) {
+  if (it.avulso) { const q = Number(it.qtd || 0); if (q <= Number(it.critico || 0)) return `<span class="tag critico">Repor (crítico)</span>`; if (q < Number(it.ideal || 0)) return `<span class="tag alerta">Abaixo do ideal</span>`; return `<span class="tag ok">OK</span>`; }
   const t = total(it.lotes), v = proxValidade(it.lotes);
   if (v && vencido(v)) return `<span class="tag critico">Trocar (vencido)</span>`;
   if (t <= Number(it.critico || 0)) return `<span class="tag critico">Repor (crítico)</span>`;
@@ -797,21 +798,24 @@ function modalEnviarEstoque() {
 async function telaFicha(v) {
   await carregarProdutos();
   const s = await getDocs(collection(db, "salas", salaAtual, "itens"));
-  const itens = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((it) => Number(it.ideal) > 0 || total(it.lotes) > 0).sort((a, b) => a.nome.localeCompare(b.nome));
-  itens.forEach((it) => { it.prod = produtos.find((x) => x.id === it.id); it.controlado = !!(it.prod?.controlado ?? it.controlado);
-    it.agora = total(it.lotes); it.falta = Math.max(0, Number(it.ideal || 0) - it.agora); it.central = it.prod ? total(it.prod.lotesEstoque) : 0; });
+  const itens = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((it) => it.avulso || Number(it.ideal) > 0 || total(it.lotes) > 0).sort((a, b) => a.nome.localeCompare(b.nome));
+  itens.forEach((it) => { it.prod = it.avulso ? null : produtos.find((x) => x.id === it.id); it.controlado = !it.avulso && !!(it.prod?.controlado ?? it.controlado);
+    it.agora = it.avulso ? Number(it.qtd || 0) : total(it.lotes); it.falta = Math.max(0, Number(it.ideal || 0) - it.agora); it.central = it.prod ? total(it.prod.lotesEstoque) : 0; });
   const cs = await getDocs(query(collection(db, "contagens"), where("sala", "==", salaAtual)));
   const ultCont = cs.docs.map((d) => d.data()).sort((a, b) => (b.em?.seconds || 0) - (a.em?.seconds || 0))[0];
   v.innerHTML = `
-  <div class="barra no-print"><h2>Ficha da sala</h2><button class="btn" onclick="print()">🖨 Imprimir</button><button class="btn" id="fContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="fAdd">+ Adicionar item</button><button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button><button class="btn" id="fSaldo">📥 Saldo inicial (o que já tem na sala)</button>` : ""}</div>
+  <div class="barra no-print"><h2>Reposição por setor</h2></div>
   <div class="tabs no-print">${SALAS.map((x) => `<button class="btn ${x.id === salaAtual ? "ativo" : ""}" data-s="${x.id}">${x.nome}</button>`).join("")}</div>
+  <div class="sala-painel no-print" style="border:2px solid #1565c0;border-radius:12px;padding:10px 14px;margin:8px 0;background:#f3f8ff"><h3 style="margin:0 0 8px">📍 ${esc(nomeSala(salaAtual))}</h3>
+    <div class="barra" style="margin:0;flex-wrap:wrap;gap:8px"><button class="btn" onclick="print()">🖨 1º Imprimir a lista desta sala</button>${podeConfirmar() ? `<button class="btn" id="fAdd">➕ 2º Incluir item do estoque (ex.: luvas, avental)</button>` : ""}${podeConfirmar() ? `<button class="btn" id="fSaldo">📥 3º Saldo inicial (o que já tem na sala)</button><button class="btn primary" id="fLivre">✍ 4º Escrever item específico (com foto)</button>` : ""}<button class="btn" id="fContar">📋 Fazer contagem</button>${podeConfirmar() ? `<button class="btn" id="fLista">📝 Lista rápida (ditar itens)</button>` : ""}</div>
+    <p class="muted small" style="margin:6px 0 0">Para <b>excluir</b> um item da lista, use o 🗑 da linha. Kits, instrumentais e campos operatórios são escritos aqui, com foto, e <b>não mexem no estoque</b>; luvas e avental entram pelo botão “Incluir item do estoque”.</p></div>
   <div class="ficha-cab"><h2>${esc(CLINICA.nome)} · Ficha — ${esc(nomeSala(salaAtual))}</h2><p>Data: ____/____/________ &nbsp;&nbsp; Responsável: ______________________________</p></div>
   <p class="muted small no-print">Tudo desta sala numa tela só: o que deve ter (<b>ideal</b>), o que tem agora com as <b>validades</b>, e ao lado o que fazer com cada item — <b>➕ Repor</b> (puxa do estoque central), <b>➖ Tirar</b> (usado, descartado ou perdido/limbo), <b>✏</b> (mudar ideal/crítico) e <b>🗑</b> (tirar da ficha).${ultCont ? ` Última contagem: ${fmtTs(ultCont.em)} por ${esc(ultCont.por)}.` : ""}${podeConfirmar() ? "" : " Seus lançamentos ficam <b>pendentes</b> até a estoquista confirmar."}</p>
   ${regrasContagemHtml(salaAtual)}
   <div class="tabela-wrap"><table class="ficha"><thead><tr><th></th><th>Item</th><th>Ideal</th><th>Tem agora (validades)</th><th>Falta</th><th>Situação</th><th>No estoque central</th><th class="no-print">O que fazer</th></tr></thead><tbody>
-  ${itens.map((it) => `<tr><td>${fotoTag(it.prod || {}).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 Controlado</span>` : ""}<div class="muted small">${esc(it.medida || "")}</div></td>
-    <td>${it.ideal ?? 0}${Number(it.critico) ? `<div class="muted small">crítico ${it.critico}</div>` : ""}</td><td><b>${it.agora}</b>${lotesHtml(it.lotes)}${salaAtual === "geladeira_vacina" ? ordemGeladeira(it.lotes) : ""}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${statusSala(it)}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
-    <td class="no-print acoes-linha">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Repor</button>` : ""}${it.agora ? `<button class="btn small" data-tir="${it.id}">➖ Tirar</button>` : ""}${podeConfirmar() ? `<button class="btn small" data-edi="${it.id}" title="Mudar quantidade ideal / crítico">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item nesta sala ainda. Use <b>📝 Lista rápida</b> para ditar os itens ou <b>+ Adicionar item</b>.</td></tr>`}
+  ${itens.map((it) => `<tr><td>${fotoTag(it.avulso ? { foto: it.foto, fotoUrl: it.fotoUrl } : (it.prod || {})).replace('class="foto"', 'class="foto foto-g"')}</td><td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 Controlado</span>` : ""}${it.avulso ? ` <span class="tag">sem estoque</span>` : ""}<div class="muted small">${esc(it.medida || "")}</div></td>
+    <td>${it.ideal ?? 0}${Number(it.critico) ? `<div class="muted small">crítico ${it.critico}</div>` : ""}</td><td><b>${it.agora}</b>${it.avulso ? "" : lotesHtml(it.lotes)}${!it.avulso && salaAtual === "geladeira_vacina" ? ordemGeladeira(it.lotes) : ""}</td><td>${it.falta ? `<b>${it.falta}</b>` : "—"}</td><td>${statusSala(it)}</td><td>${it.prod ? `<b>${it.central}</b>${lotesHtml(it.prod.lotesEstoque)}` : "—"}</td>
+    <td class="no-print acoes-linha">${it.prod ? `<button class="btn small primary" data-inc="${it.id}">➕ Repor</button>` : ""}${it.agora && !it.avulso ? `<button class="btn small" data-tir="${it.id}">➖ Tirar</button>` : ""}${podeConfirmar() ? `<button class="btn small" data-edi="${it.id}" title="${it.avulso ? "Mudar nome, foto e quantidades" : "Mudar quantidade ideal / crítico"}">✏</button><button class="btn small" data-tira="${it.id}" title="Tirar esta linha da ficha">🗑</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum item nesta sala ainda. Use <b>📝 Lista rápida</b> para ditar os itens ou <b>+ Adicionar item</b>.</td></tr>`}
   </tbody></table></div>`;
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { salaAtual = b.dataset.s; render(); }));
   v.insertAdjacentHTML("beforeend", `<div id="fHist" class="no-print"></div>`);
@@ -819,9 +823,32 @@ async function telaFicha(v) {
   v.querySelectorAll("[data-tir]").forEach((b) => (b.onclick = () => modalTirarSala(itens.find((x) => x.id === b.dataset.tir))));
   historicoReposicao();
   $("#fContar").onclick = () => { modalContagem(itens); $("#modal .modal-card").style.width = "min(760px,100%)"; };
-  $("#fSaldo") && ($("#fSaldo").onclick = () => modalSaldoInicial(itens)); $("#fAdd") && ($("#fAdd").onclick = () => { modalConfigSala(null); }); $("#fLista") && ($("#fLista").onclick = modalListaRapida);
-  v.querySelectorAll("[data-edi]").forEach((b) => (b.onclick = () => modalConfigSala(itens.find((x) => x.id === b.dataset.edi))));
-  v.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = async () => { const it = itens.find((x) => x.id === b.dataset.tira); if (!confirm(`Tirar “${it.nome}” da ficha de ${nomeSala(salaAtual)}? (a quantidade que está na sala continua guardada)`)) return; await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { ideal: 0 }, { merge: true }); render(); }));
+  $("#fSaldo") && ($("#fSaldo").onclick = () => modalSaldoInicial(itens)); $("#fAdd") && ($("#fAdd").onclick = () => { modalConfigSala(null); }); $("#fLista") && ($("#fLista").onclick = modalListaRapida); $("#fLivre") && ($("#fLivre").onclick = () => modalItemLivre(null));
+  v.querySelectorAll("[data-edi]").forEach((b) => (b.onclick = () => { const it = itens.find((x) => x.id === b.dataset.edi); it.avulso ? modalItemLivre(it) : modalConfigSala(it); }));
+  v.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = async () => { const it = itens.find((x) => x.id === b.dataset.tira); if (it.avulso) { if (!confirm(`Excluir “${it.nome}” da lista de ${nomeSala(salaAtual)}?`)) return; await deleteDoc(doc(db, "salas", salaAtual, "itens", it.id)); toast("Item excluído da lista."); return render(); } if (!confirm(`Tirar “${it.nome}” da ficha de ${nomeSala(salaAtual)}? (a quantidade que está na sala continua guardada)`)) return; await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { ideal: 0 }, { merge: true }); render(); }));
+}
+
+// ✍ Item específico da sala (kit de instrumental, instrumental, campo operatório…): escrito à mão, com foto, SEM ligação com o estoque central
+const TIPOS_LIVRES = ["Kit de instrumental", "Instrumental", "Campo operatório", "Outro"];
+function modalItemLivre(it) {
+  abrirModal(it ? `Editar item — ${it.nome}` : `Novo item — ${nomeSala(salaAtual)}`, `
+    <p class="muted small">Este item <b>não mexe no estoque</b>. Serve para controlar o que deve ter na sala (com foto). Luvas e avental entram pelo botão “Incluir item do estoque”.</p>
+    <label>Nome do item<input name="nome" required value="${esc(it?.nome || "")}" placeholder="Ex.: Kit de instrumental de castração"></label>
+    <label>Tipo<select name="tipo">${TIPOS_LIVRES.map((t) => `<option ${it?.medida === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <div class="duas"><label>Quantidade ideal<input type="number" min="0" name="ideal" required value="${it?.ideal ?? ""}"></label><label>Alerta crítico (≤)<input type="number" min="0" name="critico" value="${it?.critico ?? 0}"></label></div>
+    <label>Quantidade que tem agora<input type="number" min="0" name="qtd" required value="${it?.qtd ?? 0}"></label>
+    <label>Foto (escolher arquivo ou tirar foto)<input type="file" name="arq" accept="image/*" capture="environment"></label>
+    <label>…ou link de uma imagem<input name="url" placeholder="https://…" value="${esc(it?.fotoUrl || "")}"></label>
+    ${it && (it.foto || it.fotoUrl) ? `<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="tirar"> Remover a foto atual</label>` : ""}`,
+  async (f, form) => {
+    const arq = form.arq.files[0]; let foto = it?.foto || "", fotoUrl = it?.fotoUrl || "";
+    if (f.tirar) { foto = ""; fotoUrl = ""; }
+    if (arq) { foto = await comprimirFoto(arq); fotoUrl = ""; }
+    else if (f.url && f.url.trim() && f.url.trim() !== (it?.fotoUrl || "")) { if (!/^https?:\/\//i.test(f.url.trim())) throw new Error("O link da imagem deve começar com http:// ou https://"); fotoUrl = f.url.trim(); foto = ""; }
+    const id = it?.id || "x_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await setDoc(doc(db, "salas", salaAtual, "itens", id), { nome: f.nome.trim(), medida: f.tipo, ideal: Number(f.ideal), critico: Number(f.critico || 0), qtd: Number(f.qtd || 0), avulso: true, foto, fotoUrl, lotes: [] }, { merge: true });
+    toast("Item salvo.");
+  }, "Salvar item");
 }
 
 // ➖ Tirar da sala: escolhe o lote (validade), a quantidade e o destino — consumido, descartado ou perdido (limbo)
@@ -859,10 +886,11 @@ function modalSaldoInicial(itens) {
     <p class="small">Digite o que <b>já está na sala</b> hoje, com a validade. Isto <b>não tira nada do estoque central</b> (serve para começar). Deixe em branco o que não quiser lançar. Se um item tem validades diferentes, use as duas colunas de lote.</p>
     <label>Como lançar<select name="modo"><option value="somar">Somar ao que o sistema já tem</option><option value="substituir">Substituir (vale o que eu contei agora)</option></select></label>
     <table class="tab-contagem"><thead><tr><th>Item</th><th>No sistema</th><th>Qtd.</th><th>Validade</th><th>2º lote: qtd.</th><th>validade</th></tr></thead><tbody>
-    ${itens.map((it) => `<tr><td><b>${esc(it.nome)}</b></td><td>${total(it.lotes)}</td><td><input type="number" min="0" name="q_${it.id}" style="width:70px"></td><td><input type="date" name="v_${it.id}"></td><td><input type="number" min="0" name="q2_${it.id}" style="width:70px"></td><td><input type="date" name="v2_${it.id}"></td></tr>`).join("")}</tbody></table>`,
+    ${itens.map((it) => it.avulso ? `<tr><td><b>${esc(it.nome)}</b> <span class="tag">sem estoque</span></td><td>${Number(it.qtd || 0)}</td><td><input type="number" min="0" name="q_${it.id}" style="width:70px"></td><td class="muted small" colspan="3">sem validade</td></tr>` : `<tr><td><b>${esc(it.nome)}</b></td><td>${total(it.lotes)}</td><td><input type="number" min="0" name="q_${it.id}" style="width:70px"></td><td><input type="date" name="v_${it.id}"></td><td><input type="number" min="0" name="q2_${it.id}" style="width:70px"></td><td><input type="date" name="v2_${it.id}"></td></tr>`).join("")}</tbody></table>`,
   async (f) => {
     let n = 0;
     for (const it of itens) {
+      if (it.avulso) { const q = f["q_" + it.id]; if (q === "" || q === undefined) continue; const novo = (f.modo === "substituir" ? 0 : Number(it.qtd || 0)) + Number(q); await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { qtd: novo }, { merge: true }); await log({ tipo: "saldo_inicial", produtoId: it.id, produtoNome: it.nome, qtd: Number(q), local: salaAtual, responsavel: usuario.nome, obs: "Saldo inicial da sala (item sem estoque)" }); n++; continue; }
       const lots = [[f["q_" + it.id], f["v_" + it.id]], [f["q2_" + it.id], f["v2_" + it.id]]].map(([q, v]) => ({ qtd: Number(q || 0), validade: v })).filter((l) => l.qtd > 0);
       if (!lots.length) continue; if (lots.some((l) => !l.validade)) throw new Error(`Informe a validade de ${it.nome}.`);
       await runTransaction(db, async (t) => { const ref = doc(db, "salas", salaAtual, "itens", it.id), d = (await t.get(ref)).data() || {};
@@ -1431,7 +1459,7 @@ async function calcAlertas() {
   }
   for (const s of SALAS) {
     (await getDocs(collection(db, "salas", s.id, "itens"))).forEach((d) => {
-      const it = d.data(), t = total(it.lotes), v = proxValidade(it.lotes);
+      const it = d.data(), t = it.avulso ? Number(it.qtd || 0) : total(it.lotes), v = proxValidade(it.lotes);
       if (v && vencido(v)) add(s.nome, it.nome, "Validade", "critico", `Vencido (${fmtData(v)}) — trocar`);
       else if (v && v <= lim) add(s.nome, it.nome, "Validade", "alerta", `Vence em ${fmtData(v)}`);
       if (t <= Number(it.critico || 0) && (it.ideal || it.critico)) add(s.nome, it.nome, "Quantidade", "critico", `${t} na sala (crítico ${it.critico}) — repor`);
@@ -2538,15 +2566,16 @@ function modalContagem(itens) {
     ${itens.map((it) => `<tr class="${it.controlado ? "linha-ctrl" : ""}"><td>${fotoTag(it.prod || {}).replace('class="foto"', 'class="foto foto-g"')}</td>
       <td><b>${esc(it.nome)}</b>${it.controlado ? ` <span class="tag critico">🔒 contar 1 a 1</span>` : ""}<div class="lotes">${lotesHtml(it.lotes)}</div>
       ${(it.lotes || []).some((l) => vencido(l.validade)) ? `<div class="small" style="color:var(--vermelho)">⚠️ Tem lote vencido: separe para o limbo</div>` : ""}
-      ${salaAtual === "geladeira_vacina" ? ordemGeladeira(it.lotes) : ""}</td><td>${total(it.lotes)}</td>
+      ${salaAtual === "geladeira_vacina" ? ordemGeladeira(it.lotes) : ""}</td><td>${it.avulso ? Number(it.qtd || 0) : total(it.lotes)}</td>
       <td><input type="number" min="0" name="c_${it.id}" style="width:80px" required></td></tr>`).join("")}</tbody></table>
     <label>Observação<input name="obs"></label>`,
   async (f) => {
     const res = [];
     for (const it of itens) {
-      const contado = Number(f["c_" + it.id]), sist = total(it.lotes), dif = contado - sist;
+      const contado = Number(f["c_" + it.id]), sist = it.avulso ? Number(it.qtd || 0) : total(it.lotes), dif = contado - sist;
       res.push({ produtoId: it.id, nome: it.nome, sistema: sist, contado, diferenca: dif });
       if (!dif) continue;
+      if (it.avulso) { await setDoc(doc(db, "salas", salaAtual, "itens", it.id), { qtd: contado }, { merge: true }); await log({ tipo: "ajuste", produtoId: it.id, produtoNome: it.nome, qtd: dif, local: salaAtual, obs: `Contagem (item da sala): sistema ${sist}, contado ${contado}${f.obs ? " · " + f.obs : ""}` }); continue; }
       await runTransaction(db, async (t) => {
         const ref = doc(db, "salas", salaAtual, "itens", it.id); const d = (await t.get(ref)).data(); let lotes = d.lotes || [];
         if (dif < 0) lotes = retirarFEFO(lotes, -dif).lotes;
