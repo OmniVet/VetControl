@@ -1,6 +1,6 @@
 // Maquininhas da clínica: regras de uso, taxas, "Realizando venda" (qual maquininha usar, quem paga a taxa e quanto cobrar) e descontos.
 // Fonte: guia interno "Maquininhas da clínica" (taxas em 18/12/2026). Os números ficam neste arquivo (constantes abaixo): para mudar uma taxa ou faixa, edite aqui.
-// Em aberto no guia: (1) confirmar se, na quimioterapia, a taxa repassada ao tutor também é a da PagBank PJ; (2) prazo de recebimento da C6, InfinityPay e PagBank PF.
+// Confirmado pela clínica (31/12): na quimioterapia a maquininha é a PagBank PF e a taxa repassada ao tutor é a da PagBank PJ, igual ao particular. Prazos: InfinityPay PIX na hora; PagBank PJ 1 dia útil; C6 e PagBank PF 30 dias por parcela. Nada em aberto.
 // Pagamento misto (parte PIX/dinheiro, parte cartão): NÃO tem desconto (confirmado pela clínica).
 export const MAQ = {
   pj: { nome: "PagBank pessoa jurídica", sub: "ExaPay P1, a amarelinha", cor: "#d49a00", txt: "#1d1500" },
@@ -89,13 +89,13 @@ export function iniciarMaquininhas(c) {
   let aba = "regras";
 
   const TABELAS = {
-    pj: { meta: "Recebimento no mesmo dia (D+0). Elo e Hipercard têm a mesma taxa no crédito; só o débito muda.", cols: ["Modalidade", "Visa e Master", "Elo", "Hipercard e outras"],
+    pj: { meta: "Recebimento em 1 dia útil. Elo e Hipercard têm a mesma taxa no crédito; só o débito muda.", cols: ["Modalidade", "Visa e Master", "Elo", "Hipercard e outras"],
       rows: [["PIX", "0,56%", "0,56%", "0,56%"], ["Débito", pct(1.45), pct(1.51), pct(1.85)], ...P1_VM.map((x, i) => (i === 0 ? null : [i === 1 ? "Crédito à vista (1x)" : i + "x", pct(x), pct(P1_ELO[i]), pct(P1_ELO[i])])).filter(Boolean)] },
-    c6: { meta: "Demais bandeiras (Elo, Amex, Hiper e outras) pagam 0,70 ponto percentual a mais que Visa e Master. Não parcela acima de 12x. Prazo de recebimento a confirmar.", cols: ["Modalidade", "Visa e Master", "Demais bandeiras (+0,70)"],
+    c6: { meta: "Demais bandeiras (Elo, Amex, Hiper e outras) pagam 0,70 ponto percentual a mais que Visa e Master. Não parcela acima de 12x. Recebimento em 30 dias, a cada parcela.", cols: ["Modalidade", "Visa e Master", "Demais bandeiras (+0,70)"],
       rows: [["PIX", "0,01%", "0,01%"], ["Débito", "1,29%", "1,99%"], ["Crédito à vista (1x)", "2,39%", "3,09%"], ["Crédito de 2x a 6x", "2,67%", "3,37%"], ["Crédito de 7x a 12x", "2,99%", "3,69%"]] },
-    inf: { meta: "Só para PIX, que é grátis em qualquer caso. No cartão, Elo e demais bandeiras custam de 1,1 a 1,8 ponto a mais que Visa e Master. Prazo de recebimento a confirmar.", cols: ["Modalidade", "Visa e Master", "Elo e demais bandeiras"],
+    inf: { meta: "Só para PIX, que é grátis em qualquer caso. No cartão, Elo e demais bandeiras custam de 1,1 a 1,8 ponto a mais que Visa e Master. O PIX cai na hora.", cols: ["Modalidade", "Visa e Master", "Elo e demais bandeiras"],
       rows: [["PIX", "Grátis", "Grátis"], ["Débito", pct(0.75), pct(1.88)], ...INF_VM.map((x, i) => (i === 0 ? null : [i === 1 ? "Crédito à vista (1x)" : i + "x", pct(x), pct(INF_OUT[i])])).filter(Boolean)] },
-    pf: { meta: "Usada somente para quimioterapia, eletroquimioterapia e parcelamento acima de 12x. A mesma taxa vale para todas as bandeiras e o parcelamento vai até 18x. O dinheiro cai em conta de pessoa física. Prazo de recebimento a confirmar.", cols: ["Modalidade", "Todas as bandeiras"],
+    pf: { meta: "Usada somente para quimioterapia, eletroquimioterapia e parcelamento acima de 12x. A mesma taxa vale para todas as bandeiras e o parcelamento vai até 18x. O dinheiro cai em conta de pessoa física, em 30 dias, a cada parcela.", cols: ["Modalidade", "Todas as bandeiras"],
       rows: [["PIX", "Não tem"], ["Débito", "1,05%"], ["Crédito à vista (1x)", "2,16%"], ["Crédito de 2x a 6x", "2,56%"], ["Crédito de 7x a 18x", "2,91%"]] },
     fin: { meta: "Não deve ser utilizada: foi substituída pela C6 Bank. As taxas ficam aqui só para consulta. Até 12x a clínica paga a taxa e recebe em 30 dias. De 13x a 24x a clínica não paga taxa, recebe em 1 dia e a parcela tem juros de 2,19%.", cols: ["Parcelas", "Visa, Master, Diners e Aura", "Amex, Sorocred e Elo", "Prazo de recebimento"],
       rows: [["1x", "4,19%", "5,19%", "30 dias"], ["2x a 6x", "4,69%", "5,69%", "30 dias"], ["7x a 12x", "5,09%", "6,09%", "30 dias"], ["13x a 24x", "0% (juros de 2,19%)", "0% (juros de 2,19%)", "1 dia"]] }
@@ -131,7 +131,7 @@ export function iniciarMaquininhas(c) {
     <p class="small">Se o cliente pedir mais parcelas que a faixa, ele assume a taxa. Não usamos a C6 Bank nesses atendimentos.</p>
     <h3>Como calcular a taxa repassada</h3>
     <p><b>Valor do serviço × (1 + taxa da parcela na tabela da PagBank PJ)</b>. Exemplo: R$ 160,00 em 3x no Visa ou Master, com faixa só até 2x. A taxa de 3x é 5,26%, então 160 × 1,0526 = <b>R$ 168,42</b>. Para fazer a conta sem calculadora, use a aba “Realizar venda”.</p>
-    <h3>Em aberto</h3><div class="aviso-av"><ul style="margin:0;padding-left:18px"><li>Confirmar se, na quimioterapia, a taxa repassada ao tutor também é a da PagBank pessoa jurídica.</li><li>Informar o prazo de recebimento da C6 Bank, da InfinityPay e da PagBank pessoa física.</li></ul></div>`;
+    <h3>Quando o dinheiro cai</h3><div class="aviso-av"><ul style="margin:0;padding-left:18px"><li><b>InfinityPay (PIX):</b> na hora.</li><li><b>PagBank pessoa jurídica:</b> 1 dia útil.</li><li><b>C6 Bank e PagBank pessoa física:</b> 30 dias, a cada parcela.</li></ul></div>`;
 
   const htmlTaxas = () => `<p class="muted">Taxa que cada maquininha cobra, em porcentagem do valor. Estão todas as modalidades: PIX, débito, crédito à vista e parcelado. Taxas em 18/12/2026, sujeitas a mudança pelas operadoras.</p>` +
     Object.keys(TABELAS).map((k) => `<div class="mq-bloco" style="border-left-color:${MAQ[k].cor}"><h3>${esc(MAQ[k].nome)}${MAQ[k].sub ? ` <span class="muted small">(${esc(MAQ[k].sub)})</span>` : ""}</h3><p class="muted small">${esc(TABELAS[k].meta)}</p>${tabela(TABELAS[k].cols, TABELAS[k].rows)}</div>`).join("");
