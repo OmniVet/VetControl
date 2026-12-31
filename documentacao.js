@@ -32,12 +32,11 @@ export function iniciarDocs(c) {
     const [mods, emp, ent] = await Promise.all([lista("timeDocModelos"), lista("clinicaDocs"), lista("docEntregas")]);
     const venc = emp.filter((d) => d.validade && dias(d.validade) <= 30).length, atras = ent.filter((e) => !e.feito && e.prazo && dias(e.prazo) < 0).length;
     const card = (h, ic, t, sub) => `<a href="#${h}" class="card" style="display:block;text-decoration:none;color:inherit;padding:18px;text-align:center"><div style="font-size:2.4em">${ic}</div><h3 style="margin:6px 0">${t}</h3><div class="muted small">${sub}</div></a>`;
-    v.innerHTML = `<div class="barra"><h2>Documentação</h2></div><p class="muted small">🔒 Acesso: CEO, Gerente e Auxiliar administrativo. Escolha um dos quatro módulos.</p>
+    v.innerHTML = `<div class="barra"><h2>Documentação</h2></div><p class="muted small">🔒 Acesso: CEO, Gerente e Auxiliar administrativo. Escolha um dos três módulos. (Os documentos de cada colaborador ficam em Nosso time → Time VetPlus.)</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px">
         ${card("docs-banco", "📚", "1 · Banco de modelos de documentos", `${mods.length} modelo(s) · empresa, prestadores e colaboradores`)}
-        ${card("docs-colab", "👥", "2 · Documentos dos colaboradores", `assinaturas, vacinação, atestados e prazos por pessoa${atras ? ` · <b class="erro">${atras} atrasado(s)</b>` : ""}`)}
-        ${card("docs-prest", "🤝", "3 · Prestadores de serviço", "médicos volantes, manutenção e outros: perfil e documentos")}
-        ${card("docs-empresa", "🏢", "4 · Documentações da empresa", `alvará, CRMV e renovações${venc ? ` · <b class="erro">${venc} vencido(s)/a vencer</b>` : ""}`)}
+        ${card("docs-prest", "🤝", "2 · Prestadores de serviço", "médicos volantes, manutenção e outros: perfil e documentos")}
+        ${card("docs-empresa", "🏢", "3 · Documentações da empresa", `alvará, CRMV e renovações${venc ? ` · <b class="erro">${venc} vencido(s)/a vencer</b>` : ""}`)}
       </div>`;
   }
 

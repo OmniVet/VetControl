@@ -23,7 +23,8 @@ export function iniciarReunioes(c) {
 
   async function tela(v) {
     if (!podeAcessar()) { v.innerHTML = `<p>Reuniões: somente Master e Gerente.</p>`; return; }
-    const rs = (await lista("reunioes")).sort((a, b) => String(b.data + (b.hora || "")).localeCompare(a.data + (a.hora || "")));
+    const rs0 = await lista("reunioes"); rs0.filter((x) => !x.pessoasIds && (x.participantes || []).length).forEach((x) => updateDoc(doc(db, "reunioes", x.id), { pessoasIds: x.participantes.map((p) => p.id) }).catch(() => {}));
+    const rs = rs0.sort((a, b) => String(b.data + (b.hora || "")).localeCompare(a.data + (a.hora || "")));
     const abertos = rs.flatMap((r) => (r.combinados || []).map((cb) => ({ r, cb }))).filter((x) => !x.cb.feito && x.cb.texto).sort((a, b) => String(a.cb.prazo || "9999").localeCompare(b.cb.prazo || "9999"));
     const q = busca.toLowerCase();
     const vis = rs.filter((r) => (!fTipo || (r.tipo || "Reunião") === fTipo) && (!q || [r.tema, r.topicos, r.convocadoPor, r.conversado, r.outros, ...(r.participantes || []).map((p) => p.nome), ...(r.combinados || []).map((x) => x.texto + " " + x.responsavel)].join(" ").toLowerCase().includes(q)));
@@ -103,7 +104,7 @@ export function iniciarReunioes(c) {
       const cmbs = [...form.querySelectorAll(".cmb")].map((el) => ({ id: el.dataset.id, texto: el.querySelector(".cmbT").value.trim(), responsavel: el.querySelector(".cmbR").value.trim(), prazo: el.querySelector(".cmbP").value, feito: !!el.dataset.feito, feitoEm: el.dataset.feitoem || "" })).filter((x) => x.texto);
       if (!part.length && !f.outros.trim()) throw new Error("Marque quem participou.");
       const presenca = {}; form.querySelectorAll("#rnPres select").forEach((s) => { if (s.value) presenca[s.dataset.id] = s.value; });
-      const d = { data: f.data, hora: f.hora, horaFim: f.horaFim, local: f.local.trim(), tema: f.tema.trim(), convocadoPor: f.convocadoPor, topicos: f.topicos.trim(), participantes: part, presenca, outros: f.outros.trim(), conversado: f.conversado.trim(), combinados: cmbs };
+      const d = { data: f.data, hora: f.hora, horaFim: f.horaFim, local: f.local.trim(), tema: f.tema.trim(), convocadoPor: f.convocadoPor, topicos: f.topicos.trim(), participantes: part, pessoasIds: part.map((p) => p.id), presenca, outros: f.outros.trim(), conversado: f.conversado.trim(), combinados: cmbs };
       d.tipo = f.tipo || "Reunião";
       const agendar = async (rid0, dd) => { const ids0 = []; if (f.naAgenda) for (const p of part) { try { const x = await addDoc(collection(db, "timeAtividades"), { pessoaId: p.id, pessoaNome: p.nome, titulo: (dd.tipo === "Treinamento" ? "Treinamento: " : "Reunião: ") + dd.tema, horaIni: dd.hora, horaFim: dd.horaFim || "", dias: [], data: dd.data, obs: "📍 " + (dd.local || PADRAO_LOCAL) + " · convocada por " + (dd.convocadoPor || ""), ativo: true, reuniaoId: rid0, criadoPor: eu().nome, criadoEm: serverTimestamp() }); ids0.push(x.id); } catch (e) { toast("Não consegui colocar na agenda de " + p.nome); } } await updateDoc(doc(db, "reunioes", rid0), { agendaIds: ids0 }); };
       const filho = async (grupo, k, cada, sempre, base) => { const dd = { ...d, data: addMeses(base, k * cada), presenca: {}, conversado: "", combinados: [], treinoGrupo: grupo, ciclo: k, cada, sempre: !!sempre, reciclagem: true }; const x = await addDoc(collection(db, "reunioes"), { ...dd, criadoPor: eu().nome, criadoUid: eu().uid, criadoEm: serverTimestamp() }); await agendar(x.id, dd); return x.id; };

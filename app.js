@@ -142,7 +142,7 @@ const ESTAGIARIOS = iniciarEstagiarios({ db, fb: { collection, doc, getDocs, add
 const REUNIOES = iniciarReunioes({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), hoje, CLINICA_NOME: CLINICA.nome });
 
 const FORNCAT = iniciarFornCat({ produtos: () => produtos, clinica: CLINICA.nome, db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, render: () => render(), norm: (t) => norm(t) });
-const PERFIL = iniciarPerfil({ db, fb: { collection, doc, getDoc, getDocs, addDoc, updateDoc, setDoc, deleteDoc, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, podeAcessar: () => podeDocs(), podeRH: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), CLINICA_NOME: CLINICA.nome, cltDe: (u) => !!CARGOS.find((x) => x.id === u.cargo)?.clt, CARGOS });
+const PERFIL = iniciarPerfil({ db, fb: { collection, doc, getDoc, getDocs, addDoc, updateDoc, setDoc, deleteDoc, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, podeAcessar: () => podeEntrevista(), podeRH: () => podeEntrevista(), docImpressao: (...x) => docImpressao(...x), CLINICA_NOME: CLINICA.nome, cltDe: (u) => !!CARGOS.find((x) => x.id === u.cargo)?.clt, CARGOS });
 const AGATEND = iniciarAgendaAtend({ db, fb: { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, hoje, eu: () => usuario, render: () => render(), carregarPets: () => carregarPets(), carregarProfissionais: () => carregarProfissionais(), ponte: () => PONTE });
 const PONTE = iniciarPonte({ db, fb: { doc, getDoc, setDoc, getDocs, addDoc, updateDoc, collection, query, where, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, hoje, render: () => render(), soDig: (t) => String(t || "").replace(/\D/g, ""), cpfValido: (c) => cpfValido(c), podeConfigurar: () => isMaster() });
 const TOKENS = iniciarTokens({ db, fb: { collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp }, $, esc, toast: (t) => toast(t), abrirModal, eu: () => usuario, podeAcessar: () => podeEntrevista(), render: () => render() });
@@ -235,11 +235,9 @@ const SETORES = [
   { id: "orcamentos", mod: "ambul", n: "", titulo: "Orçamentos", icone: "💰", abas: [["orcamentos", "Histórico de orçamentos"], ["orcamento", "Novo orçamento"], ["pacotes", "Pacotes (o que cada procedimento engloba)"], ["roteiros", "Roteiros de explicação (áudio)"], ["docs-modelos", "TCLE e contratos"]] },
   { id: "time-agenda", mod: "time", n: "", titulo: "Agenda de atividades do time", icone: "📋", abas: [["time-agenda", "Agenda de atividades"]] },
   { id: "reunioes", mod: "time", n: "", titulo: "Reuniões", icone: "🤝", entrevista: true, abas: [["reunioes", "Reuniões, combinados e prazos"]] },
-  { id: "estagiarios", mod: "time", n: "", titulo: "Relatórios do time — Estagiários", icone: "🎓", entrevista: true, abas: [["estagiarios", "Relatórios e histórico do estagiário"]] },
-  { id: "time-notas", mod: "time", n: "", titulo: "Apontamentos do time", icone: "📝", entrevista: true, abas: [["time-notas", "Apontamentos por colaborador"]] },
-  { id: "time-relatorios", mod: "time", n: "", titulo: "Relatórios e histórico do time", icone: "📑", abas: [["time-relatorios", "Relatórios, avaliações e assinaturas"]] },
+  { id: "time-vetplus", mod: "time", n: "", titulo: "Time VetPlus", icone: "🧑‍⚕️", entrevista: true, abas: [["docs-colab", "Pessoas: perfil e histórico (colaboradores e estagiários)"], ["time-relatorios", "Relatórios, avaliações e assinaturas"], ["time-notas", "Apontamentos por colaborador"], ["estagiarios", "Relatórios do estagiário"]], ocultas: ["docs-perfil"] },
   { id: "meu-perfil", mod: "time", n: "", titulo: "Meu perfil (RH)", icone: "🙋", abas: [["meu-perfil", "Meu perfil: documentos, prazos, atestados e presença"]] },
-  { id: "docs", mod: "time", n: "", titulo: "Documentação", icone: "🗂️", docs: true, abas: [["docs", "Documentação"]], ocultas: ["docs-banco", "docs-colab", "docs-perfil", "docs-prest", "docs-empresa", "time-docs", "time-check", "time-clinica"] },
+  { id: "docs", mod: "gestao", n: "", titulo: "Documentação", icone: "🗂️", docs: true, abas: [["docs", "Documentação"]], ocultas: ["docs-banco", "docs-prest", "docs-empresa", "time-docs", "time-check", "time-clinica"] },
   { id: "time-presenca", mod: "time", n: "", titulo: "Presença do time", icone: "⏱", abas: [["time-presenca", "Registro e espelho de presença"]] },
   { id: "entrevista", mod: "time", n: "", titulo: "Entrevista e descrição de cargo", icone: "🗣️", entrevista: true, abas: [["entrevista", "Entrevistas por tipo de vaga (ficha com o nome do candidato)"], ["time-cargos", "Descrição de cargo (imprimir com o nome)"]] },
 ];
@@ -249,8 +247,8 @@ const MODULOS = [
   { id: "ambul", titulo: "Módulo Ambulatorial e Recepção", sub: "Vacinação, Ambulatorial e Orçamentos", icone: "🩺" },
   { id: "crm", titulo: "Módulo 7 · Agenda Geral - CRM", sub: "Agenda geral, mensagens aos clientes, lembretes e tutores", icone: "📅" },
   { id: "financeiro", titulo: "Módulo 8 · Financeiro", sub: "Histórico de pagamentos, produção por médico, comparativos e taxas de maquininha", icone: "💵" },
-  { id: "time", titulo: "Módulo Nosso time", sub: "Agenda de atividades, relatórios/avaliações e presença", icone: "👥" },
-  { id: "gestao", titulo: "Módulo Gestão", sub: "Tokens: senhas e acessos guardados (só Chefe e Gerente)", icone: "🗂️" },
+  { id: "time", titulo: "Módulo Nosso time", sub: "Agenda de atividades, reuniões, presença, Meu perfil e Time VetPlus (só chefe e gerente)", icone: "👥" },
+  { id: "gestao", titulo: "Módulo Gestão", sub: "Documentação e Tokens (senhas guardadas, só Chefe e Gerente)", icone: "🗂️" },
   { id: "geral", titulo: "Geral", sub: "Relatórios gerais e configurações", icone: "⚙️" }
 ];
 async function render() {

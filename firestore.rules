@@ -249,7 +249,11 @@ service cloud.firestore {
     // Documentação e treinamentos do time: só Master e Gerente
     match /timeDocModelos/{id} { allow read: if ativo(); allow write: if docsAcesso(); }
     match /clinicaDocs/{id} { allow read, write: if docsAcesso(); }
-    match /reunioes/{id} { allow read, write: if master() || gerente(); }
+    match /reunioes/{id} {
+      // quem participa lê (para ver os próprios combinados em "Meu perfil"); só master/gerente escrevem
+      allow read: if master() || gerente() || (ativo() && request.auth.uid in resource.data.pessoasIds);
+      allow write: if master() || gerente();
+    }
     match /docPessoas/{id} { allow read, write: if docsAcesso(); }
     match /docEntregas/{id} { allow read: if docsAcesso() || (ativo() && resource.data.pessoaId == request.auth.uid); allow write: if docsAcesso(); }
     match /timeEstagio/{id} { allow read, write: if master() || gerente(); }
